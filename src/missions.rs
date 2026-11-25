@@ -142,7 +142,7 @@ const PLACES: [Place; 12] = [
 ];
 
 /// Naechster Wasserpunkt mit Mindestabstand zur Kueste (Spiralsuche, endlich).
-fn snap_to_water(coast: &Coast, p: Vec2) -> Vec2 {
+pub fn snap_to_water(coast: &Coast, p: Vec2) -> Vec2 {
     const CLEAR: f32 = -15.0;
     if coast.signed_distance(p.x, p.y) < CLEAR && coast.hard_depth(p.x, p.y) > 2.5 {
         return p;

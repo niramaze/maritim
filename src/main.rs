@@ -27,6 +27,8 @@ mod ocean;
 mod savegame;
 mod seamarks;
 mod settings;
+mod ships;
+mod traffic;
 
 use bevy::prelude::*;
 
@@ -84,6 +86,11 @@ fn main() {
         .add_systems(PostStartup, cockpit::spawn_cockpit)
         .add_systems(Update, hud::hud_input.before(hud::update_hud))
         .add_systems(Startup, savegame::spawn_toast)
+        .add_systems(Startup, traffic::spawn_traffic)
+        .add_systems(
+            Update,
+            (traffic::move_traffic, traffic::draw_ais).chain().after(boat::boat_physics),
+        )
         .add_systems(Update, savegame::savegame_input.before(boat::boat_physics))
         .add_systems(
             Update,
