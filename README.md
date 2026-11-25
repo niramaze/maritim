@@ -7,11 +7,14 @@ elektronische Seekarte mit **Europa-Übersicht**, Route, Peillinie und Flachwass
 ## Starten
 
 ```powershell
-.\starten.ps1
+.\starten.ps1          # Windows
+```
+```bash
+./starten.sh            # Linux (einmalig vorher: bash tools/linux_einrichten.sh)
 ```
 
 Der erste Build dauert auf diesem PC sehr lange (ganze Engine, 30–60 Minuten). Danach wird nur noch der eigene Code neu übersetzt.
-Wegen 16 GB Arbeitsspeicher baut Cargo mit höchstens 3 parallelen Prozessen (`.cargo/config.toml`).
+Auf dem Windows-Laptop (16 GB) baut Cargo mit höchstens 2 parallelen Prozessen – eingestellt in `../.cargo/config.toml` außerhalb des Projekts. Autotest: `tools/autotest.ps1` (Windows) bzw. `tools/autotest.sh` (Linux), Szenarien in `tools/szenarien.txt`.
 
 Optionen über Umgebungsvariablen:
 

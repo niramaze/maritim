@@ -1,0 +1,5 @@
+- [Reply in German](reply-in-german.md) — all replies to the user in German, incl. recaps
+- [Minimal user work](minimal-user-work.md) — decide order yourself, user does as little as possible, "geht nicht gibt's nicht", ideas list for one OK
+- [Work continuously + error log](work-continuously-error-log.md) — never stop, self-assign next task, plan risks ahead, FEHLER.md so no error repeats
+- [Maritim content goals](maritim-content-goals.md) — next: missions, Euro currency, real ship types (pilot, tug, tanker, SAR …), any region
+- [Maritim project](maritim-project.md) — Rust/Bevy ship simulator with real data; chart/plotter top priority, photorealistic map later
