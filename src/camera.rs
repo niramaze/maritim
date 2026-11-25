@@ -155,9 +155,13 @@ pub fn camera_follow(
     ocean: Res<Ocean>,
     coast: Res<Coast>,
     mode: Res<CameraMode>,
+    player: Res<crate::ships::PlayerShip>,
     boat_q: Query<&Transform, (With<Boat>, Without<ChaseCam>)>,
     mut cam_q: Query<(&mut Transform, &mut ChaseCam), Without<Boat>>,
 ) {
+    // Augenpunkt am Steuerstand und Blickziel je nach gefahrenem Schiff
+    let helm_eye = player.current.as_ref().map(|t| t.bridge_eye()).unwrap_or(HELM_EYE);
+    let target_h = 1.2 + (helm_eye.y - HELM_EYE.y).max(0.0) * 0.5;
     let Ok(boat) = boat_q.single() else {
         return;
     };
@@ -174,14 +178,14 @@ pub fn camera_follow(
 
     if *mode == CameraMode::Helm {
         // fest mit dem Boot verbunden: Rollen und Stampfen spuert man mit
-        let eye = boat.transform_point(HELM_EYE);
+        let eye = boat.transform_point(helm_eye);
         let rot = boat.rotation * Quat::from_rotation_y(cam.helm_yaw) * Quat::from_rotation_x(cam.helm_pitch);
         *tf = Transform::from_translation(eye).with_rotation(rot);
         return;
     }
 
     let dir = Quat::from_rotation_y(cam.yaw_offset) * cam.back;
-    let target = boat.translation + Vec3::Y * 1.2;
+    let target = boat.translation + Vec3::Y * target_h;
     let mut pos = target + dir * cam.distance * cam.pitch.cos() + Vec3::Y * cam.distance * cam.pitch.sin();
     let min_y = water_height(&ocean, &coast, pos.x, pos.z).max(coast.ground_height(pos.x, pos.z)) + 0.6;
     pos.y = pos.y.max(min_y);

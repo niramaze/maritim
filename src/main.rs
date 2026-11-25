@@ -87,6 +87,8 @@ fn main() {
         .add_systems(Update, hud::hud_input.before(hud::update_hud))
         .add_systems(Startup, savegame::spawn_toast)
         .add_systems(Startup, traffic::spawn_traffic)
+        .init_resource::<ships::PlayerShip>()
+        .add_systems(Update, ships::switch_ship.before(boat::boat_physics))
         .add_systems(
             Update,
             (traffic::move_traffic, traffic::draw_ais).chain().after(boat::boat_physics),

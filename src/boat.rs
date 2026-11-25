@@ -47,7 +47,23 @@ pub struct Boat {
     pub max_thrust: f32,
     hull_points: Vec<Vec3>,
     point_area: f32,
+    // Groessenabhaengige Beiwerte (Motorboot = die bisherigen Konstanten)
+    max_depth: f32,
+    drag_long: f32,
+    drag_lat: f32,
+    drag_linear: f32,
+    rudder_gain: f32,
+    prop_point: Vec3,
+    ground_k: f32,
+    ground_c: f32,
+    ground_f: f32,
+    /// Giergedaempfung relativ zum Motorboot (grosse Schiffe: traeger, laengere Zeitkonstante)
+    yaw_damp: f32,
 }
+
+/// Komponente des Motorboot-Modells (wird bei anderem Schiff ausgeblendet)
+#[derive(Component)]
+pub struct MotorboatModel;
 
 impl Boat {
     fn motorboat() -> Self {
@@ -83,6 +99,75 @@ impl Boat {
             max_thrust: 7_000.0, // ~ 150 PS Aussenborder
             hull_points,
             point_area,
+            max_depth: MAX_DEPTH,
+            drag_long: DRAG_LONG,
+            drag_lat: DRAG_LAT,
+            drag_linear: DRAG_LINEAR,
+            rudder_gain: RUDDER_GAIN,
+            prop_point: PROP_POINT,
+            ground_k: GROUND_STIFFNESS,
+            ground_c: GROUND_DAMPING,
+            ground_f: GROUND_FRICTION,
+            yaw_damp: 1.0,
+        }
+    }
+
+    /// Physik fuer einen Schiffstyp, aus Laenge, Breite, Tiefgang hochgerechnet
+    /// (Bezug: Motorboot 6.5 x 2.4 m). Herleitung siehe FEHLER.md / PLAN_HEUTE.md.
+    pub fn from_type(t: &crate::ships::ShipType) -> Self {
+        use crate::ships::Role;
+        let (l, b, d) = (t.length, t.beam, t.draft);
+        let cb = match t.role {
+            Role::Tanker | Role::Binnenschiff => 0.8,
+            Role::Containerschiff => 0.65,
+            Role::Faehre => 0.6,
+            Role::Schlepper => 0.55,
+            Role::Segelboot => 0.3,
+            _ => 0.45,
+        };
+        let mass = RHO * l * b * d * cb;
+        let inertia = Vec3::new(
+            mass / 12.0 * (l * l + d * d),
+            mass / 12.0 * (l * l + b * b),
+            mass / 12.0 * (b * b + d * d),
+        ) * 1.4;
+        let mut hull_points = Vec::new();
+        for i in 0..6 {
+            let t6 = i as f32 / 5.0; // 0 = Heck, 1 = Bug
+            let z = l * 0.46 - t6 * l * 0.9;
+            let bow = ((t6 - 0.6) / 0.4).max(0.0);
+            let taper = 1.0 - bow * bow * 0.6;
+            let y = -d * 0.9 + bow * bow * d * 0.3;
+            for x in [-0.4, 0.0, 0.4] {
+                hull_points.push(Vec3::new(x * b * taper, y, z));
+            }
+        }
+        let point_area = l * b * 0.85 / hull_points.len() as f32;
+        let area = (l * b) / (6.5 * 2.4);
+        let mass_ratio = mass / 2200.0;
+        let v_top = t.cruise_kn * 0.514 * 1.15;
+        let drag_long = DRAG_LONG * area;
+        let drag_linear = DRAG_LINEAR * area;
+        Self {
+            mass,
+            inertia,
+            velocity: Vec3::ZERO,
+            ang_vel: Vec3::ZERO,
+            throttle: 0.0,
+            rudder: 0.0,
+            max_thrust: drag_long * v_top * v_top + drag_linear * v_top,
+            hull_points,
+            point_area,
+            max_depth: 1.6 * d + 0.5,
+            drag_long,
+            drag_lat: DRAG_LAT * area,
+            drag_linear,
+            rudder_gain: RUDDER_GAIN * area * (l / 6.5).sqrt(),
+            prop_point: Vec3::new(0.0, -d * 0.7, l * 0.48),
+            ground_k: GROUND_STIFFNESS * mass_ratio,
+            ground_c: GROUND_DAMPING * mass_ratio,
+            ground_f: GROUND_FRICTION * mass_ratio,
+            yaw_damp: (6.5 / l).min(1.0),
         }
     }
 
@@ -105,15 +190,15 @@ impl Boat {
             let ground = coast.hard_height(wp.x, wp.z);
             if wp.y < ground {
                 let pen = ground - wp.y;
-                let up = (GROUND_STIFFNESS * pen - GROUND_DAMPING * point_vel.y).max(0.0);
-                let friction = -Vec3::new(point_vel.x, 0.0, point_vel.z) * GROUND_FRICTION;
+                let up = (self.ground_k * pen - self.ground_c * point_vel.y).max(0.0);
+                let friction = -Vec3::new(point_vel.x, 0.0, point_vel.z) * self.ground_f;
                 let f = Vec3::Y * up + friction;
                 force += f;
                 torque += r.cross(f);
             }
 
             // Auftrieb + vertikale Daempfung
-            let depth = (water_height(ocean, coast, wp.x, wp.z) - wp.y).clamp(0.0, MAX_DEPTH);
+            let depth = (water_height(ocean, coast, wp.x, wp.z) - wp.y).clamp(0.0, self.max_depth);
             if depth <= 0.0 {
                 continue;
             }
@@ -130,14 +215,14 @@ impl Boat {
         // Hydrodynamischer Widerstand (im Koerpersystem)
         let v_body = rot.inverse() * self.velocity;
         let drag_body = Vec3::new(
-            -DRAG_LAT * v_body.x * v_body.x.abs(),
+            -self.drag_lat * v_body.x * v_body.x.abs(),
             0.0,
-            -DRAG_LONG * v_body.z * v_body.z.abs(),
-        ) - Vec3::new(v_body.x, 0.0, v_body.z) * DRAG_LINEAR;
+            -self.drag_long * v_body.z * v_body.z.abs(),
+        ) - Vec3::new(v_body.x, 0.0, v_body.z) * self.drag_linear;
         force += rot * (drag_body * wet);
 
         // Antrieb + Ruder am Propeller
-        let prop_r = rot * PROP_POINT;
+        let prop_r = rot * self.prop_point;
         let prop_w = pos + prop_r;
         let prop_in_water = water_height(ocean, coast, prop_w.x, prop_w.z) > prop_w.y
             && coast.ground_height(prop_w.x, prop_w.z) < prop_w.y;
@@ -152,7 +237,7 @@ impl Boat {
             torque += prop_r.cross(f);
 
             let v_fwd = -v_body.z;
-            let flow = v_fwd * v_fwd.abs() * RUDDER_GAIN + thrust * 0.15;
+            let flow = v_fwd * v_fwd.abs() * self.rudder_gain + thrust * 0.15;
             let side = rot * Vec3::new(-self.rudder * flow, 0.0, 0.0);
             force += side;
             torque += prop_r.cross(side);
@@ -161,7 +246,7 @@ impl Boat {
         // Drehdaempfung (Gieren staerker bei Fahrt)
         let mut torque_body = rot.inverse() * torque;
         let v_fwd_abs = v_body.z.abs();
-        let damp = Vec3::new(1.0, 1.5 + 0.25 * v_fwd_abs, 1.0) * wet + Vec3::splat(0.05);
+        let damp = Vec3::new(1.0, (1.5 + 0.25 * v_fwd_abs) * self.yaw_damp, 1.0) * wet + Vec3::splat(0.05);
         torque_body -= self.ang_vel * damp * self.inertia;
 
         // Integration (semi-implizit)
@@ -177,7 +262,21 @@ impl Boat {
         self.ang_vel = Vec3::ZERO;
         self.throttle = 0.0;
         self.rudder = 0.0;
-        *tf = Transform::from_xyz(0.0, 0.3, 0.0);
+        *tf = Transform::from_xyz(0.0, self.rest_height(), 0.0);
+    }
+
+    /// Hoehe des Koerperursprungs im Gleichgewicht (ruhiges Wasser): verhindert,
+    /// dass ein grosses Schiff beim Einsetzen hochgeschleudert wird oder absackt.
+    pub fn rest_height(&self) -> f32 {
+        let n = self.hull_points.len().max(1) as f32;
+        let total_area = self.point_area * n;
+        let depth = (self.mass / (RHO * total_area)).min(self.max_depth);
+        let mean_y = self.hull_points.iter().map(|p| p.y).sum::<f32>() / n;
+        -depth - mean_y
+    }
+
+    pub fn new_motorboat() -> Self {
+        Self::motorboat()
     }
 }
 
@@ -209,7 +308,9 @@ pub fn spawn_boat(
             Visibility::default(),
             Boat::motorboat(),
         ))
-        .with_children(|b| {
+        .with_children(|root| {
+            root.spawn((Transform::default(), Visibility::default(), MotorboatModel))
+                .with_children(|b| {
             b.spawn((Mesh3d(meshes.add(hull_mesh())), MeshMaterial3d(white.clone())));
             // Zierstreifen
             b.spawn((
@@ -276,6 +377,7 @@ pub fn spawn_boat(
                 Visibility::Hidden,
                 NavLight,
             ));
+                });
         });
 }
 

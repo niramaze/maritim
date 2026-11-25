@@ -27,6 +27,8 @@ $szenarien = [ordered]@{
     "kueste"  = "2:goto:54.4005,10.2150,120;4:shot:l1_laboe;5:goto:54.3870,10.1830,300;7:shot:l2_friedrichsort;8:goto:54.3330,10.1560,200;10:shot:l3_kiel;11:quit"
     # Auftraege: Brett oeffnen, ersten annehmen, Zielanzeige
     "auftrag" = "2:J;3:shot:j1_brett;4:F1;5:shot:j2_angenommen;6:K;7:shot:j3_karte;8:quit"
+    # Schiffswechsel: Lotse, Schlepper, SAR, ..., Tanker fahren und Steuerstand
+    "schiffe" = "2:B;4:shot:t1_lotse;4.5:B;6:shot:t2_schlepper;6.5:B;8:shot:t3_sar;8.5:B;10:shot:t4_zoll;10.5:B;12:shot:t5_feuer;12.5:B;14.5:shot:t6_container;15:B;17:shot:t7_tanker;18:W+25;19:D+4;44:shot:t8_tanker_fahrt;45:V;47:shot:t9_bruecke;48:quit"
     # Spielstand: speichern, wegfahren, laden
     "spielstand" = "2:W+4;7:F5;8:shot:s1_gespeichert;9:W+6;16:shot:s2_weg;17:F9;18:shot:s3_geladen;19:quit"
 }

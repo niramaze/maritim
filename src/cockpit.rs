@@ -32,7 +32,8 @@ pub struct ThrottleLever;
 pub fn spawn_cockpit(
     mut commands: Commands,
     view: Res<ChartView>,
-    boat: Query<Entity, With<Boat>>,
+    // am Motorboot-Modell befestigt: verschwindet mit ihm beim Schiffswechsel
+    boat: Query<Entity, With<crate::boat::MotorboatModel>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {

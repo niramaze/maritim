@@ -55,6 +55,98 @@ pub fn ship_types() -> Vec<ShipType> {
     ]
 }
 
+impl ShipType {
+    /// Augenpunkt am Steuerstand / auf der Bruecke (Schiffskoordinaten)
+    pub fn bridge_eye(&self) -> Vec3 {
+        let (l, f) = (self.length, self.freeboard);
+        match self.role {
+            Role::Containerschiff | Role::Tanker => Vec3::new(0.0, f + 12.6, l * 0.36 - 5.4),
+            Role::Faehre => Vec3::new(0.0, f + 19.5, -l * 0.25 - 6.0),
+            Role::Binnenschiff => Vec3::new(0.0, f + 5.2, l * 0.42 - 1.2),
+            Role::Segelboot => Vec3::new(0.0, f + 1.6, l * 0.3),
+            Role::Schlepper => Vec3::new(0.0, f + 2.4, -l * 0.12 - l * 0.12),
+            _ => Vec3::new(0.0, f + 2.4, -l * 0.05 - l * 0.12),
+        }
+    }
+}
+
+/// Das vom Spieler gefahrene Schiff (None = Motorboot)
+#[derive(Resource, Default)]
+pub struct PlayerShip {
+    pub current: Option<ShipType>,
+    index: Option<usize>,
+}
+
+#[derive(Component)]
+pub struct PlayerShipModel;
+
+/// B: naechster Schiffstyp (nur fast im Stillstand). Physik, Modell, Kamera werden angepasst.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn switch_ship(
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut player: ResMut<PlayerShip>,
+    mut missions: ResMut<crate::missions::Missions>,
+    mut boat: Query<(Entity, &mut crate::boat::Boat, &mut Transform)>,
+    mut motor: Query<&mut Visibility, With<crate::boat::MotorboatModel>>,
+    old: Query<Entity, With<PlayerShipModel>>,
+    mut cam: Query<&mut crate::camera::ChaseCam>,
+) {
+    if !keys.just_pressed(KeyCode::KeyB) {
+        return;
+    }
+    let now = time.elapsed_secs();
+    let Ok((boat_e, mut b, mut tf)) = boat.single_mut() else {
+        return;
+    };
+    if b.velocity.length() > 1.0 {
+        missions.message = Some(("Schiffswechsel nur im Stillstand (erst anhalten)".into(), now + 4.0));
+        return;
+    }
+    let types = ship_types();
+    let next = match player.index {
+        None => Some(0),
+        Some(i) if i + 1 < types.len() => Some(i + 1),
+        Some(_) => None,
+    };
+    for e in &old {
+        commands.entity(e).despawn();
+    }
+    let (name, length) = match next {
+        Some(i) => {
+            let t = types[i].clone();
+            *b = crate::boat::Boat::from_type(&t);
+            let model = commands.spawn((Transform::default(), Visibility::default(), PlayerShipModel)).id();
+            commands.entity(boat_e).add_child(model);
+            attach_model(&mut commands, &mut meshes, &mut materials, model, &t, 1);
+            let out = (t.type_name, t.length);
+            player.current = Some(t);
+            out
+        }
+        None => {
+            *b = crate::boat::Boat::new_motorboat();
+            player.current = None;
+            ("Motorboot", 6.5)
+        }
+    };
+    player.index = next;
+    // auf die Ruhe-Wasserlinie setzen, Lage aufrichten, Kurs behalten
+    let f = tf.forward();
+    let heading = f.x.atan2(-f.z);
+    tf.translation.y = b.rest_height();
+    tf.rotation = Quat::from_rotation_y(-heading);
+    for mut v in &mut motor {
+        v.set_if_neq(if next.is_some() { Visibility::Hidden } else { Visibility::Inherited });
+    }
+    for mut c in &mut cam {
+        c.distance = (15.0 * length / 6.5).clamp(15.0, 600.0);
+    }
+    missions.message = Some((format!("Schiff: {name} ({length:.0} m)  -  B wechselt weiter"), now + 6.0));
+}
+
 /// Verdraengerrumpf aus Spanten. Fuellig mittschiffs, spitz am Bug, Spiegelheck.
 fn hull_mesh(length: f32, beam: f32, freeboard: f32, draft: f32, fine: f32) -> Mesh {
     const STATIONS: usize = 16;
