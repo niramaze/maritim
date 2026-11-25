@@ -23,6 +23,7 @@ const Z_COAST: f32 = 3.0;
 const Z_PIER: f32 = 4.0;
 const Z_SOUNDING: f32 = 5.0;
 const Z_PLACE: f32 = 6.0;
+const Z_HAZARD: f32 = 7.0;
 const Z_MARK: f32 = 10.0;
 
 pub struct Assets2d<'a> {
@@ -182,6 +183,55 @@ pub fn spawn_features(commands: &mut Commands, coast: &Coast, a: &mut Assets2d) 
         zc += spacing * 0.866;
         row += 1;
     }
+
+    // --- Gefahrenstellen (Steine, Wracks, Hindernisse) ----------------------------
+    let mut hz_cache: HashMap<String, Handle<Image>> = HashMap::new();
+    let mut hazards = 0;
+    for d in seamarks::load_data() {
+        if !matches!(d.kind.as_str(), "rock" | "wreck" | "obstruction") {
+            continue;
+        }
+        let (x, z) = geo::latlon_to_local(d.lat, d.lon);
+        if coast.signed_distance(x, z) > -2.0 {
+            continue; // Steine am Strand / an Land
+        }
+        let dangerous = d.category.contains("dangerous") || d.category.contains("mast");
+        let (size, max_scale) = match d.kind.as_str() {
+            "rock" => (14.0, 4.0),
+            "wreck" if dangerous => (26.0, 15.0),
+            "wreck" => (22.0, 15.0),
+            _ => (18.0, 8.0),
+        };
+        let image = hz_cache
+            .entry(format!("{}|{}", d.kind, d.category))
+            .or_insert_with(|| a.images.add(symbols::hazard_image(&d.kind, &d.category)))
+            .clone();
+        let mut e = commands.spawn((
+            Sprite {
+                image,
+                custom_size: Some(Vec2::splat(size)),
+                ..default()
+            },
+            Transform::from_translation(to_chart(x, z).extend(Z_HAZARD + hazards as f32 * 1e-4)),
+            layer(),
+            ScreenSized,
+            Lod { max_scale },
+        ));
+        let name = ascii(&d.name);
+        if !name.is_empty() {
+            e.with_child((
+                Text2d::new(name),
+                label_font(10.0),
+                TextColor(srgb(0.1, 0.1, 0.15)),
+                Anchor::TopCenter,
+                Transform::from_xyz(0.0, -size * 0.45, 0.02),
+                layer(),
+                Lod { max_scale: 6.0 },
+            ));
+        }
+        hazards += 1;
+    }
+    println!("Seekarte: {hazards} Gefahrenstellen");
 
     // --- Seezeichen -------------------------------------------------------------
     let mut cache: HashMap<String, Handle<Image>> = HashMap::new();

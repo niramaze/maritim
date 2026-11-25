@@ -14,6 +14,7 @@ pub mod base;
 mod europe;
 mod features;
 pub mod lines;
+pub mod nav;
 mod overlay;
 pub mod symbols;
 
@@ -76,15 +77,25 @@ pub struct ChartView {
     pub size: Vec2,
     /// Kartenposition unter dem Mauszeiger (nur Vollbild)
     pub cursor: Option<Vec2>,
+    /// Kurs oben (Head-up) statt Norden oben
+    pub head_up: bool,
+    /// Drehung der Kartenkamera (Bogenmass, 0 = Norden oben)
+    pub rotation: f32,
+    last_rotation: f32,
     drag_last: Option<Vec2>,
     last_scale: f32,
     scale_changed: bool,
     camera: Entity,
 }
 
-/// Wird auf Pixelgroesse skaliert (Symbole, Texte bleiben beim Zoomen gleich gross).
+/// Wird auf Pixelgroesse skaliert (Symbole, Texte bleiben beim Zoomen gleich gross)
+/// und bei gedrehter Karte aufrecht gehalten.
 #[derive(Component)]
 pub struct ScreenSized;
+
+/// ScreenSized-Objekt, das seine Drehung selbst setzt (eigenes Schiff, Kursvektor).
+#[derive(Component)]
+pub struct OwnRotation;
 
 /// Nur sichtbar bis zu diesem Massstab (Meter pro Pixel).
 #[derive(Component)]
@@ -113,6 +124,7 @@ pub struct ChartPlugin;
 impl Plugin for ChartPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<overlay::TrackHistory>()
+            .add_plugins(nav::NavPlugin)
             .add_systems(Startup, setup_chart)
             .add_systems(
                 Update,
@@ -233,6 +245,9 @@ fn setup_chart(
         image: handle,
         size: Vec2::new(CHART_W as f32, CHART_H as f32),
         cursor: None,
+        head_up: false,
+        rotation: 0.0,
+        last_rotation: 0.0,
         drag_last: None,
         last_scale: 0.0,
         scale_changed: false,
@@ -243,7 +258,12 @@ fn setup_chart(
 impl ChartView {
     /// Relative Bildposition (0..1, oben links) -> Kartenkoordinaten
     fn uv_to_chart(&self, uv: Vec2) -> Vec2 {
-        self.center + Vec2::new((uv.x - 0.5) * self.size.x, (0.5 - uv.y) * self.size.y) * self.scale
+        self.center + self.screen_to_world(Vec2::new((uv.x - 0.5) * self.size.x, (0.5 - uv.y) * self.size.y) * self.scale)
+    }
+
+    /// Bildschirm-Richtung (Meter, y oben) -> Karten-Richtung (bei gedrehter Karte)
+    pub fn screen_to_world(&self, v: Vec2) -> Vec2 {
+        Vec2::from_angle(self.rotation).rotate(v)
     }
 }
 
@@ -304,6 +324,10 @@ fn chart_input(
     if keys.just_pressed(KeyCode::KeyF) {
         view.follow = true;
     }
+    // U: Kurs oben <-> Norden oben
+    if keys.just_pressed(KeyCode::KeyU) {
+        view.head_up = !view.head_up;
+    }
 
     let mut steps = 0.0;
     if keys.any_just_pressed([KeyCode::PageUp, KeyCode::NumpadAdd, KeyCode::Equal]) {
@@ -334,7 +358,7 @@ fn chart_input(
                     if let Some(last) = view.drag_last {
                         let d = uv - last;
                         if d.length_squared() > 0.0 {
-                            let delta = Vec2::new(d.x * view.size.x, -d.y * view.size.y) * view.scale;
+                            let delta = view.screen_to_world(Vec2::new(d.x * view.size.x, -d.y * view.size.y) * view.scale);
                             view.center -= delta;
                             view.follow = false;
                         }
@@ -362,15 +386,24 @@ fn chart_input(
 
 #[allow(clippy::type_complexity)]
 fn update_view(
+    time: Res<Time>,
     boat: Query<&Transform, (With<Boat>, Without<ChartCamera>)>,
     cam_mode: Res<CameraMode>,
     mut view: ResMut<ChartView>,
     mut cam: Query<(&mut Camera, &mut Transform, &mut Projection), With<ChartCamera>>,
 ) {
-    if view.follow {
-        if let Ok(b) = boat.single() {
+    if let Ok(b) = boat.single() {
+        if view.follow {
             view.center = to_chart(b.translation.x, b.translation.z);
         }
+        // Kurs oben: Kamera so drehen, dass die Vorausrichtung nach oben zeigt
+        let f = b.forward();
+        let heading = f.x.atan2(-f.z); // Bogenmass, im Uhrzeigersinn von Nord
+        let target = if view.head_up { -heading } else { 0.0 };
+        let diff = (target - view.rotation + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+        let k = (time.delta_secs() * 5.0).min(1.0);
+        view.rotation = if diff.abs() < 1e-4 { target } else { view.rotation + diff * k };
     }
     let Ok((mut camera, mut tf, mut proj)) = cam.get_mut(view.camera) else {
         return;
@@ -380,6 +413,7 @@ fn update_view(
         camera.is_active = active;
     }
     tf.translation = view.center.extend(500.0);
+    tf.rotation = Quat::from_rotation_z(view.rotation);
     if let Projection::Orthographic(o) = &mut *proj {
         if (o.scale - view.scale).abs() > 1e-6 {
             o.scale = view.scale;
@@ -387,12 +421,23 @@ fn update_view(
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn scale_dependent(
     mut view: ResMut<ChartView>,
-    mut sized: Query<&mut Transform, With<ScreenSized>>,
+    mut sized: Query<(&mut Transform, Has<OwnRotation>), With<ScreenSized>>,
     mut lods: Query<(&Lod, &mut Visibility), Without<LodRange>>,
     mut ranges: Query<(&LodRange, &mut Visibility), Without<Lod>>,
 ) {
+    // gedrehte Karte: Symbole und Texte aufrecht halten
+    if (view.rotation - view.last_rotation).abs() > 1e-5 {
+        view.last_rotation = view.rotation;
+        let r = Quat::from_rotation_z(view.rotation);
+        for (mut t, own) in &mut sized {
+            if !own {
+                t.rotation = r;
+            }
+        }
+    }
     let changed = (view.scale - view.last_scale).abs() > 1e-5;
     view.scale_changed = changed;
     if !changed {
@@ -400,7 +445,7 @@ fn scale_dependent(
     }
     view.last_scale = view.scale;
     let s = view.scale;
-    for mut t in &mut sized {
+    for (mut t, _) in &mut sized {
         t.scale = Vec3::splat(s);
     }
     let vis = |on: bool| if on { Visibility::Inherited } else { Visibility::Hidden };

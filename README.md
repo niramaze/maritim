@@ -1,7 +1,8 @@
 # Maritim – Prototyp
 
-Eigener maritimer Simulator in **Rust** mit der Engine **Bevy**.
-Stand: Basis mit einem Motorboot auf offener See (Kieler Bucht, noch ohne Küste).
+Eigener maritimer Simulator in **Rust** mit der Engine **Bevy** – aus echten, offenen Daten.
+Stand: Motorboot in der echten **Kieler Förde** (Küste, Tiefen, Gelände, Satellitenbild, Gebäude, Seezeichen),
+elektronische Seekarte mit **Europa-Übersicht**, Route, Peillinie und Flachwasser-Alarm.
 
 ## Starten
 
@@ -9,86 +10,85 @@ Stand: Basis mit einem Motorboot auf offener See (Kieler Bucht, noch ohne Küste
 .\starten.ps1
 ```
 
-Der erste Build hat auf diesem PC rund 55 Minuten gedauert (ganze Engine). Danach wird nur noch der eigene Code neu übersetzt, das dauert Sekunden.
-`cargo run --release` würde alles noch einmal komplett bauen und lohnt sich erst für eine fertige Version.
+Der erste Build dauert auf diesem PC sehr lange (ganze Engine, 30–60 Minuten). Danach wird nur noch der eigene Code neu übersetzt.
+Wegen 16 GB Arbeitsspeicher baut Cargo mit höchstens 3 parallelen Prozessen (`.cargo/config.toml`).
 
-Direkt nachts starten:
+Optionen über Umgebungsvariablen:
 
 ```powershell
-$env:MARITIM_UHRZEIT = "22"; .\starten.ps1
+$env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 ```
 
 ## Steuerung
 
 | Taste | Funktion |
 |---|---|
-| W / S (oder Pfeil hoch/runter) | Gas voraus / zurück |
-| A / D (oder Pfeil links/rechts) | Ruder Backbord / Steuerbord |
+| W / S | Gas voraus / zurück |
+| A / D | Ruder Backbord / Steuerbord |
 | Leertaste | Leerlauf |
 | R | Boot zurücksetzen |
 | 0–6 | Seegang (Douglas-Skala) |
-| N | Tageszeit: Mittag → Dämmerung → Nacht → Morgengrauen |
-| T | Zeitraffer an/aus (1 Spielminute pro halbe Sekunde) |
-| Esc | Einstellungen (Gamma-Regler für die Helligkeit, gespeichert in `einstellungen.txt`) |
-| M | Seekarte: aus → Mini-Karte → Vollbild |
-| Mausrad / Bild auf, Bild ab | Karte zoomen (im Vollbild zum Mauszeiger hin) |
-| Linke Maustaste ziehen (Vollbild) | Karte verschieben |
-| F | Karte folgt wieder dem Schiff |
-| V | Ansicht: Verfolgerkamera ↔ Steuerstand (Ego-Ansicht mit Kartenplotter) |
-| P | Am Steuerstand: Blick auf den Plotter und zurück |
+| N | Tageszeit: Mittag → Sonnenuntergang → Nacht → Sonnenaufgang (echter Sonnenstand) |
+| T | Zeitraffer an/aus |
+| V | Verfolgerkamera ↔ Steuerstand (Ego-Ansicht mit Kartenplotter) |
+| P | Am Steuerstand: Blick auf den Plotter |
+| Maus ziehen / Mausrad / C | Kamera drehen / zoomen / zurücksetzen |
 | H | Anzeige: kompakt → ausführlich mit Hilfe → aus |
+| Esc | Einstellungen (Gamma-Regler, gespeichert in `einstellungen.txt`) |
+| **Seekarte** | |
+| K | Vollbild-Karte an/aus |
+| M | Karte: aus → Mini-Karte → Vollbild |
+| Mausrad / Bild auf, Bild ab | Zoomen (zum Mauszeiger hin), bis ganz Europa |
+| Linke Maustaste ziehen | Karte verschieben |
+| F | Karte folgt wieder dem Schiff |
+| Rechtsklick | Wegpunkt setzen (Route) |
+| Rücktaste / Entf | letzten Wegpunkt / ganze Route löschen |
+| E | Peillinie + Messring zum Mauszeiger an/aus |
+| , / . | Flachwasser-Alarm tiefer / höher stellen |
 
 ## Seekarte
 
-Die Karte wird komplett aus offenen Daten erzeugt und erscheint an drei Stellen: Vollbild, Mini-Karte und Kartenplotter im Steuerstand.
+Die Karte wird komplett aus offenen Daten erzeugt und erscheint als Vollbild, Mini-Karte und auf dem Kartenplotter im Steuerstand.
 
-- Tiefenzonen (0–2, 2–5, 5–10, 10–20, über 20 m) und Tiefenlinien aus EMODnet
-- Küste, Molen, Seebrücken, Fahrwasser, Sperrgebiete, Ortsnamen aus OSM
-- Tiefenzahlen (Lotungen) und Seezeichen mit Kennung nach INT 1 (z. B. „Fl(3)R.15s“)
-- Eigenes Schiff mit Vorausrichtung, 6-Minuten-Kursvektor mit Minutenstrichen und gefahrener Spur
-- Gradnetz, Maßstab, Position, Tiefe und Cursor-Peilung
-- Nachts automatisch abgedunkelt
+- Europa-Übersicht (EMODnet, ~2 km) mit Meeresnamen und Städten; Detailkarte Kieler Förde
+- Tiefenzonen und Tiefenlinien, Tiefenzahlen, Küste, Molen, Fahrwasser, Sperrgebiete, Ortsnamen
+- Seezeichen mit Kennung nach INT 1, Unterwasser-Gefahren (Steine, Wracks, Hindernisse)
+- Eigenes Schiff, Kursvektor, Spur, Gradnetz, Maßstab
+- Route mit Kurs/Distanz je Etappe, nächster Wegpunkt mit Peilung, Distanz, Restzeit und Querablage
+- Peillinie und Messring (EBL/VRM), Flachwasser-Alarm mit Vorausschau
+- Nachts abgedunkelt
 
 ## Automatischer Test
 
-Ein Skript drückt Tasten und speichert Bildschirmfotos (für die Entwicklung):
-
 ```powershell
-$env:MARITIM_SHOT_DIR = "fotos"; $env:MARITIM_SCRIPT = "1:W+5;3:M;3.3:M;6:shot:karte;7:quit"; .\starten.ps1
+$env:MARITIM_SHOT_DIR = "fotos"; $env:MARITIM_SCRIPT = "2:K;3:cursor:0.5,0.5;3.5:wheel:-10;6:shot:europa;7:quit"; .\starten.ps1
 ```
 
-Ideen für die nächsten Schritte: siehe [IDEEN.md](IDEEN.md).
-| Maus ziehen | Kamera drehen |
-| Mausrad | Zoom |
-| C | Kamera zurücksetzen |
+Befehle: Tasten (`W`, `K`, `ESC` …), `W+3` (halten), `shot:name`, `cursor:x,y`, `wheel:n`, `drag:x0,y0,x1,y1,dauer`, `quit`.
 
-## Aufbau
+## Daten holen (nur nötig, wenn die Dateien in `assets/` fehlen)
 
-| Datei | Inhalt |
+| Werkzeug | Ergebnis |
 |---|---|
-| `src/ocean.rs` | Wellenmodell (Tiefwasser-Dispersion, Seegang → Wellenhöhe) und Wasseroberfläche |
-| `src/boat.rs` | 6-DOF-Schiffsphysik: Auftrieb pro Rumpfpunkt, Längs-/Querwiderstand, Propeller, Ruder |
-| `src/camera.rs` | Verfolgerkamera |
-| `src/geo.rs` | Spielkoordinaten ↔ Breite/Länge |
-| `src/hud.rs` | Anzeige |
+| `tools/fetch_coast.py` | Küstenlinie Kiel (`kiel.coast`) |
+| `tools/fetch_depth.py` | Wassertiefen (`kiel.depth`) |
+| `tools/build_land.py` | Landhöhen 30 m (`kiel.land`) |
+| `tools/fetch_satellite.py` + `tools/jpg_to_png.ps1` | Satellitenbild (`kiel_sat.png`) |
+| `tools/fetch_seamarks.py` | Seezeichen und Gefahren (`kiel.seamarks`) |
+| `tools/fetch_chartdata.py` | Kartenlinien und Orte (`kiel.chart`) |
+| `tools/fetch_buildings.py` | Gebäude, Fährrouten, Landnutzung (`kiel.world`) |
+| `tools/fetch_europe.py`, `tools/fetch_europe_places.py` | Europa-Übersicht |
 
-Physik und Grafik nutzen dieselbe Wellenfunktion, das Boot liegt also genau auf der sichtbaren Welle.
+## Weitere Dateien
 
-## Fahrplan (Vorschlag)
+- [IDEEN.md](IDEEN.md) – Ideenliste (freigegeben, wird der Reihe nach abgearbeitet)
+- [FEHLER.md](FEHLER.md) – Fehlerprotokoll mit Ursachen und Regeln, damit sich nichts wiederholt
 
-1. **Welt-Kacheln + Floating Origin:** f64-Weltkoordinaten, Europa in Kacheln, nur die Umgebung geladen.
-2. **Küsten und Wassertiefe:** ✅ OSM-Küstenlinie Kieler Förde (`tools/fetch_coast.py` → `assets/coast/kiel.coast`, im Spiel `src/coast.rs`). ✅ Echte Wassertiefen und Landhöhen von EMODnet Bathymetry (`tools/fetch_depth.py` → `assets/coast/kiel.depth`, ~70 × 115 m Raster). Offen: feineres Gelände an Land (Copernicus DEM 30 m), feinere Hafentiefen, Kaimauern und Molen.
-3. **Seezeichen:** ✅ Tonnen, Baken, Leuchtfeuer, Leuchttürme, Dalben aus OpenSeaMap (`tools/fetch_seamarks.py` → `assets/coast/kiel.seamarks`, im Spiel `src/seamarks.rs`), Feuer blinken mit echter Kennung. Offen: Kollision mit Tonnen/Dalben, Unterwasser-Gefahren (Steine, Wracks), Sektorenfeuer, Nachtmodus.
-4. **Satelliten-Texturen:** Copernicus Sentinel-2 (frei nutzbar).
-5. **Besserer Ozean:** FFT-Wellen (Tessendorf), JONSWAP-Spektrum, Gischt, Heckwelle, Flachwasser-Effekte.
-6. **Binnenschifffahrt:** Flüsse, Strömung, Schleusen, Pegel.
-7. **Weitere Schiffe** mit eigener Physik: Segelboot, Fähre, Frachter, Binnenschiff, Schlepper.
-8. **Wetter und Gezeiten**, später optional aus echten Vorhersagedaten.
-9. **KI-Verkehr** mit realistischen Routen.
+## Lizenzen der Daten (Pflichtangaben beim Veröffentlichen)
 
-## Lizenzen der Daten (wichtig fürs Veröffentlichen)
-
-- **OpenStreetMap / OpenSeaMap:** ODbL. Namensnennung „© OpenStreetMap-Mitwirkende“ nötig; veränderte *Datenbanken* müssen unter ODbL bleiben.
-- **EMODnet Bathymetry:** CC BY 4.0. Quellenangabe „EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM)“ nötig (steht im HUD).
-- **Copernicus (Sentinel, DEM), GEBCO:** frei nutzbar mit Quellenangabe.
-- **Echte Schiffe:** Schiffstypen und Abmessungen sind frei. **Logos und Farbgebungen von Reedereien** sind Marken: Dafür eigene Fantasie-Reedereien verwenden oder Erlaubnis einholen.
+- **OpenStreetMap / OpenSeaMap:** © OpenStreetMap-Mitwirkende, ODbL 1.0 (Küste, Seezeichen, Gebäude, Kartenlinien, Orte).
+- **EMODnet Bathymetry:** EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM), CC BY 4.0.
+- **Copernicus DEM GLO-30:** © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt im Rahmen von COPERNICUS durch die Europäische Union und die ESA.
+- **Satellitenbild:** „Sentinel-2 cloudless 2016“ von EOX IT Services GmbH (enthält modifizierte Copernicus-Sentinel-Daten 2016), CC BY 4.0 – https://s2maps.eu
+- **Schrift Noto Sans:** © The Noto Project Authors, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+- **Echte Schiffe:** Typen und Abmessungen sind frei; Logos und Farben von Reedereien sind Marken – dafür eigene Fantasie-Reedereien.

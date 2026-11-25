@@ -1,0 +1,41 @@
+# Fehlerprotokoll – Maritim
+
+Jeder Fehler wird hier mit **Ursache** und **Regel** festgehalten. Vor riskanten Schritten
+(Build, Dateiänderungen per Shell, Downloads, neue Bevy-APIs) lese ich die Regeln.
+Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
+
+## Regeln (Kurzfassung – vor jedem Schritt prüfen)
+
+1. **Build-Ordner** bleibt `C:/Users/niram/AppData/Local/maritim-build` (kurzer Pfad, kein Temp-Ordner).
+2. **Arbeitsspeicher:** höchstens `jobs = 3`; nie zwei Builds gleichzeitig; das laufende Spiel belegt Speicher.
+3. **Quelltext nie mit PowerShell umschreiben** (`Get-Content`/`WriteAllText` zerstört Umlaute/Kodierung). Immer das Edit-Werkzeug.
+4. **Keine kurzen Hilfsfunktionsnamen in PowerShell** (`R`, `rd`, `rm`, `sc`, … sind eingebaute Aliase). Lieber Edit-Werkzeug.
+5. **Endlosschleifen:** jede Schleife, die mit Gleitkomma vorrückt, braucht einen Mindestschritt.
+6. **Bevy-Abfragen** auf dieselbe Komponente (z. B. `Transform`, `Node`, `Visibility`) immer mit `Without<…>` trennen.
+7. **Web-Dienste:** große Abfragen in Kacheln teilen, mit Wiederholung und Wartezeit; Größenlimits vorher prüfen.
+8. **Antworten prüfen, nicht annehmen:** Dateiformat an den ersten Bytes erkennen (PNG/JPEG/TIFF/HTML-Fehlerseite).
+9. **Python-Werkzeuge** haben `if __name__ == "__main__": main()`, damit Import nichts herunterlädt.
+10. **Nachschlagetabellen** (z. B. Zeichenumsetzung) mit einem Skript auf Länge/Inhalt prüfen, nicht von Hand zählen.
+11. **Schrift-Teilmengen** (z. B. „latin-ext“) prüfen, ob die benötigten Zeichen (ä ö ü ß °) wirklich drin sind.
+12. **Systemabfragen unter Volllast** (`Get-CimInstance`) können hängen: kurz halten, im Hintergrund, nicht darauf warten.
+13. **Nach Kompilieren immer selbst testen** (Autotest mit Bildschirmfotos) bevor ich dir etwas als fertig zeige.
+14. **Ehrlich melden**, was ungetestet ist.
+
+## Protokoll
+
+| # | Datum | Symptom | Ursache | Behebung | Regel |
+|---|-------|---------|---------|----------|-------|
+| 1 | 24.11. | Build bricht ab, „Pfad zu lang“ | Projektordner sehr tief, Windows-Grenze 260 Zeichen | `target-dir` außerhalb des Projekts | 1 |
+| 2 | 24.11. | Build-Dateien plötzlich weg | Build-Ordner lag im Temp-Ordner, der automatisch geleert wird | dauerhafter Ordner unter AppData\Local | 1 |
+| 3 | 24.11. | Umlaute in `seamarks.rs` zerstört | Datei mit PowerShell gelesen/geschrieben (falsche Kodierung) | Umlaute als `\u{..}`-Escapes, nur noch Edit-Werkzeug | 3 |
+| 4 | 24.11. | Spiel hängt beim Zoomen | Strichel-Schleife rückte bei großem Maßstab um 0 vor | Mindestschritt in `lines.rs` | 5 |
+| 5 | 24.11. | Bevy-Absturz „Query conflict“ | zwei Abfragen auf dieselbe Komponente ohne Trennung | `Without<…>`-Filter | 6 |
+| 6 | 25.11. | EMODnet-Abfrage abgelehnt | Server liest höchstens ~98 MB je Anfrage | 3°×3°-Kacheln | 7 |
+| 7 | 25.11. | `fetch_depth.py` lädt beim Import neu herunter | Code lief auf Modulebene | `main()`-Schutz | 9 |
+| 8 | 25.11. | Zeichenumsetzung verschoben | Tabelle EXT_A hatte 130 statt 128 Zeichen (von Hand gezählt) | mit Python geprüfte Tabelle | 10 |
+| 9 | 25.11. | Build: „Auslagerungsdatei zu klein (1455)“, danach „can't find crate for std“ | 12/6 parallele Compiler bei 16 GB RAM + laufendes Spiel | `jobs = 3` | 2 |
+| 10 | 25.11. | Speicherabfrage hängt minutenlang | `Get-CimInstance` bei voll ausgelastetem PC | nicht mehr darauf warten | 12 |
+| 11 | 25.11. | Satellitenbild „kein PNG“ | EOX liefert immer JPEG, egal welches Format verlangt wird | JPEG annehmen, per Windows-Bordmittel in PNG umwandeln | 8 |
+| 12 | 25.11. | Schrift ohne Umlaute | „latin-ext“-Teilmenge enthält ä/ö/ü nicht (die sind in „latin“) | komplette Noto Sans von Google Fonts | 11 |
+| 13 | 25.11. | OSM-Abfrage: 502 Bad Gateway auf beiden Servern | eine einzige riesige Abfrage (alle Gebäude Kiels) | 16 Kacheln, Wiederholung mit Wartezeit | 7 |
+| 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |

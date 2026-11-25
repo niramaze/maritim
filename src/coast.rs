@@ -9,7 +9,7 @@
 //! OSM-Konvention: Land liegt links der Laufrichtung einer Kuestenlinie.
 //! Daten: (c) OpenStreetMap-Mitwirkende, ODbL 1.0
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
@@ -24,9 +24,21 @@ const BUCKET: f32 = 250.0; // Suchgitter fuer Kuestensegmente
 const RING_MAX: i32 = 6; // exakte Distanz bis RING_MAX * BUCKET
 const MAX_DIST: f32 = 1_500.0;
 const OUTSIDE: f32 = -MAX_DIST; // ausserhalb des Rasters: offenes Wasser
-const MESH_STEP: f32 = 40.0; // Gitterweite des Gelaendes
+const MESH_STEP: f32 = 30.0; // Gitterweite des Gelaendes (wie Copernicus DEM)
 const DATA_FILE: &str = "assets/coast/kiel.coast";
 const DEPTH_FILE: &str = "assets/coast/kiel.depth";
+/// Feine Landhoehen (Copernicus DEM GLO-30), optional
+const LAND_FILE: &str = "assets/coast/kiel.land";
+/// Satellitenbild (Sentinel-2 cloudless 2016 von EOX, CC BY 4.0), optional
+const SAT_FILE: &str = "assets/coast/kiel_sat.png";
+/// Ausschnitt des Satellitenbilds: Sued, West, Nord, Ost
+const SAT_BBOX: [f64; 4] = [54.30, 10.02, 54.56, 10.42];
+
+fn find_file(file: &str) -> Option<PathBuf> {
+    [PathBuf::from(file), Path::new(env!("CARGO_MANIFEST_DIR")).join(file)]
+        .into_iter()
+        .find(|p| p.exists())
+}
 
 /// Hoehenraster von EMODnet (Wassertiefe und Landhoehe, ~70 x 115 m).
 /// Quelle: EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM), CC BY 4.0
@@ -116,8 +128,38 @@ pub struct Coast {
     sdf: Vec<f32>,
     /// Echte Tiefen/Hoehen (EMODnet), falls vorhanden
     elev: Option<ElevationGrid>,
+    /// Feine Landhoehen (Copernicus 30 m), falls vorhanden
+    land: Option<ElevationGrid>,
     /// Kuestenlinien in (Ost, Nord) Metern - fuer die Seekarte
     pub coastlines: Vec<Vec<Vec2>>,
+    /// Unterwasser-Gefahren (Steine, Wracks, Hindernisse) aus OpenSeaMap
+    pub hazards: Vec<Hazard>,
+    hazard_buckets: HashMap<(i32, i32), Vec<u32>>,
+}
+
+/// Gefahrenstelle unter Wasser. Die OSM-Daten enthalten meist keine Tiefe,
+/// darum vorsichtige Annahmen je Art (lieber zu flach als zu tief).
+pub struct Hazard {
+    pub x: f32,
+    pub z: f32,
+    /// Hoehe der Oberkante ueber NN (negativ = unter Wasser)
+    pub top: f32,
+    pub radius: f32,
+}
+
+const HAZARD_BUCKET: f32 = 50.0;
+
+/// Angenommene Oberkante und Radius einer Gefahrenstelle, None = kein Hindernis fuer den Rumpf.
+pub fn hazard_params(kind: &str, category: &str) -> Option<(f32, f32)> {
+    match (kind, category) {
+        ("rock", _) => Some((-0.5, 3.0)),
+        ("wreck", c) if c.contains("dangerous") || c.contains("mast") => Some((-1.5, 8.0)),
+        ("wreck", _) => Some((-4.0, 10.0)),
+        // "foul_ground" = unreiner Grund (nur fuers Ankern gefaehrlich)
+        ("obstruction", c) if c.contains("foul") => None,
+        ("obstruction", _) => Some((-2.0, 5.0)),
+        _ => None,
+    }
 }
 
 /// Ersatz-Gelaende aus dem Kuestenabstand (nur wenn keine EMODnet-Daten da sind).
@@ -132,11 +174,7 @@ pub fn terrain_height(d: f32) -> f32 {
 
 impl Coast {
     pub fn load_default() -> Result<Self, String> {
-        let find = |file: &str| {
-            [PathBuf::from(file), Path::new(env!("CARGO_MANIFEST_DIR")).join(file)]
-                .into_iter()
-                .find(|p| p.exists())
-        };
+        let find = find_file;
         let path = find(DATA_FILE)
             .ok_or_else(|| format!("{DATA_FILE} nicht gefunden (tools/fetch_coast.py ausfuehren)"))?;
         let mut coast = Self::load(&path)?;
@@ -147,6 +185,13 @@ impl Coast {
             },
             None => eprintln!("{DEPTH_FILE} fehlt (tools/fetch_depth.py), nutze geschaetzte Tiefen"),
         }
+        if let Some(p) = find(LAND_FILE) {
+            match ElevationGrid::load(&p) {
+                Ok(g) => coast.land = Some(g),
+                Err(e) => eprintln!("Landhoehen fehlerhaft: {e}"),
+            }
+        }
+        coast.load_hazards();
         Ok(coast)
     }
 
@@ -323,8 +368,58 @@ impl Coast {
             h: gh,
             sdf,
             elev: None,
+            land: None,
             coastlines: lines,
+            hazards: Vec::new(),
+            hazard_buckets: HashMap::new(),
         })
+    }
+
+    fn hazard_key(x: f32, z: f32) -> (i32, i32) {
+        ((x / HAZARD_BUCKET).floor() as i32, (z / HAZARD_BUCKET).floor() as i32)
+    }
+
+    /// Gefahrenstellen aus den Seezeichen-Daten; Steine an Land werden ignoriert.
+    fn load_hazards(&mut self) {
+        for d in crate::seamarks::load_data() {
+            let Some((top, radius)) = hazard_params(&d.kind, &d.category) else {
+                continue;
+            };
+            let (x, z) = geo::latlon_to_local(d.lat, d.lon);
+            // nur im Wasser (OSM-Steine liegen oft am Strand)
+            if self.signed_distance(x, z) > -2.0 {
+                continue;
+            }
+            let idx = self.hazards.len() as u32;
+            self.hazards.push(Hazard { x, z, top, radius });
+            self.hazard_buckets.entry(Self::hazard_key(x, z)).or_default().push(idx);
+        }
+        println!("{} Unterwasser-Gefahren geladen", self.hazards.len());
+    }
+
+    /// Hoechster harter Punkt: Meeresgrund oder Gefahrenstelle (fuer Rumpf, Lot, Alarm).
+    pub fn hard_height(&self, x: f32, z: f32) -> f32 {
+        let mut h = self.ground_height(x, z);
+        let (ki, kj) = Self::hazard_key(x, z);
+        for dj in -1..=1 {
+            for di in -1..=1 {
+                if let Some(list) = self.hazard_buckets.get(&(ki + di, kj + dj)) {
+                    for &i in list {
+                        let hz = &self.hazards[i as usize];
+                        let (dx, dz) = (hz.x - x, hz.z - z);
+                        if dx * dx + dz * dz < hz.radius * hz.radius {
+                            h = h.max(hz.top);
+                        }
+                    }
+                }
+            }
+        }
+        h
+    }
+
+    /// Wassertiefe ueber dem hoechsten harten Punkt (Steine/Wracks eingerechnet).
+    pub fn hard_depth(&self, x: f32, z: f32) -> f32 {
+        -self.hard_height(x, z)
     }
 
     /// Abstand zur Kueste in Metern (positiv = Land), bilinear interpoliert.
@@ -349,6 +444,12 @@ impl Coast {
     /// wird es an der Kueste passend begrenzt: Wasser bleibt unter NN, Land darueber.
     pub fn ground_height(&self, x: f32, z: f32) -> f32 {
         let d = self.signed_distance(x, z);
+        // an Land: feines Copernicus-Modell bevorzugen
+        if d >= 0.0 {
+            if let Some(l) = self.land.as_ref().and_then(|g| g.sample(x, z)) {
+                return l.max(land_profile(d));
+            }
+        }
         match self.elev.as_ref().and_then(|g| g.sample(x, z)) {
             None => terrain_height(d),
             Some(e) if d >= 0.0 => e.max(land_profile(d)),
@@ -403,12 +504,100 @@ fn land_color(h: f32) -> [f32; 4] {
     Color::srgb(c.x, c.y, c.z).to_linear().to_f32_array()
 }
 
+/// Satellitenbild laden und Mipmaps erzeugen (sonst flimmert es in der Ferne).
+fn load_satellite() -> Option<Image> {
+    use bevy::image::{
+        CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType,
+    };
+    let path = find_file(SAT_FILE)?;
+    let started = std::time::Instant::now();
+    let bytes = std::fs::read(&path).ok()?;
+    let sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::ClampToEdge,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: 16,
+        ..default()
+    });
+    let mut img = match Image::from_buffer(
+        &bytes,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        sampler,
+        RenderAssetUsages::RENDER_WORLD,
+    ) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("Satellitenbild fehlerhaft: {e}");
+            return None;
+        }
+    };
+    if img.texture_descriptor.format.block_copy_size(None) != Some(4) {
+        eprintln!("Satellitenbild: unerwartetes Format {:?}", img.texture_descriptor.format);
+        return None;
+    }
+    add_mipmaps(&mut img);
+    println!(
+        "Satellitenbild {}x{} geladen in {:.2} s",
+        img.width(),
+        img.height(),
+        started.elapsed().as_secs_f32()
+    );
+    Some(img)
+}
+
+/// Einfache Mipmap-Kette (2x2-Mittelwert) fuer ein RGBA8-Bild.
+fn add_mipmaps(img: &mut Image) {
+    let (mut w, mut h) = (img.width() as usize, img.height() as usize);
+    let Some(data) = img.data.as_mut() else {
+        return;
+    };
+    let mut level = data.clone();
+    let mut count = 1;
+    while w > 1 || h > 1 {
+        let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+        let mut next = vec![0u8; nw * nh * 4];
+        for y in 0..nh {
+            let (y0, y1) = ((2 * y).min(h - 1), (2 * y + 1).min(h - 1));
+            for x in 0..nw {
+                let (x0, x1) = ((2 * x).min(w - 1), (2 * x + 1).min(w - 1));
+                for c in 0..4 {
+                    let s = level[(y0 * w + x0) * 4 + c] as u32
+                        + level[(y0 * w + x1) * 4 + c] as u32
+                        + level[(y1 * w + x0) * 4 + c] as u32
+                        + level[(y1 * w + x1) * 4 + c] as u32;
+                    next[(y * nw + x) * 4 + c] = ((s + 2) / 4) as u8;
+                }
+            }
+        }
+        data.extend_from_slice(&next);
+        level = next;
+        (w, h) = (nw, nh);
+        count += 1;
+    }
+    img.texture_descriptor.mip_level_count = count;
+}
+
 pub fn spawn_terrain(
     mut commands: Commands,
     coast: Res<Coast>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
+    let satellite = load_satellite().map(|i| images.add(i));
+    let [s_lat, w_lon, n_lat, e_lon] = SAT_BBOX;
+    let sat_uv = |x: f32, z: f32| {
+        let (lat, lon) = geo::local_to_latlon(x, z);
+        [
+            ((lon - w_lon) / (e_lon - w_lon)) as f32,
+            ((n_lat - lat) / (n_lat - s_lat)) as f32,
+        ]
+    };
+    let white = Color::WHITE.to_linear().to_f32_array();
     let ext = coast.extent();
     let nx = (ext.x / MESH_STEP) as usize + 1;
     let nz = (ext.y / MESH_STEP) as usize + 1;
@@ -421,6 +610,7 @@ pub fn spawn_terrain(
     let mut positions = Vec::with_capacity(nx * nz);
     let mut normals = Vec::with_capacity(nx * nz);
     let mut colors = Vec::with_capacity(nx * nz);
+    let mut uvs = Vec::with_capacity(nx * nz);
     for j in 0..nz {
         for i in 0..nx {
             let (x, z, h) = at(i, j);
@@ -431,7 +621,13 @@ pub fn spawn_terrain(
             let n = Vec3::new(-(hr - hl) / (2.0 * MESH_STEP), 1.0, -(hd - hu) / (2.0 * MESH_STEP)).normalize();
             positions.push([x, h, z]);
             normals.push(n.to_array());
-            colors.push(land_color(h));
+            uvs.push(sat_uv(x, z));
+            // mit Satellitenbild: Farbe kommt aus dem Bild (unter Wasser etwas Sand dazu)
+            colors.push(match (&satellite, h < 0.0) {
+                (Some(_), false) => white,
+                (Some(_), true) => land_color(h),
+                (None, _) => land_color(h),
+            });
         }
     }
     let mut indices = Vec::with_capacity((nx - 1) * (nz - 1) * 6);
@@ -449,12 +645,15 @@ pub fn spawn_terrain(
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_indices(Indices::U32(indices));
 
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
+            // Satellitenbilder sind eher dunkel: leicht aufhellen
+            base_color: if satellite.is_some() { Color::srgb(1.35, 1.35, 1.3) } else { Color::WHITE },
+            base_color_texture: satellite,
             perceptual_roughness: 0.95,
             ..default()
         })),

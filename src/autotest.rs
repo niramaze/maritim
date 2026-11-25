@@ -26,6 +26,8 @@ enum Action {
     Cursor(Vec2),
     Wheel(f32),
     Drag(Vec2, Vec2, f32),
+    /// Rechtsklick an einer Stelle (Anteil der Fenstergroesse)
+    RightClick(Vec2),
     Quit,
 }
 
@@ -44,6 +46,8 @@ struct Script {
     next: usize,
     holds: Vec<(KeyCode, f32)>,
     taps: Vec<KeyCode>,
+    /// Rechtsklick: erst Zeiger setzen, im naechsten Bild druecken, dann loslassen
+    rclick: Option<(Vec2, u8)>,
     drag: Option<DragState>,
     dir: PathBuf,
 }
@@ -66,6 +70,12 @@ fn key(name: &str) -> Option<KeyCode> {
         "F" => KeyCode::KeyF,
         "C" => KeyCode::KeyC,
         "R" => KeyCode::KeyR,
+        "K" => KeyCode::KeyK,
+        "U" => KeyCode::KeyU,
+        "E" => KeyCode::KeyE,
+        "H" => KeyCode::KeyH,
+        "BACKSPACE" => KeyCode::Backspace,
+        "DELETE" => KeyCode::Delete,
         "ESC" => KeyCode::Escape,
         "PGUP" => KeyCode::PageUp,
         "PGDN" => KeyCode::PageDown,
@@ -101,6 +111,11 @@ impl Plugin for AutoTestPlugin {
                     Ok(n) => Action::Wheel(n),
                     _ => continue,
                 }
+            } else if let Some(v) = cmd.strip_prefix("rclick:") {
+                match floats(v)[..] {
+                    [x, y] => Action::RightClick(Vec2::new(x, y)),
+                    _ => continue,
+                }
             } else if let Some(v) = cmd.strip_prefix("drag:") {
                 match floats(v)[..] {
                     [x0, y0, x1, y1, d] => Action::Drag(Vec2::new(x0, y0), Vec2::new(x1, y1), d),
@@ -126,6 +141,7 @@ impl Plugin for AutoTestPlugin {
             next: 0,
             holds: Vec::new(),
             taps: Vec::new(),
+            rclick: None,
             drag: None,
             dir,
         })
@@ -163,6 +179,21 @@ fn run_script(
         if t >= 1.0 {
             mouse.release(MouseButton::Left);
             script.drag = None;
+        }
+    }
+    // Rechtsklick in Schritten: Zeiger steht (Bild 0) -> druecken (Bild 1) -> loslassen (Bild 2)
+    if let Some((p, stage)) = script.rclick {
+        win.set_cursor_position(Some(p * win_size));
+        match stage {
+            0 => script.rclick = Some((p, 1)),
+            1 => {
+                mouse.press(MouseButton::Right);
+                script.rclick = Some((p, 2));
+            }
+            _ => {
+                mouse.release(MouseButton::Right);
+                script.rclick = None;
+            }
         }
     }
     // Kurz gedrueckte Tasten vom letzten Bild wieder loslassen
@@ -226,6 +257,11 @@ fn run_script(
                     dur,
                     pressed: false,
                 });
+            }
+            Action::RightClick(p) => {
+                let p = *p;
+                win.set_cursor_position(Some(p * win_size));
+                script.rclick = Some((p, 0));
             }
             Action::Quit => {
                 exit.write(AppExit::Success);

@@ -14,6 +14,7 @@
 
 mod autotest;
 mod boat;
+mod buildings;
 mod camera;
 mod chart;
 mod coast;
@@ -28,6 +29,18 @@ mod settings;
 use bevy::prelude::*;
 
 pub const SKY: Color = Color::srgb(0.62, 0.74, 0.86);
+
+/// Noto Sans (SIL Open Font License) ersetzt die eingebaute Schrift,
+/// damit Umlaute und Gradzeichen dargestellt werden.
+fn set_default_font(mut fonts: ResMut<Assets<Font>>) {
+    const NOTO: &[u8] = include_bytes!("../assets/fonts/NotoSans.ttf");
+    match Font::try_from_bytes(NOTO.to_vec()) {
+        Ok(font) => {
+            let _ = fonts.insert(TextFont::default().font.id(), font);
+        }
+        Err(e) => eprintln!("Schrift fehlerhaft: {e:?}"),
+    }
+}
 
 fn main() {
     let started = std::time::Instant::now();
@@ -64,6 +77,7 @@ fn main() {
         }))
         .add_plugins(chart::ChartPlugin)
         .add_plugins(autotest::AutoTestPlugin)
+        .add_systems(PreStartup, set_default_font)
         .add_systems(PostStartup, cockpit::spawn_cockpit)
         .add_systems(Update, hud::hud_input.before(hud::update_hud))
         .add_systems(
@@ -75,6 +89,7 @@ fn main() {
             (
                 daynight::spawn_sun,
                 coast::spawn_terrain,
+                buildings::spawn_buildings,
                 seamarks::spawn_seamarks,
                 ocean::spawn_ocean,
                 boat::spawn_boat,

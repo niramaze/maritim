@@ -363,6 +363,64 @@ pub fn flare_image(light_colour: &str) -> Image {
     cv.image()
 }
 
+fn near_segment(p: Vec2, a: Vec2, b: Vec2, w: f32) -> bool {
+    let ab = b - a;
+    let t = ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+    p.distance(a + ab * t) < w
+}
+
+/// Gepunkteter Kreis (Gefahrenlinie nach INT 1 K1)
+fn dotted_ring(cv: &mut Canvas, c: Vec2, r: f32, dots: u32, dot_r: f32) {
+    let centres: Vec<Vec2> = (0..dots)
+        .map(|i| {
+            let a = i as f32 / dots as f32 * std::f32::consts::TAU;
+            c + Vec2::new(a.cos(), a.sin()) * r
+        })
+        .collect();
+    cv.paint(|p| centres.iter().any(|q| p.distance(*q) < dot_r).then_some(BLACK));
+}
+
+/// Gefahrenstellen nach INT 1: Stein (K13), Wrack (K28/K29), Hindernis (K40).
+pub fn hazard_image(kind: &str, category: &str) -> Image {
+    let mut cv = Canvas::new();
+    let c = Vec2::splat(0.5);
+    match kind {
+        "rock" => {
+            // Kreuz mit vier Punkten: Unterwasserstein, gefaehrlich
+            cv.paint(|p| {
+                (near_segment(p, Vec2::new(0.22, 0.5), Vec2::new(0.78, 0.5), 0.035)
+                    || near_segment(p, Vec2::new(0.5, 0.22), Vec2::new(0.5, 0.78), 0.035))
+                .then_some(BLACK)
+            });
+            for q in [Vec2::new(0.35, 0.35), Vec2::new(0.65, 0.35), Vec2::new(0.35, 0.65), Vec2::new(0.65, 0.65)] {
+                cv.paint(|p| (p.distance(q) < 0.045).then_some(BLACK));
+            }
+        }
+        "wreck" => {
+            let dangerous = category.contains("dangerous") || category.contains("mast");
+            // Rumpflinie mit drei Masten
+            cv.paint(|p| {
+                let hull = near_segment(p, Vec2::new(0.18, 0.5), Vec2::new(0.82, 0.5), 0.03);
+                let masts = [0.35, 0.5, 0.65]
+                    .iter()
+                    .any(|&x| near_segment(p, Vec2::new(x, 0.38), Vec2::new(x, 0.62), 0.025));
+                (hull || masts).then_some(BLACK)
+            });
+            if dangerous {
+                // gefaehrliches Wrack: blaue Flachwasser-Flaeche + gepunkteter Rand
+                cv.paint(|p| (p.distance(c) < 0.42).then_some([0.55, 0.75, 0.95, 0.55]));
+                dotted_ring(&mut cv, c, 0.42, 16, 0.03);
+            }
+        }
+        _ => {
+            // Hindernis: gepunkteter Kreis, innen hellblau
+            cv.paint(|p| (p.distance(c) < 0.36).then_some([0.55, 0.75, 0.95, 0.5]));
+            dotted_ring(&mut cv, c, 0.36, 14, 0.03);
+        }
+    }
+    cv.image()
+}
+
 /// Ortspunkt fuer Staedte (schwarzer Ring mit weisser Fuellung).
 pub fn dot_image() -> Image {
     let mut cv = Canvas::new();

@@ -7,7 +7,7 @@ use bevy::sprite::Anchor;
 
 use super::features::{spawn_line_layer, Assets2d};
 use super::lines::LineLayer;
-use super::{layer, to_chart, ChartView, ScreenSized, DETAIL_LIMIT};
+use super::{layer, to_chart, ChartView, OwnRotation, ScreenSized, DETAIL_LIMIT};
 use crate::boat::Boat;
 use crate::coast::Coast;
 use crate::geo;
@@ -60,6 +60,7 @@ pub fn spawn_overlay(commands: &mut Commands, a: &mut Assets2d, chart_cam: Entit
             Transform::from_xyz(0.0, 0.0, Z_SHIP),
             layer(),
             ScreenSized,
+            OwnRotation,
             ShipMarker,
         ))
         .with_child((
@@ -85,6 +86,7 @@ pub fn spawn_overlay(commands: &mut Commands, a: &mut Assets2d, chart_cam: Entit
             Transform::from_xyz(0.0, 0.0, Z_SHIP - 1.0),
             layer(),
             ScreenSized,
+            OwnRotation,
             CogVector,
         ))
         .with_children(|v| {
@@ -308,7 +310,13 @@ pub fn update_grid(
     mut lines: Query<(&mut Transform, &mut Sprite, &mut Visibility, &GridLine), Without<GridLabel>>,
     mut labels: Query<(&mut Transform, &mut Text2d, &mut Visibility, &GridLabel), Without<GridLine>>,
 ) {
-    let half = view.size * 0.5 * view.scale;
+    let rotated = view.rotation.abs() > 1e-3;
+    // gedrehte Karte: Bereich gross genug fuer jede Drehung (Kreis um die Bildmitte)
+    let half = if rotated {
+        Vec2::splat((view.size * 0.5 * view.scale).length())
+    } else {
+        view.size * 0.5 * view.scale
+    };
     let (min, max) = (view.center - half, view.center + half);
     let (lat_lo, lon_lo) = geo::local_to_latlon(min.x, -min.y);
     let (lat_hi, lon_hi) = geo::local_to_latlon(max.x, -max.y);
@@ -349,7 +357,8 @@ pub fn update_grid(
         }
     }
     for (mut t, mut text, mut vis, GridLabel(i)) in &mut labels {
-        if let Some((horizontal, p, s)) = items.get(*i) {
+        // Randbeschriftung passt nur bei Norden oben
+        if let Some((horizontal, p, s)) = items.get(*i).filter(|_| !rotated) {
             t.translation = if *horizontal {
                 Vec3::new(min.x + 6.0 * px, *p + 2.0 * px, t.translation.z)
             } else {
@@ -442,7 +451,8 @@ pub fn update_info(
     }
     if let Ok(mut t) = mode_text.single_mut() {
         let s = format!(
-            "Norden oben  |  Folgen: {}  |  Zoom: Mausrad  |  Verschieben: linke Maustaste  |  F folgen  |  K/M schliessen",
+            "{} (U)  |  Folgen: {}  |  Zoom: Mausrad  |  Verschieben: linke Maustaste  |  F folgen  |  Rechtsklick Wegpunkt  |  K/M schliessen",
+            if view.head_up { "Kurs oben" } else { "Norden oben" },
             if view.follow { "an" } else { "aus" }
         );
         if t.0 != s {

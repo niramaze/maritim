@@ -101,7 +101,8 @@ impl Boat {
             let point_vel = self.velocity + ang_world.cross(r);
 
             // Grundberuehrung: Feder nach oben + Reibung
-            let ground = coast.ground_height(wp.x, wp.z);
+            // Meeresgrund oder Stein/Wrack, je nachdem was hoeher ist
+            let ground = coast.hard_height(wp.x, wp.z);
             if wp.y < ground {
                 let pen = ground - wp.y;
                 let up = (GROUND_STIFFNESS * pen - GROUND_DAMPING * point_vel.y).max(0.0);

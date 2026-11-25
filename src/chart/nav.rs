@@ -223,6 +223,7 @@ fn rebuild_labels(mut commands: Commands, mut route: ResMut<Route>, old: Query<E
         }
         let mid = (w[0] + w[1]) * 0.5;
         // Text etwas neben die Linie setzen (rechtwinklig)
+        // (Versatz ist in Bildschirmpixeln; bei gedrehter Karte leicht ungenau, reicht)
         let side = Vec2::new(-d.y, d.x).normalize() * 12.0;
         commands.spawn(label(
             format!("{:03.0}  {:.2} sm", bearing(d), d.length() / NM),
@@ -235,14 +236,18 @@ fn rebuild_labels(mut commands: Commands, mut route: ResMut<Route>, old: Query<E
 }
 
 fn place_labels(view: Res<ChartView>, mut labels: Query<(&WpLabel, &mut Transform)>) {
+    let r = Quat::from_rotation_z(view.rotation);
     for (l, mut t) in &mut labels {
-        let pos = (l.at + l.offset_px * view.scale).extend(55.0);
+        let pos = (l.at + view.screen_to_world(l.offset_px * view.scale)).extend(55.0);
         if t.translation != pos {
             t.translation = pos;
         }
         let s = Vec3::splat(view.scale);
         if t.scale != s {
             t.scale = s;
+        }
+        if t.rotation != r {
+            t.rotation = r;
         }
     }
 }
@@ -305,8 +310,9 @@ fn draw_nav(
             if text.0 != s_text {
                 text.0 = s_text;
             }
-            tf.translation = (c + Vec2::new(14.0, 10.0) * s).extend(60.0);
+            tf.translation = (c + view.screen_to_world(Vec2::new(14.0, 10.0) * s)).extend(60.0);
             tf.scale = Vec3::splat(s);
+            tf.rotation = Quat::from_rotation_z(view.rotation);
             vis.set_if_neq(Visibility::Inherited);
         }
         _ => {
@@ -333,7 +339,7 @@ fn nav_panel(
     let mut lines: Vec<String> = Vec::new();
 
     // --- Flachwasser ---------------------------------------------------------------
-    let depth_here = coast.depth(world.x, world.z);
+    let depth_here = coast.hard_depth(world.x, world.z);
     let mut alarm = false;
     if depth_here < nav.shallow_alarm {
         alarm = true;
@@ -346,7 +352,7 @@ fn nav_panel(
         let mut t = 2.0;
         while t <= LOOKAHEAD_S {
             let q = world + Vec3::new(v.x, 0.0, -v.y) * t;
-            let d = coast.depth(q.x, q.z);
+            let d = coast.hard_depth(q.x, q.z);
             if d < nav.shallow_alarm {
                 alarm = true;
                 lines.push(format!("!! Flachwasser voraus in {t:.0} s ({:.1} m)", d.max(0.0)));

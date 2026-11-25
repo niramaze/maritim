@@ -86,7 +86,8 @@ pub fn update_hud(
     let heading = compass(f.x, f.z);
     let cog = if horiz.length() > 0.3 { compass(horiz.x, horiz.y) } else { heading };
     let (lat, lon) = geo::local_to_latlon(tf.translation.x, tf.translation.z);
-    let depth = coast.depth(tf.translation.x, tf.translation.z);
+    // Echolot: Steine/Wracks unter dem Boot eingerechnet
+    let depth = coast.hard_depth(tf.translation.x, tf.translation.z);
     let shore = -coast.signed_distance(tf.translation.x, tf.translation.z);
     let source = if coast.has_real_depth() { "EMODnet" } else { "Schaetzung" };
     let depth_text = if depth > 0.0 {
@@ -156,12 +157,14 @@ pub fn update_hud(
          Seezeichen {mark_text}\n\
          Uhrzeit   {} ({}){}\n\
          Seegang   {} (Hs {:.1} m), Wind aus {:03.0}\n\
-         Daten: Kueste + Seezeichen (c) OpenStreetMap-Mitwirkende / OpenSeaMap (ODbL),\n\
-         Tiefen EMODnet Bathymetry (CC BY 4.0)\n\
+         Daten: Kueste, Seezeichen, Gebaeude (c) OpenStreetMap-Mitwirkende / OpenSeaMap (ODbL),\n\
+         Tiefen EMODnet Bathymetry (CC BY 4.0), Gelaende Copernicus DEM (c) DLR/Airbus, EU/ESA,\n\
+         Satellitenbild Sentinel-2 cloudless 2016 by EOX (CC BY 4.0)\n\
          \n\
          W/S Gas   A/D Ruder   Leertaste Leerlauf   R Reset\n\
          0-6 Seegang   N Tageszeit   T Zeitraffer   M Seekarte (aus/mini/gross)   K Karte gross\n\
          V Steuerstand   P Blick auf Plotter   Bild auf/ab Kartenzoom\n\
+         Karte: U Kurs oben   Rechtsklick Wegpunkt   Ruecktaste/Entf Route loeschen   E Peillinie   , . Flachwasser-Alarm\n\
          Maus ziehen Kamera   Mausrad Zoom   C Kamera zuruecksetzen   Esc Einstellungen",
         rudder_deg.abs(),
         geo::format_position(lat, lon),
