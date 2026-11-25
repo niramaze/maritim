@@ -92,5 +92,6 @@ Befehle: Tasten (`W`, `K`, `ESC` …), `W+3` (halten), `shot:name`, `cursor:x,y`
 - **EMODnet Bathymetry:** EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM), CC BY 4.0.
 - **Copernicus DEM GLO-30:** © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt im Rahmen von COPERNICUS durch die Europäische Union und die ESA.
 - **Satellitenbild:** „Sentinel-2 cloudless 2016“ von EOX IT Services GmbH (enthält modifizierte Copernicus-Sentinel-Daten 2016), CC BY 4.0 – https://s2maps.eu
+- **Luftbilder (DOP20) Küstenkacheln Kieler Förde:** © GeoBasis-DE/LVermGeo SH/CC BY 4.0 (`tools/fetch_dop.py`).
 - **Schrift Noto Sans:** © The Noto Project Authors, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
 - **Echte Schiffe:** Typen und Abmessungen sind frei; Logos und Farben von Reedereien sind Marken – dafür eigene Fantasie-Reedereien.

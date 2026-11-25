@@ -159,7 +159,7 @@ pub fn update_hud(
          Seegang   {} (Hs {:.1} m), Wind aus {:03.0}\n\
          Daten: Küste, Seezeichen, Gebäude © OpenStreetMap-Mitwirkende / OpenSeaMap (ODbL),\n\
          Tiefen EMODnet Bathymetry (CC BY 4.0), Gelände Copernicus DEM © DLR/Airbus, EU/ESA,\n\
-         Satellitenbild Sentinel-2 cloudless 2016 by EOX (CC BY 4.0)\n\
+         Satellitenbild Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), Luftbilder © GeoBasis-DE/LVermGeo SH/CC BY 4.0\n\
          \n\
          W/S Gas   A/D Ruder   Leertaste Leerlauf   R Reset\n\
          0-6 Seegang   N Tageszeit   T Zeitraffer   M Seekarte (aus/mini/gross)   K Karte gross\n\

@@ -48,6 +48,11 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
 - [x] Phase D/E: `src/ships.rs` (10 Schiffstypen, Modelle, Positionslaternen), `src/traffic.rs` (12 KI-Schiffe auf
       Foerderouten, Ausweichen vor dem Spieler, AIS-Dreiecke mit Namen in der Karte) (ungetestet)
 - [x] Plan B für Gebäude: `tools/buildings_from_pbf.py` (eigener PBF-Leser) – nur falls Overpass wieder scheitert
+- [x] Phase A: Build läuft (nach Neubau ohne Debug-Infos), 8 Autotest-Szenarien mit Fotos geprüft, gefundene Fehler behoben
+- [x] Gelände geglättet (5×5-Median gegen Häuser/Bäume im Oberflächenmodell), Umlaute in den Texten
+- [x] **Fotorealismus:** 33 amtliche Luftbild-Kacheln (DOP20 SH, ~2 m/Pixel) entlang der Küste, Gelände in 2-km-Kacheln
+      mit eigenem Bild; Rest Sentinel-2. Getestet (Laboe deutlich schärfer).
+- [ ] Gebäude: Overpass sehr langsam, 8/16 Kacheln im Zwischenspeicher; läuft weiter (Plan B: `buildings_from_pbf.py`)
 - [ ] Eigenes Schiff wählbar: erst nach getestetem Grundstand. Achtung: Auftriebstiefe muss mit dem Tiefgang
       skalieren (sonst sinkt ein 140-m-Schiff), Widerstand/Schub/Ruder mit der Größe, Kamera und Steuerstand je Typ.
 

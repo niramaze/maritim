@@ -9,3 +9,4 @@ __pycache__/
 /spielstand.txt
 /fotos/
 /*.log
+/assets/dop/*.png

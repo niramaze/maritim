@@ -506,12 +506,24 @@ fn land_color(h: f32) -> [f32; 4] {
 
 /// Satellitenbild laden und Mipmaps erzeugen (sonst flimmert es in der Ferne).
 fn load_satellite() -> Option<Image> {
+    let path = find_file(SAT_FILE)?;
+    let started = std::time::Instant::now();
+    let img = load_png_mipmapped(&path)?;
+    println!(
+        "Satellitenbild {}x{} geladen in {:.2} s",
+        img.width(),
+        img.height(),
+        started.elapsed().as_secs_f32()
+    );
+    Some(img)
+}
+
+/// PNG laden (RGBA8, sRGB), mit Mipmaps und anisotroper Filterung.
+fn load_png_mipmapped(path: &Path) -> Option<Image> {
     use bevy::image::{
         CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType,
     };
-    let path = find_file(SAT_FILE)?;
-    let started = std::time::Instant::now();
-    let bytes = std::fs::read(&path).ok()?;
+    let bytes = std::fs::read(path).ok()?;
     let sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::ClampToEdge,
         address_mode_v: ImageAddressMode::ClampToEdge,
@@ -531,22 +543,73 @@ fn load_satellite() -> Option<Image> {
     ) {
         Ok(i) => i,
         Err(e) => {
-            eprintln!("Satellitenbild fehlerhaft: {e}");
+            eprintln!("{} fehlerhaft: {e}", path.display());
             return None;
         }
     };
     if img.texture_descriptor.format.block_copy_size(None) != Some(4) {
-        eprintln!("Satellitenbild: unerwartetes Format {:?}", img.texture_descriptor.format);
+        eprintln!("{}: unerwartetes Format {:?}", path.display(), img.texture_descriptor.format);
         return None;
     }
     add_mipmaps(&mut img);
-    println!(
-        "Satellitenbild {}x{} geladen in {:.2} s",
-        img.width(),
-        img.height(),
-        started.elapsed().as_secs_f32()
-    );
     Some(img)
+}
+
+/// Luftbild-Kachel (DOP20 Schleswig-Holstein) mit Lage in der Welt
+struct DopTile {
+    image: Handle<Image>,
+    /// Sued, West, Nord, Ost (Grad)
+    bbox: [f64; 4],
+    /// Weltrechteck: x von..bis, z von (Nord)..bis (Sued)
+    x0: f32,
+    x1: f32,
+    z0: f32,
+    z1: f32,
+}
+
+const DOP_INDEX: &str = "assets/dop/kacheln.txt";
+
+fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
+    let Some(index) = find_file(DOP_INDEX) else {
+        return Vec::new();
+    };
+    let Ok(text) = std::fs::read_to_string(&index) else {
+        return Vec::new();
+    };
+    let dir = index.parent().map(Path::to_path_buf).unwrap_or_default();
+    let started = std::time::Instant::now();
+    let mut tiles = Vec::new();
+    for line in text.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split('|').collect();
+        if f.len() < 5 {
+            continue;
+        }
+        let b: Vec<f64> = f[1..5].iter().filter_map(|v| v.parse().ok()).collect();
+        if b.len() != 4 {
+            continue;
+        }
+        let Some(img) = load_png_mipmapped(&dir.join(f[0])) else {
+            continue;
+        };
+        let (x0, z1) = geo::latlon_to_local(b[0], b[1]);
+        let (x1, z0) = geo::latlon_to_local(b[2], b[3]);
+        tiles.push(DopTile {
+            image: images.add(img),
+            bbox: [b[0], b[1], b[2], b[3]],
+            x0,
+            x1,
+            z0,
+            z1,
+        });
+    }
+    if !tiles.is_empty() {
+        println!(
+            "{} Luftbild-Kacheln (DOP20 SH) geladen in {:.2} s",
+            tiles.len(),
+            started.elapsed().as_secs_f32()
+        );
+    }
+    tiles
 }
 
 /// Einfache Mipmap-Kette (2x2-Mittelwert) fuer ein RGBA8-Bild.
@@ -630,15 +693,68 @@ pub fn spawn_terrain(
             });
         }
     }
+    // Gitterquadrate auf Luftbild-Kacheln verteilen (nach Mittelpunkt);
+    // der Rest bekommt das Satellitenbild.
+    let dop = load_dop_tiles(&mut images);
     let mut indices = Vec::with_capacity((nx - 1) * (nz - 1) * 6);
+    let mut dop_quads: Vec<Vec<[u32; 4]>> = vec![Vec::new(); dop.len()];
     for j in 0..nz - 1 {
         for i in 0..nx - 1 {
             let a = (j * nx + i) as u32;
             let b = a + 1;
             let c = a + nx as u32;
             let d = c + 1;
-            indices.extend_from_slice(&[a, c, b, b, c, d]);
+            let cx = coast.min.x + (i as f32 + 0.5) * MESH_STEP;
+            let cz = coast.min.y + (j as f32 + 0.5) * MESH_STEP;
+            match dop.iter().position(|t| cx >= t.x0 && cx < t.x1 && cz >= t.z0 && cz < t.z1) {
+                Some(k) => dop_quads[k].push([a, b, c, d]),
+                None => indices.extend_from_slice(&[a, c, b, b, c, d]),
+            }
         }
+    }
+
+    // je Luftbild-Kachel ein eigenes Mesh mit eigenen UV-Koordinaten
+    for (tile, quads) in dop.iter().zip(&dop_quads) {
+        if quads.is_empty() {
+            continue;
+        }
+        let [s, w, n, e] = tile.bbox;
+        let mut remap: HashMap<u32, u32> = HashMap::new();
+        let (mut p, mut nrm, mut col, mut uv) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut idx = Vec::with_capacity(quads.len() * 6);
+        for q in quads {
+            let mut local = [0u32; 4];
+            for (k, &g) in q.iter().enumerate() {
+                local[k] = *remap.entry(g).or_insert_with(|| {
+                    let v: [f32; 3] = positions[g as usize];
+                    let (lat, lon) = geo::local_to_latlon(v[0], v[2]);
+                    p.push(v);
+                    nrm.push(normals[g as usize]);
+                    col.push(colors[g as usize]);
+                    uv.push([((lon - w) / (e - w)) as f32, ((n - lat) / (n - s)) as f32]);
+                    (p.len() - 1) as u32
+                });
+            }
+            let [a, b, c, d] = local;
+            idx.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, p)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nrm)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+            .with_inserted_indices(Indices::U32(idx));
+        commands.spawn((
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                // Luftbilder sind heller als das Satellitenmosaik: kaum aufhellen
+                base_color: Color::srgb(1.05, 1.05, 1.05),
+                base_color_texture: Some(tile.image.clone()),
+                perceptual_roughness: 0.95,
+                ..default()
+            })),
+            Transform::default(),
+        ));
     }
 
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
