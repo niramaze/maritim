@@ -31,6 +31,7 @@ mod settings;
 mod ships;
 mod sound;
 mod traffic;
+mod vegetation;
 
 use bevy::prelude::*;
 
@@ -108,6 +109,7 @@ fn main() {
                 daynight::spawn_sun,
                 coast::spawn_terrain,
                 buildings::spawn_buildings,
+                vegetation::spawn_vegetation,
                 seamarks::spawn_seamarks,
                 ocean::spawn_ocean,
                 boat::spawn_boat,

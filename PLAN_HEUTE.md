@@ -67,6 +67,8 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
       nach Fahrt – ohne Tondateien. Geprüft per Messung (Autokorrelation), hören konnte ich ihn nicht.
 - [x] Automatische Tests (`cargo test`, 4 Tests): Kalender, Sonnenauf-/untergang Kiel, Schwimmlage aller
       10 Schiffstypen, Motorklang. Haben 2 echte Fehler gefunden (Nr. 25).
+- [x] Bäume: 20 000 in Wäldern/Parks (OSM), im Grafikspeicher-Budget (erst 60 000 → Absturz, Nr. 26). Getestet.
+      Gebäudewände reichen jetzt immer bis unter NN (Sicherheitsnetz gegen Schweben am Hang).
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

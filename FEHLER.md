@@ -29,6 +29,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 22. **Automatische Codeänderungen** (Skripte, Regex) immer mit `git diff` gegenprüfen, bevor gebaut wird.
 23. **Testpositionen** (goto) vorher gegen die Daten prüfen: Tiefe am Startpunkt, Ziel liegt im Wasser.
 24. **Rechnungen mit Tests absichern** (`cargo test`): Physik je Schiffstyp, Sonnenstand, Klang. Was ich nicht sehen/hören kann, messe ich.
+25. **Grafikspeicher-Budget** (Intel-Grafik, 2 GB geteilt) vor jedem großen Inhalt überschlagen. Stand: Gelände ~35 MB, Luftbilder 33 × 5,6 MB ≈ 185 MB, Satellit ~40 MB, Gebäude 1,7 Mio Eckpunkte ≈ 68 MB, Bäume ≈ 29 MB, Karte/Radar ~30 MB. Neues nur, wenn insgesamt unter ~500 MB.
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
@@ -51,6 +52,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
 | 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
 | 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 26 | 25.11. | Absturz „wgpu Validation Error“ (create_buffer/write_buffer) mit Bäumen | 60 000 Bäume × 72 Eckpunkte ≈ 170 MB zusätzlich – über dem Budget der integrierten Grafik (2 GB geteilt) | 20 000 Bäume × 36 Eckpunkte ≈ 29 MB (Regel 25) | 25 |
 | 25 | 25.11. | (durch Test gefunden) Segelyacht schwamm 0,9 m zu hoch; Tontest maß Rauschen statt Tonhöhe | Tiefgang inkl. Kielflosse als Rumpftiefe genommen; ungeeignetes Messverfahren | Rumpfboden in Verdrängungstiefe; Autokorrelation (Regel 24) | 24 |
 | 24 | 25.11. | Kollisionstest wertlos: Boot fuhr auf den Strand | Testziel war eine Bake, die an Land steht | Testziele vorher in den Daten prüfen (Tonne in tiefem Wasser) (Regel 23) | 23 |
 | 23 | 25.11. | Umlaut-Skript erkannte Zeichenketten in `overlay.rs`/`hud.rs` falsch (änderte einen Kommentar, ließ Texte aus) | Regex für Rust-Zeichenketten kennt keine mehrzeiligen `\`-Fortsetzungen und Apostrophe in Formatstrings | Rest von Hand; nach jeder automatischen Codeänderung `git diff` prüfen (Regel 22) | 22 |

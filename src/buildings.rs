@@ -20,7 +20,7 @@ const CHUNK: f32 = 500.0;
 /// Gebaeude kleiner als das (m^2) werden weggelassen (Schuppen, Garagen)
 const MIN_AREA: f32 = 30.0;
 /// So tief reichen die Waende in den Boden (Gelaende ist grob, nichts soll schweben)
-const SINK: f32 = 3.0;
+const SINK: f32 = 8.0;
 const VIEW_DISTANCE: f32 = 5000.0;
 
 #[derive(Default)]
@@ -132,6 +132,10 @@ pub fn spawn_buildings(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    // Fehlersuche: ohne Gebaeude starten
+    if std::env::var("MARITIM_OHNE_GEBAEUDE").is_ok() {
+        return;
+    }
     let Some(path) = find_file(WORLD_FILE) else {
         eprintln!("{WORLD_FILE} fehlt (tools/fetch_buildings.py) - keine Gebaeude");
         return;
@@ -183,12 +187,13 @@ pub fn spawn_buildings(
             skipped += 1;
             continue;
         }
-        let base = pts
-            .iter()
-            .map(|p| coast.ground_height(p.x, p.y))
-            .fold(f32::MAX, f32::min)
-            .max(0.0);
-        let bottom = base - SINK;
+        let heights: Vec<f32> = pts.iter().map(|p| coast.ground_height(p.x, p.y)).collect();
+        let base = heights.iter().copied().fold(f32::MAX, f32::min).max(0.0);
+        let relief = heights.iter().copied().fold(f32::MIN, f32::max) - base;
+        // Das Gelaendenetz (30 m) liegt am Hang tiefer als die exakte Hoehe an den Ecken:
+        // Waende entsprechend tiefer in den Boden fuehren, damit nichts schwebt
+        // und immer bis unter NN (unsichtbar im Boden, kostet keine Eckpunkte)
+        let bottom = (base - SINK - relief).min(-2.0);
         let top = base + height;
 
         let key = ((centre.x / CHUNK).floor() as i32, (centre.y / CHUNK).floor() as i32);
