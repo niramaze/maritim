@@ -22,6 +22,7 @@ mod cockpit;
 mod daynight;
 mod geo;
 mod hud;
+mod instruments;
 mod missions;
 mod ocean;
 mod radar;
@@ -87,6 +88,7 @@ fn main() {
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)
         .add_plugins(sound::SoundPlugin)
+        .add_plugins(instruments::InstrumentsPlugin)
         .add_systems(PreStartup, set_default_font)
         .add_systems(PostStartup, cockpit::spawn_cockpit)
         .add_systems(Update, hud::hud_input.before(hud::update_hud))

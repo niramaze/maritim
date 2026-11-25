@@ -31,7 +31,8 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | 0–6 | Seegang (Douglas-Skala) |
 | N | Tageszeit: Mittag → Sonnenuntergang → Nacht → Sonnenaufgang (echter Sonnenstand) |
 | T | Zeitraffer an/aus |
-| V | Verfolgerkamera ↔ Steuerstand (Ego-Ansicht mit Kartenplotter) |
+| V | Verfolgerkamera ↔ Steuerstand (Ego-Ansicht mit Kartenplotter, Kompass und Echolot) |
+| L | Ton (Motor, Wasser) an/aus |
 | P | Am Steuerstand: Blick auf den Plotter |
 | Maus ziehen / Mausrad / C | Kamera drehen / zoomen / zurücksetzen |
 | H | Anzeige: kompakt → ausführlich mit Hilfe → aus |
@@ -62,7 +63,7 @@ Die Karte wird komplett aus offenen Daten erzeugt und erscheint als Vollbild, Mi
 - Eigenes Schiff, Kursvektor, Spur, Gradnetz, Maßstab
 - Route mit Kurs/Distanz je Etappe, nächster Wegpunkt mit Peilung, Distanz, Restzeit und Querablage
 - Peillinie und Messring (EBL/VRM), Flachwasser-Alarm mit Vorausschau
-- Nachts abgedunkelt
+- Nachts ECDIS-Nachtpalette (dunkler Grund, helle Schrift, Farben bleiben) – auch auf dem Plotter
 
 ## Automatischer Test
 

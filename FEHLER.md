@@ -32,6 +32,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 25. **Grafikspeicher-Budget** (Intel-Grafik teilt den RAM, oft nur 2–3 GB frei) vor jedem großen Inhalt überschlagen. Stand: Gelände ~60 MB, Luftbilder 33 × 1,4 MB ≈ 46 MB, Satellit ~10 MB, Gebäude ≈ 68 MB, Bäume ≈ 29 MB, Karte/Radar ~30 MB ≈ 250 MB. Ziel: unter 300 MB bleiben.
 26. **Stabilität** nach Speicher-Änderungen mit mindestens 3 Läufen hintereinander prüfen (ein Erfolg beweist nichts).
 27. **Größenskalierung:** Wird eine Formel auf andere Schiffsgrößen übertragen, jeden Summanden/Beiwert einzeln prüfen (nicht nur den offensichtlichen).
+28. **Vor jedem Build/Test freien Speicher prüfen** (Zusage frei > 3 GB). Darunter erst Ursache suchen (fremde Programme nicht ohne Rückfrage beenden).
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
@@ -54,6 +55,8 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
 | 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
 | 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 31 | 25.11. | Gegen 20:30: Compiler und Spiel scheitern schon an 1–2 MB | ganzer PC: Zusage 62 von 63,5 GB belegt, `explorer.exe` allein 5,5 GB (vermutlich Speicherleck), dazu viele offene Programme | Arbeit an dieser Stelle sauber beendet, letzte ungetestete Änderung zurückgenommen; Neustart des PCs löst es. Künftig vor jedem Build freien Speicher prüfen (Regel 28) | 28 |
+| 30 | 25.11. | `rustc-LLVM ERROR: out of memory` beim eigenen Spielcode | nur noch 1,1 GB RAM frei, volle Debug-Infos für den eigenen Code | `[profile.dev] debug = 1` (nur Zeilennummern) (Regel 18 erweitert) | 18 |
 | 29 | 25.11. | Tanker dreht mit Bugstrahlruder in 20 s nur ~1° | feste Grunddämpfung 0,05 × Trägheitsmoment nicht mit der Schiffsgröße skaliert (gleiches Muster wie die Gierdämpfung) | auch die Grunddämpfung skaliert, Bugstrahl 20 %; bei Skalierungen immer **alle** Beiwerte einer Formel prüfen (Regel 27) | 27 |
 | 28 | 25.11. | Erneut „Not enough memory left“ (create_bind_group), mal ja, mal nein | Budget ~500 MB rechnerisch ok, aber die Intel-Grafik teilt sich den RAM (nur 2,6 GB frei) | Luftbilder 512 px (46 statt 185 MB), Satellit halbiert; `MARITIM_LUFTBILD=1024` optional; Stabilität mit mehreren Läufen prüfen (Regel 25/26) | 25, 26 |
 | 27 | 25.11. | Zürichsee-Tiefen: nur 1 von vielen Kacheln gelesen | angenommen, das ZIP enthält ein einziges Raster | alle Kacheln einlesen; Archive vorher auflisten (Regel 8 erweitert) | 8 |

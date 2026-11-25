@@ -10,6 +10,8 @@ bevy = "0.16"
 # schnelle Kompilierung beim Entwickeln, trotzdem fluessiges Spiel.
 [profile.dev]
 opt-level = 1
+# nur Zeilennummern als Debug-Info: weniger Speicher beim Uebersetzen (FEHLER.md Nr. 30)
+debug = 1
 
 [profile.dev.package."*"]
 opt-level = 3

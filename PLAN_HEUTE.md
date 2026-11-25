@@ -94,10 +94,21 @@ alles in Git gesichert (lokal, `git log` zeigt jeden Schritt).
   Kollisionen mit Molen/Tonnen; Radar (O); Motor- und Wasserklang (L); 17 KI-Schiffe auf echten Routen;
   Spielstand mit Geld und Schiff (F5/F9)
 
+**Nach 20:10 noch dazugekommen (getestet):**
+- ECDIS-Nachtpalette der Seekarte (nachts dunkler Grund, helle Schrift, Farben bleiben) – auch auf dem Plotter
+- Instrumente am Steuerstand (V): Kompassband und Echolot mit Grundprofil der letzten 60 s
+- Spielstand speichert jetzt auch Kontostand und Schiff
+
+**Warum ich um ~20:30 aufgehört habe:** Der PC hatte kaum noch Speicher frei (Zusage 62 von 63,5 GB;
+`explorer.exe` allein 5,5 GB – vermutlich ein Speicherleck von Windows). Compiler und Spiel scheiterten schon an
+1–2 MB. Deine Programme habe ich nicht angefasst; der Neustart heute Abend behebt das. Alles Fertige ist getestet
+und in Git; die letzte kleine, nicht mehr testbare Änderung habe ich zurückgenommen.
+
 **Offen / für morgen:**
+- Instrumententafel 60 px höher setzen (verdeckt in der Ego-Ansicht etwas Horizont) – 1 Zeile, nur testen.
 - Zürichsee: Seetiefen sind fertig umgerechnet, der Umbau auf mehrere Regionen ist in [REGIONEN.md](REGIONEN.md)
   geplant (Ufer als Seeflächen, Wasserspiegel 406 m, Binnensee-Wellen).
-- ECDIS-Nachtpalette der Karte (bisher nur abgedunkelt), Plotter-Menü, Kompass/Echolot-Instrumente.
+- Plotter-Menü (mit der Maus am Bildschirm im Steuerstand bedienbar).
 - Bugstrahlruder großer Schiffe evtl. etwas stärker; Luftbilder volle Schärfe nur mit `MARITIM_LUFTBILD=1024`
   (dieser PC hat zu wenig Grafikspeicher dafür).
 - Fehlerprotokoll: 29 Einträge, 27 Regeln ([FEHLER.md](FEHLER.md)).
