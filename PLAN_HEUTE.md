@@ -57,7 +57,10 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
 - [x] Eigenes Schiff wählbar (B, im Stillstand): Physik aus Abmessungen (Auftrieb, Widerstand, Schub, Ruder,
       Gier-Dämpfung mit der Länge skaliert), Ruhe-Wasserlinie beim Wechsel, Augenpunkt auf der Brücke. Getestet
       (Schlepper, Container, Tanker inkl. Brückenblick; Motorboot unverändert 23 kn).
-- [ ] Aufträge sichtbar machen: Person im Wasser (SAR), Brand mit Rauch (Feuer), verdächtiges Boot (Zoll)
+- [x] Aufträge sichtbar: brennendes Schiff mit Flammen, Rauchsäule und Feuerschein; Person im Wasser mit
+      Blitzlicht; verdächtiges Boot kreist. Getestet.
+- [x] Kollisionen mit 1 717 Molen-/Steg-/Kaistücken und 635 Seezeichen (Umrisspunkte des Rumpfs, waagerechter
+      Stoß). Getestet: Boot prallt mit 20 kn an Tonne „8“ ab (Kurs 000° → 051°).
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

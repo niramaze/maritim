@@ -59,6 +59,24 @@ pub struct Boat {
     ground_f: f32,
     /// Giergedaempfung relativ zum Motorboot (grosse Schiffe: traeger, laengere Zeitkonstante)
     yaw_damp: f32,
+    /// Umrisspunkte an der Wasserlinie fuer Kollisionen mit Molen/Dalben/Tonnen
+    outline: Vec<Vec3>,
+}
+
+/// Rumpfumriss an der Wasserlinie: 9 Stationen je Seite, Bug zugespitzt, plus Bug- und Heckmitte.
+fn outline_points(length: f32, beam: f32) -> Vec<Vec3> {
+    let mut pts = Vec::new();
+    for i in 0..=8 {
+        let t = i as f32 / 8.0; // 0 = Heck, 1 = Bug
+        let z = length * 0.5 - t * length;
+        let bow = ((t - 0.55) / 0.45).max(0.0);
+        let hw = beam * 0.5 * (1.0 - bow * bow).max(0.0);
+        pts.push(Vec3::new(-hw, 0.2, z));
+        pts.push(Vec3::new(hw, 0.2, z));
+    }
+    pts.push(Vec3::new(0.0, 0.2, -length * 0.5));
+    pts.push(Vec3::new(0.0, 0.2, length * 0.5));
+    pts
 }
 
 /// Komponente des Motorboot-Modells (wird bei anderem Schiff ausgeblendet)
@@ -109,6 +127,7 @@ impl Boat {
             ground_c: GROUND_DAMPING,
             ground_f: GROUND_FRICTION,
             yaw_damp: 1.0,
+            outline: outline_points(length, beam),
         }
     }
 
@@ -168,6 +187,7 @@ impl Boat {
             ground_c: GROUND_DAMPING * mass_ratio,
             ground_f: GROUND_FRICTION * mass_ratio,
             yaw_damp: (6.5 / l).min(1.0),
+            outline: outline_points(l, b),
         }
     }
 
@@ -211,6 +231,22 @@ impl Boat {
             torque += r.cross(f);
         }
         let wet = wet as f32 / self.hull_points.len() as f32;
+
+        // Kollision mit Molen, Stegen, Dalben, Tonnen: waagerecht nach aussen druecken
+        for p in &self.outline {
+            let r = rot * *p;
+            let wp = pos + r;
+            if let Some((n, pen)) = coast.obstacle_push(Vec2::new(wp.x, wp.z)) {
+                let pv = self.velocity + ang_world.cross(r);
+                let n3 = Vec3::new(n.x, 0.0, n.y);
+                let vn = pv.dot(n3);
+                let push = (4.0 * self.ground_k * pen - self.ground_c * vn).max(0.0);
+                let tangential = Vec3::new(pv.x, 0.0, pv.z) - n3 * vn;
+                let f = n3 * push - tangential * self.ground_f * 0.5;
+                force += f;
+                torque += r.cross(f);
+            }
+        }
 
         // Hydrodynamischer Widerstand (im Koerpersystem)
         let v_body = rot.inverse() * self.velocity;

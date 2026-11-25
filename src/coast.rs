@@ -29,6 +29,8 @@ const DATA_FILE: &str = "assets/coast/kiel.coast";
 const DEPTH_FILE: &str = "assets/coast/kiel.depth";
 /// Feine Landhoehen (Copernicus DEM GLO-30), optional
 const LAND_FILE: &str = "assets/coast/kiel.land";
+/// Kartenlinien (Molen, Stege, Kaimauern) fuer die Kollision
+const CHART_FILE: &str = "assets/coast/kiel.chart";
 /// Satellitenbild (Sentinel-2 cloudless 2016 von EOX, CC BY 4.0), optional
 const SAT_FILE: &str = "assets/coast/kiel_sat.png";
 /// Ausschnitt des Satellitenbilds: Sued, West, Nord, Ost
@@ -135,6 +137,10 @@ pub struct Coast {
     /// Unterwasser-Gefahren (Steine, Wracks, Hindernisse) aus OpenSeaMap
     pub hazards: Vec<Hazard>,
     hazard_buckets: HashMap<(i32, i32), Vec<u32>>,
+    /// Feste Hindernisse ueber Wasser (Molen, Stege, Kaimauern, Dalben, Tonnen):
+    /// Strecken a-b mit Radius (Punkt: a == b), Weltkoordinaten (x, z)
+    obstacles: Vec<(Vec2, Vec2, f32)>,
+    obstacle_buckets: HashMap<(i32, i32), Vec<u32>>,
 }
 
 /// Gefahrenstelle unter Wasser. Die OSM-Daten enthalten meist keine Tiefe,
@@ -192,6 +198,7 @@ impl Coast {
             }
         }
         coast.load_hazards();
+        coast.load_obstacles();
         Ok(coast)
     }
 
@@ -372,7 +379,94 @@ impl Coast {
             coastlines: lines,
             hazards: Vec::new(),
             hazard_buckets: HashMap::new(),
+            obstacles: Vec::new(),
+            obstacle_buckets: HashMap::new(),
         })
+    }
+
+    fn add_obstacle(&mut self, a: Vec2, b: Vec2, r: f32) {
+        let idx = self.obstacles.len() as u32;
+        self.obstacles.push((a, b, r));
+        let (lo, hi) = (a.min(b) - Vec2::splat(r), a.max(b) + Vec2::splat(r));
+        let (i0, j0) = Self::hazard_key(lo.x, lo.y);
+        let (i1, j1) = Self::hazard_key(hi.x, hi.y);
+        // sehr lange Strecken (Fehldaten) nicht in tausende Zellen eintragen
+        if (i1 - i0 + 1) * (j1 - j0 + 1) > 4000 {
+            return;
+        }
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                self.obstacle_buckets.entry((i, j)).or_default().push(idx);
+            }
+        }
+    }
+
+    /// Molen/Stege aus kiel.chart und Seezeichen als Kollisionshindernisse.
+    fn load_obstacles(&mut self) {
+        let mut segs = 0;
+        if let Some(text) = find_file(CHART_FILE).and_then(|p| std::fs::read_to_string(p).ok()) {
+            for line in text.lines() {
+                let f: Vec<&str> = line.split('|').collect();
+                if f.len() < 3 || f[0] != "L" || !matches!(f[1], "pier" | "breakwater" | "groyne" | "quay") {
+                    continue;
+                }
+                let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                let pts: Vec<Vec2> = v
+                    .chunks_exact(2)
+                    .map(|c| {
+                        let (x, z) = geo::latlon_to_local(c[0], c[1]);
+                        Vec2::new(x, z)
+                    })
+                    .collect();
+                let r = if f[1] == "breakwater" { 3.0 } else { 1.5 };
+                for w in pts.windows(2) {
+                    self.add_obstacle(w[0], w[1], r);
+                    segs += 1;
+                }
+            }
+        }
+        let mut marks = 0;
+        for d in crate::seamarks::load_data() {
+            let r = match d.kind.as_str() {
+                "mooring" => 0.5,
+                k if k.starts_with("beacon_") => 0.6,
+                k if k.starts_with("buoy_") => 1.2,
+                "light_minor" | "light_major" => 1.5,
+                _ => continue,
+            };
+            let (x, z) = geo::latlon_to_local(d.lat, d.lon);
+            let p = Vec2::new(x, z);
+            self.add_obstacle(p, p, r);
+            marks += 1;
+        }
+        println!("Kollision: {segs} Molen-/Stegstuecke, {marks} Seezeichen");
+    }
+
+    /// Eindringen in ein Hindernis: (Richtung nach aussen, Tiefe in m) - das tiefste.
+    pub fn obstacle_push(&self, p: Vec2) -> Option<(Vec2, f32)> {
+        let (ki, kj) = Self::hazard_key(p.x, p.y);
+        let mut best: Option<(Vec2, f32)> = None;
+        if let Some(list) = self.obstacle_buckets.get(&(ki, kj)) {
+            for &i in list {
+                let (a, b, r) = self.obstacles[i as usize];
+                let ab = b - a;
+                let t = if ab.length_squared() > 1e-6 {
+                    ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let d = p - (a + ab * t);
+                let dist = d.length();
+                if dist < r {
+                    let pen = r - dist;
+                    if best.is_none_or(|(_, bp)| pen > bp) {
+                        let n = if dist > 1e-4 { d / dist } else { Vec2::X };
+                        best = Some((n, pen));
+                    }
+                }
+            }
+        }
+        best
     }
 
     fn hazard_key(x: f32, z: f32) -> (i32, i32) {
