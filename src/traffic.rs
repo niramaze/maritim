@@ -78,6 +78,30 @@ fn routes() -> Vec<(&'static str, Role, Vec<(f64, f64)>, f32)> {
     out
 }
 
+/// Echte Linien aus OSM (route=ferry) in assets/coast/kiel.world: nur die Foerdelinien.
+/// Kanalfaehre und Schwentine-Fahrt liegen auf Kanal/Fluss, die das Kuestenmodell nicht kennt
+/// (dort waere „Wasser“ an Land) - darum ausgelassen.
+fn osm_ferry_lines() -> Vec<Vec<(f64, f64)>> {
+    const FILE: &str = "assets/coast/kiel.world";
+    let path = [std::path::PathBuf::from(FILE), std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE)]
+        .into_iter()
+        .find(|p| p.exists());
+    let Some(text) = path.and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return Vec::new();
+    };
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.splitn(3, '|').collect();
+            if f.len() < 3 || f[0] != "F" || !f[1].contains("rdelinie") {
+                return None;
+            }
+            let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
+            let pts: Vec<(f64, f64)> = v.chunks_exact(2).map(|c| (c[0], c[1])).collect();
+            (pts.len() >= 8).then_some(pts)
+        })
+        .collect()
+}
+
 pub fn spawn_traffic(
     mut commands: Commands,
     coast: Res<Coast>,
@@ -86,10 +110,20 @@ pub fn spawn_traffic(
 ) {
     let types = ships::ship_types();
     let mut n = 0u32;
+    // feste Routen + echte Foerdelinien (Typ Foerdefaehre)
+    let mut all: Vec<(String, ships::ShipType, Vec<(f64, f64)>, f32)> = Vec::new();
     for (name, role, pts, dwell) in routes() {
-        let Some(t) = types.iter().find(|t| t.role == role) else {
-            continue;
-        };
+        if let Some(t) = types.iter().find(|t| t.role == role) {
+            all.push((name.to_string(), t.clone(), pts, dwell));
+        }
+    }
+    if let Some(ff) = types.iter().find(|t| t.type_name == "Fördefähre") {
+        for (k, pts) in osm_ferry_lines().into_iter().enumerate() {
+            all.push((format!("Fördefähre {}", k + 1), ff.clone(), pts, 90.0));
+        }
+    }
+    for (name, t, pts, dwell) in all {
+        let t = &t;
         let route: Vec<Vec2> = pts
             .iter()
             .map(|&(lat, lon)| {

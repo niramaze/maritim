@@ -84,9 +84,8 @@ pub fn spawn_features(commands: &mut Commands, coast: &Coast, a: &mut Assets2d) 
         Transform::from_translation(base.center.extend(Z_BASE)),
         layer(),
         // in der Europa-Uebersicht nicht als heller Kasten stehen lassen
-        Lod {
-            max_scale: super::DETAIL_LIMIT,
-        },
+        // ab 25 m/Pixel reicht die Europa-Uebersicht + Kuestenlinie (sonst heller Kasten)
+        Lod { max_scale: 25.0 },
     ));
 
     // --- Tiefenlinien -------------------------------------------------------

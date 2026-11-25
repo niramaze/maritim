@@ -50,6 +50,7 @@ pub fn ship_types() -> Vec<ShipType> {
         ShipType { role: Role::Containerschiff, type_name: "Containerfeeder", length: 140.0, beam: 22.0, freeboard: 6.0, draft: 8.0, cruise_kn: 14.0, hull: c(0.1, 0.15, 0.3), upper: c(0.95, 0.95, 0.93) },
         ShipType { role: Role::Tanker, type_name: "Produktentanker", length: 180.0, beam: 32.0, freeboard: 5.0, draft: 10.0, cruise_kn: 13.0, hull: c(0.55, 0.08, 0.06), upper: c(0.95, 0.95, 0.93) },
         ShipType { role: Role::Faehre, type_name: "RoPax-Faehre", length: 190.0, beam: 30.0, freeboard: 9.0, draft: 6.5, cruise_kn: 17.0, hull: c(0.08, 0.2, 0.45), upper: c(0.97, 0.97, 0.97) },
+        ShipType { role: Role::Faehre, type_name: "Fördefähre", length: 38.0, beam: 9.0, freeboard: 2.2, draft: 2.3, cruise_kn: 11.0, hull: c(0.1, 0.3, 0.55), upper: c(0.97, 0.97, 0.97) },
         ShipType { role: Role::Binnenschiff, type_name: "Binnenschiff (Europaschiff)", length: 85.0, beam: 9.5, freeboard: 1.2, draft: 2.5, cruise_kn: 8.0, hull: c(0.12, 0.12, 0.12), upper: c(0.9, 0.88, 0.8) },
         ShipType { role: Role::Segelboot, type_name: "Segelyacht", length: 11.0, beam: 3.6, freeboard: 1.0, draft: 1.9, cruise_kn: 6.0, hull: c(0.96, 0.96, 0.96), upper: c(0.85, 0.85, 0.85) },
     ]
@@ -61,7 +62,10 @@ impl ShipType {
         let (l, f) = (self.length, self.freeboard);
         match self.role {
             Role::Containerschiff | Role::Tanker => Vec3::new(0.0, f + 12.6, l * 0.36 - 5.4),
-            Role::Faehre => Vec3::new(0.0, f + 19.5, -l * 0.25 - 6.0),
+            Role::Faehre => {
+                let s = (l / 190.0).clamp(0.3, 1.0);
+                Vec3::new(0.0, f + 19.5 * s, -l * 0.25 - 6.0 * s)
+            }
             Role::Binnenschiff => Vec3::new(0.0, f + 5.2, l * 0.42 - 1.2),
             Role::Segelboot => Vec3::new(0.0, f + 1.6, l * 0.3),
             Role::Schlepper => Vec3::new(0.0, f + 2.4, -l * 0.12 - l * 0.12),
@@ -239,12 +243,14 @@ fn superstructure(t: &ShipType, seed: u32) -> Parts {
             cuboid(&mut p, Vec3::new(b * 0.6, 2.5, 3.0), Vec3::new(0.0, f + 1.5, 0.0), grey);
         }
         Role::Faehre => {
-            // hohe Aufbauten ueber fast die ganze Laenge
-            cuboid(&mut p, Vec3::new(b * 0.92, 16.0, l * 0.7), Vec3::new(0.0, f + 8.0, l * 0.02), t.upper);
-            cuboid(&mut p, Vec3::new(b * 0.93, 2.0, l * 0.68), Vec3::new(0.0, f + 6.0, l * 0.02), window);
-            cuboid(&mut p, Vec3::new(b * 0.93, 2.0, l * 0.68), Vec3::new(0.0, f + 11.0, l * 0.02), window);
-            cuboid(&mut p, Vec3::new(b * 0.7, 5.0, 14.0), Vec3::new(0.0, f + 18.5, -l * 0.25), t.upper);
-            cylinder(&mut p, 2.5, 8.0, Vec3::new(0.0, f + 20.0, l * 0.2), t.hull);
+            // hohe Aufbauten ueber fast die ganze Laenge; Hoehen mit der Schiffsgroesse skaliert
+            // (190-m-RoPax = 1.0, 38-m-Foerdefaehre ~ 0.35)
+            let s = (l / 190.0).clamp(0.3, 1.0);
+            cuboid(&mut p, Vec3::new(b * 0.92, 16.0 * s, l * 0.7), Vec3::new(0.0, f + 8.0 * s, l * 0.02), t.upper);
+            cuboid(&mut p, Vec3::new(b * 0.93, 2.0 * s, l * 0.68), Vec3::new(0.0, f + 6.0 * s, l * 0.02), window);
+            cuboid(&mut p, Vec3::new(b * 0.93, 2.0 * s, l * 0.68), Vec3::new(0.0, f + 11.0 * s, l * 0.02), window);
+            cuboid(&mut p, Vec3::new(b * 0.7, 5.0 * s, 14.0 * s), Vec3::new(0.0, f + 18.5 * s, -l * 0.25), t.upper);
+            cylinder(&mut p, 2.5 * s, 8.0 * s, Vec3::new(0.0, f + 20.0 * s, l * 0.2), t.hull);
         }
         Role::Binnenschiff => {
             // Laderaum mit Lukendeckeln, Steuerhaus achtern
