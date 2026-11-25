@@ -78,5 +78,31 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
       umgerechnet (102 Kacheln → `assets/regions/zuerichsee/zuerichsee.depth`, tiefste Stelle −135,5 m),
       Umbauplan in [REGIONEN.md](REGIONEN.md).
 
+## Ergebnis heute (25.11.2026, Stand ca. 20:10)
+
+**Alles läuft und ist getestet:** 12 Autotest-Szenarien ohne Absturz, 4 Rechentests (`cargo test`) grün,
+alles in Git gesichert (lokal, `git log` zeigt jeden Schritt).
+
+**Neu im Spiel (Tasten in Klammern):**
+- Seekarte: Europa-Übersicht mit Zoom/Verschieben (K, Mausrad, ziehen), Kurs oben (U), Route per Rechtsklick,
+  Peillinie/Messring (I), Flachwasser-Alarm (, .), Sektorenfeuer, Steine/Wracks, AIS-Schiffe mit Namen,
+  Beschriftungen ohne Überlappung, Umlaute in allen Texten
+- Welt: amtliche Luftbilder an der Küste (DOP20 SH), Satellitenbild, 30-m-Gelände, 60 000 Gebäude, 20 000 Bäume,
+  echter Sonnenstand nach Datum
+- Spiel: Euro-Konto, Auftragsbrett (J) mit Lotse, Schlepper, Zoll, Feuer (brennendes Schiff), SAR (Person im
+  Wasser), Fähre; 11 Schiffstypen zum Selberfahren (B) mit eigener Physik und Brückenblick; Bugstrahlruder (Q/E);
+  Kollisionen mit Molen/Tonnen; Radar (O); Motor- und Wasserklang (L); 17 KI-Schiffe auf echten Routen;
+  Spielstand mit Geld und Schiff (F5/F9)
+
+**Offen / für morgen:**
+- Zürichsee: Seetiefen sind fertig umgerechnet, der Umbau auf mehrere Regionen ist in [REGIONEN.md](REGIONEN.md)
+  geplant (Ufer als Seeflächen, Wasserspiegel 406 m, Binnensee-Wellen).
+- ECDIS-Nachtpalette der Karte (bisher nur abgedunkelt), Plotter-Menü, Kompass/Echolot-Instrumente.
+- Bugstrahlruder großer Schiffe evtl. etwas stärker; Luftbilder volle Schärfe nur mit `MARITIM_LUFTBILD=1024`
+  (dieser PC hat zu wenig Grafikspeicher dafür).
+- Fehlerprotokoll: 29 Einträge, 27 Regeln ([FEHLER.md](FEHLER.md)).
+
+**Starten:** `.\starten.ps1` im Ordner `maritim` (der Build ist aktuell, startet in Sekunden).
+
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

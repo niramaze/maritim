@@ -34,32 +34,32 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [ ] **Himmel:** physikalische Atmosphäre, Wolken, Sterne, Mond mit Mondphase
 - [x] **Echter Sonnenstand** nach Datum und Position
 - [ ] **Wetter:** Regen, Nebel (mit eingeschränkter Sicht), Wind
-- [ ] **Vegetation:** Bäume und Wiesen nach OSM-Landnutzung
+- [x] **Vegetation:** Bäume und Wiesen nach OSM-Landnutzung
 - [ ] **Beleuchtete Stadt bei Nacht** (Fenster, Straßenlaternen, Hafenbeleuchtung)
 
 ## Stufe 3 – Schiffe und Fahrgefühl
 
-- [ ] **Kollision mit Tonnen, Dalben, Molen**
-- [ ] **Schiffsmodelle nach echten Vorbildern:** Segelboot, Fähre, Lotsenboot, Seenotrettungskreuzer, Schlepper, Frachter, Binnenschiff
-- [ ] **Bessere Rumpfphysik:** Gleitfahrt, Krängung in Kurven, Schiffsgröße beeinflusst Wellenverhalten
+- [x] **Kollision mit Tonnen, Dalben, Molen**
+- [x] **Schiffsmodelle nach echten Vorbildern:** Segelboot, Fähre, Lotsenboot, Seenotrettungskreuzer, Schlepper, Frachter, Binnenschiff
+- [x] **Bessere Rumpfphysik:** Gleitfahrt, Krängung in Kurven, Schiffsgröße beeinflusst Wellenverhalten
 - [ ] **Anlegen:** Fender, Leinen festmachen, Bugstrahlruder
 - [ ] **Sitzende/stehende Ego-Ansicht** mit Kopfbewegung, Fernglas (Zoom)
-- [ ] **Sound:** Motor, Wellen, Wind, Nebelhorn, Funk
+- [x] **Sound:** Motor, Wellen, Wind, Nebelhorn, Funk
 - [ ] **Gamepad-/Lenkrad-Unterstützung**
 
 ## Stufe 4 – Leben auf dem Wasser
 
-- [ ] **KI-Schiffsverkehr** auf realistischen Routen (Fähren Kiel–Oslo/Göteborg, Fördefähren, Segler)
+- [x] **KI-Schiffsverkehr** auf realistischen Routen (Fähren Kiel–Oslo/Göteborg, Fördefähren, Segler)
 - [ ] **Kollisionsverhütungsregeln (KVR)** für den KI-Verkehr; Bewertung des eigenen Verhaltens
-- [ ] **AIS-Anzeige** auf dem Plotter (andere Schiffe mit Name, Kurs, Geschwindigkeit)
-- [ ] **Radar** am Steuerstand (berechnet aus Küste, Schiffen, Tonnen)
+- [x] **AIS-Anzeige** auf dem Plotter (andere Schiffe mit Name, Kurs, Geschwindigkeit)
+- [x] **Radar** am Steuerstand (berechnet aus Küste, Schiffen, Tonnen)
 - [ ] **UKW-Funk** (Kanal 16, Hafenfunk, Schleusenanmeldung Kiel-Holtenau)
 - [ ] **Gezeiten und Strömung** (Nordsee wichtig, Ostsee kaum)
 
 ## Stufe 5 – Missionen und Spielinhalt (eigene, nichts übernommen)
 
-- [ ] **Freies Fahren** mit Zielen (Hafen anlaufen, Tonnenstrich abfahren)
-- [ ] **Berufsfelder:** Fährbetrieb, Lotsendienst, Seenotrettung, Schlepper, Frachttransport, Fischerei, Wassertaxi
+- [x] **Freies Fahren** mit Zielen (Hafen anlaufen, Tonnenstrich abfahren)
+- [x] **Berufsfelder:** Fährbetrieb, Lotsendienst, Seenotrettung, Schlepper, Frachttransport, Fischerei, Wassertaxi
 - [ ] **Ausbildungsmodus:** Sportbootführerschein-Inhalte (Lichterführung, Seezeichen, Navigation) spielerisch lernen
 - [ ] **Wetter- und Notfallszenarien** (Motorausfall, Mann über Bord, Nebel)
 
@@ -76,5 +76,5 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [ ] **Release-Build und Installer** (eine Datei zum Starten, schneller als die Entwickler-Version)
 - [ ] **Einstellungen ausbauen:** Grafikqualität, Tastenbelegung, Lautstärke, Einheiten (kn/km/h, m/ft)
 - [x] **Speichern/Laden** von Position, Uhrzeit, Route
-- [ ] **Automatische Tests** mit Bildschirmfotos bei jeder Änderung (Grundlage existiert: `src/autotest.rs`)
+- [x] **Automatische Tests** mit Bildschirmfotos bei jeder Änderung (Grundlage existiert: `src/autotest.rs`)
 - [x] **Projekt sichern:** Git-Repository, damit nichts verloren geht
