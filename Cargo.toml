@@ -1,0 +1,19 @@
+[package]
+name = "maritim"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+bevy = "0.16"
+
+# Eigener Code leicht optimiert, Abhaengigkeiten (Bevy) voll optimiert:
+# schnelle Kompilierung beim Entwickeln, trotzdem fluessiges Spiel.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

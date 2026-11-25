@@ -1,0 +1,373 @@
+//! Schiffsphysik fuer ein kleines Motorboot (~6.5 m, 2.2 t, Aussenborder).
+//!
+//! Eigenes Starrkoerpermodell mit 6 Freiheitsgraden:
+//! - Auftrieb: Messpunkte am Rumpfboden, je Punkt Archimedes (rho * g * A * Tiefe)
+//! - Daempfung: relativ zur Vertikalbewegung der Welle
+//! - Widerstand: getrennt laengs / quer (Kiel-Effekt)
+//! - Antrieb: Schub am Heck, nur wenn der Propeller im Wasser ist
+//! - Ruder: Querkraft am Heck abhaengig von Fahrt + Propellerstrahl
+//!
+//! Koerper-Koordinaten (Bevy-Konvention): x = Steuerbord, y = oben, -z = Bug.
+
+use bevy::prelude::*;
+use bevy::render::mesh::{Indices, PrimitiveTopology};
+use bevy::render::render_asset::RenderAssetUsages;
+
+use crate::coast::{water_height, water_vertical_velocity, Coast};
+use crate::daynight::NavLight;
+use crate::ocean::{Ocean, G};
+
+const RHO: f32 = 1025.0; // Dichte Meerwasser kg/m^3
+const MAX_DEPTH: f32 = 1.4; // ab hier gilt ein Messpunkt als voll eingetaucht
+const VERT_DAMPING: f32 = 1800.0; // N*s/m pro m^2
+const DRAG_LONG: f32 = 40.0; // quadratischer Laengswiderstand
+const DRAG_LAT: f32 = 900.0; // quadratischer Querwiderstand
+const DRAG_LINEAR: f32 = 120.0;
+const RUDDER_GAIN: f32 = 25.0;
+const PROP_POINT: Vec3 = Vec3::new(0.0, -0.55, 3.3);
+const SUBSTEP: f32 = 1.0 / 240.0;
+// Grundberuehrung (Meeresgrund / Strand) je Rumpfpunkt
+const GROUND_STIFFNESS: f32 = 300_000.0; // N/m
+const GROUND_DAMPING: f32 = 20_000.0; // N*s/m
+const GROUND_FRICTION: f32 = 4_000.0; // N*s/m (horizontal)
+
+#[derive(Component)]
+pub struct Boat {
+    pub mass: f32,
+    /// Traegheitsmoment je Koerperachse (x: Stampfen, y: Gieren, z: Rollen)
+    pub inertia: Vec3,
+    /// Geschwindigkeit in Weltkoordinaten (m/s)
+    pub velocity: Vec3,
+    /// Drehgeschwindigkeit in Koerperkoordinaten (rad/s)
+    pub ang_vel: Vec3,
+    /// Gashebel -1 (voll zurueck) .. 1 (voll voraus)
+    pub throttle: f32,
+    /// Ruder -1 (Backbord) .. 1 (Steuerbord)
+    pub rudder: f32,
+    pub max_thrust: f32,
+    hull_points: Vec<Vec3>,
+    point_area: f32,
+}
+
+impl Boat {
+    fn motorboat() -> Self {
+        let (length, beam, height) = (6.5, 2.4, 0.9);
+        let mass = 2200.0;
+        // Zusatzmasse des mitbewegten Wassers grob mit Faktor 1.4
+        let inertia = Vec3::new(
+            mass / 12.0 * (length * length + height * height),
+            mass / 12.0 * (length * length + beam * beam),
+            mass / 12.0 * (beam * beam + height * height),
+        ) * 1.4;
+
+        let mut hull_points = Vec::new();
+        for i in 0..6 {
+            let t = i as f32 / 5.0; // 0 = Heck, 1 = Bug
+            let z = 3.0 - t * 5.8;
+            let bow = ((t - 0.6) / 0.4).max(0.0);
+            let taper = 1.0 - bow * bow * 0.75;
+            let y = -0.45 + bow * bow * 0.3; // Bug steigt an
+            for x in [-0.95, 0.0, 0.95] {
+                hull_points.push(Vec3::new(x * taper, y, z));
+            }
+        }
+        let point_area = length * beam * 0.85 / hull_points.len() as f32;
+
+        Self {
+            mass,
+            inertia,
+            velocity: Vec3::ZERO,
+            ang_vel: Vec3::ZERO,
+            throttle: 0.0,
+            rudder: 0.0,
+            max_thrust: 7_000.0, // ~ 150 PS Aussenborder
+            hull_points,
+            point_area,
+        }
+    }
+
+    fn step(&mut self, tf: &mut Transform, ocean: &Ocean, coast: &Coast, dt: f32) {
+        let rot = tf.rotation;
+        let pos = tf.translation;
+        let ang_world = rot * self.ang_vel;
+
+        let mut force = Vec3::new(0.0, -self.mass * G, 0.0);
+        let mut torque = Vec3::ZERO;
+        let mut wet = 0usize;
+
+        for p in &self.hull_points {
+            let r = rot * *p;
+            let wp = pos + r;
+            let point_vel = self.velocity + ang_world.cross(r);
+
+            // Grundberuehrung: Feder nach oben + Reibung
+            let ground = coast.ground_height(wp.x, wp.z);
+            if wp.y < ground {
+                let pen = ground - wp.y;
+                let up = (GROUND_STIFFNESS * pen - GROUND_DAMPING * point_vel.y).max(0.0);
+                let friction = -Vec3::new(point_vel.x, 0.0, point_vel.z) * GROUND_FRICTION;
+                let f = Vec3::Y * up + friction;
+                force += f;
+                torque += r.cross(f);
+            }
+
+            // Auftrieb + vertikale Daempfung
+            let depth = (water_height(ocean, coast, wp.x, wp.z) - wp.y).clamp(0.0, MAX_DEPTH);
+            if depth <= 0.0 {
+                continue;
+            }
+            wet += 1;
+            let buoyancy = RHO * G * self.point_area * depth;
+            let rel_vy = point_vel.y - water_vertical_velocity(ocean, coast, wp.x, wp.z);
+            let damping = -VERT_DAMPING * self.point_area * rel_vy;
+            let f = Vec3::Y * (buoyancy + damping);
+            force += f;
+            torque += r.cross(f);
+        }
+        let wet = wet as f32 / self.hull_points.len() as f32;
+
+        // Hydrodynamischer Widerstand (im Koerpersystem)
+        let v_body = rot.inverse() * self.velocity;
+        let drag_body = Vec3::new(
+            -DRAG_LAT * v_body.x * v_body.x.abs(),
+            0.0,
+            -DRAG_LONG * v_body.z * v_body.z.abs(),
+        ) - Vec3::new(v_body.x, 0.0, v_body.z) * DRAG_LINEAR;
+        force += rot * (drag_body * wet);
+
+        // Antrieb + Ruder am Propeller
+        let prop_r = rot * PROP_POINT;
+        let prop_w = pos + prop_r;
+        let prop_in_water = water_height(ocean, coast, prop_w.x, prop_w.z) > prop_w.y
+            && coast.ground_height(prop_w.x, prop_w.z) < prop_w.y;
+        if prop_in_water {
+            let thrust = if self.throttle >= 0.0 {
+                self.throttle * self.max_thrust
+            } else {
+                self.throttle * self.max_thrust * 0.4
+            };
+            let f = rot * Vec3::new(0.0, 0.0, -thrust);
+            force += f;
+            torque += prop_r.cross(f);
+
+            let v_fwd = -v_body.z;
+            let flow = v_fwd * v_fwd.abs() * RUDDER_GAIN + thrust * 0.15;
+            let side = rot * Vec3::new(-self.rudder * flow, 0.0, 0.0);
+            force += side;
+            torque += prop_r.cross(side);
+        }
+
+        // Drehdaempfung (Gieren staerker bei Fahrt)
+        let mut torque_body = rot.inverse() * torque;
+        let v_fwd_abs = v_body.z.abs();
+        let damp = Vec3::new(1.0, 1.5 + 0.25 * v_fwd_abs, 1.0) * wet + Vec3::splat(0.05);
+        torque_body -= self.ang_vel * damp * self.inertia;
+
+        // Integration (semi-implizit)
+        self.velocity += force / self.mass * dt;
+        self.ang_vel += torque_body / self.inertia * dt;
+        tf.translation += self.velocity * dt;
+        let dq = Quat::from_scaled_axis(rot * self.ang_vel * dt);
+        tf.rotation = (dq * rot).normalize();
+    }
+
+    pub fn reset(&mut self, tf: &mut Transform) {
+        self.velocity = Vec3::ZERO;
+        self.ang_vel = Vec3::ZERO;
+        self.throttle = 0.0;
+        self.rudder = 0.0;
+        *tf = Transform::from_xyz(0.0, 0.3, 0.0);
+    }
+}
+
+pub fn spawn_boat(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let white = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.92, 0.93, 0.95),
+        perceptual_roughness: 0.35,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    });
+    let stripe = materials.add(Color::srgb(0.05, 0.2, 0.45));
+    let glass = materials.add(StandardMaterial {
+        // fast klar, damit man aus dem Steuerstand gut hindurchsieht
+        base_color: Color::srgba(0.75, 0.85, 0.9, 0.12),
+        perceptual_roughness: 0.05,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    let dark = materials.add(Color::srgb(0.12, 0.12, 0.13));
+
+    commands
+        .spawn((
+            Transform::from_xyz(0.0, 0.3, 0.0),
+            Visibility::default(),
+            Boat::motorboat(),
+        ))
+        .with_children(|b| {
+            b.spawn((Mesh3d(meshes.add(hull_mesh())), MeshMaterial3d(white.clone())));
+            // Zierstreifen
+            b.spawn((
+                Mesh3d(meshes.add(Cuboid::new(2.42, 0.08, 4.0))),
+                MeshMaterial3d(stripe),
+                Transform::from_xyz(0.0, 0.3, 0.9),
+            ));
+            // Steuerstand / Kajuete
+            b.spawn((
+                Mesh3d(meshes.add(Cuboid::new(1.7, 0.7, 1.6))),
+                MeshMaterial3d(white),
+                Transform::from_xyz(0.0, 0.8, 0.4),
+            ));
+            // Windschutzscheibe
+            b.spawn((
+                Mesh3d(meshes.add(Cuboid::new(1.8, 0.55, 0.04))),
+                MeshMaterial3d(glass),
+                Transform::from_xyz(0.0, 1.35, -0.25).with_rotation(Quat::from_rotation_x(-0.5)),
+            ));
+            // Aussenborder
+            b.spawn((
+                Mesh3d(meshes.add(Cuboid::new(0.45, 1.1, 0.5))),
+                MeshMaterial3d(dark.clone()),
+                Transform::from_xyz(0.0, 0.15, 3.45),
+            ));
+            // Lichtmast am Heck (nicht im Blickfeld des Steuermanns)
+            b.spawn((
+                Mesh3d(meshes.add(Cuboid::new(0.06, 1.6, 0.06))),
+                MeshMaterial3d(dark),
+                Transform::from_xyz(0.0, 1.25, 2.95),
+            ));
+
+            // Lichterfuehrung Maschinenfahrzeug < 12 m (KVR Regel 23 d):
+            // Seitenlichter rot (Backbord) / gruen (Steuerbord) + weisses Rundumlicht
+            let glow = |c: Color| StandardMaterial {
+                base_color: Color::BLACK,
+                emissive: c.to_linear() * 25.0,
+                ..default()
+            };
+            let lamp = meshes.add(Sphere::new(0.07));
+            for (pos, colour) in [
+                (Vec3::new(-0.85, 0.72, -1.4), Color::srgb(1.0, 0.05, 0.03)),
+                (Vec3::new(0.85, 0.72, -1.4), Color::srgb(0.05, 1.0, 0.2)),
+                (Vec3::new(0.0, 2.1, 2.95), Color::srgb(1.0, 0.97, 0.9)),
+            ] {
+                b.spawn((
+                    Mesh3d(lamp.clone()),
+                    MeshMaterial3d(materials.add(glow(colour))),
+                    Transform::from_translation(pos),
+                    Visibility::Hidden,
+                    NavLight,
+                ));
+            }
+            // Das Rundumlicht beleuchtet auch das eigene Deck ein wenig
+            b.spawn((
+                PointLight {
+                    color: Color::srgb(1.0, 0.95, 0.85),
+                    intensity: 4_000.0,
+                    range: 12.0,
+                    shadows_enabled: false,
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 2.0, 2.95),
+                Visibility::Hidden,
+                NavLight,
+            ));
+        });
+}
+
+/// Einfacher V-Rumpf aus Spanten (Querschnitten) vom Heck zum Bug.
+fn hull_mesh() -> Mesh {
+    const STATIONS: usize = 10;
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    for s in 0..=STATIONS {
+        let t = s as f32 / STATIONS as f32; // 0 = Heck, 1 = Bug
+        let z = 3.25 - t * 6.5;
+        let bow = ((t - 0.5) / 0.5).max(0.0);
+        let hw = 1.2 * (1.0 - bow * bow).max(0.0); // halbe Breite
+        let deck = 0.45 + 0.25 * t * t;
+        let keel = -0.45 + 0.45 * bow * bow;
+        let chine = -0.15 + 0.2 * bow;
+        positions.push([-hw, deck, z]);
+        positions.push([-hw * 0.92, chine, z]);
+        positions.push([0.0, keel, z]);
+        positions.push([hw * 0.92, chine, z]);
+        positions.push([hw, deck, z]);
+    }
+    let ring = 5u32;
+    let mut idx: Vec<u32> = Vec::new();
+    for s in 0..STATIONS as u32 {
+        let a0 = s * ring;
+        let b0 = (s + 1) * ring;
+        // Rumpfseiten und Boden
+        for j in 0..ring - 1 {
+            idx.extend_from_slice(&[a0 + j, b0 + j, a0 + j + 1, a0 + j + 1, b0 + j, b0 + j + 1]);
+        }
+        // Deck
+        idx.extend_from_slice(&[a0, a0 + 4, b0, b0, a0 + 4, b0 + 4]);
+    }
+    // Spiegel (Heckwand)
+    for j in 1..ring - 1 {
+        idx.extend_from_slice(&[0, j, j + 1]);
+    }
+
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_indices(Indices::U32(idx))
+        .with_duplicated_vertices()
+        .with_computed_flat_normals()
+}
+
+/// W/S Gas, A/D Ruder, Leertaste Leerlauf, R Reset.
+pub fn boat_input(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut q: Query<(&mut Boat, &mut Transform)>,
+) {
+    let Ok((mut boat, mut tf)) = q.single_mut() else {
+        return;
+    };
+    let dt = time.delta_secs();
+
+    if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
+        boat.throttle = (boat.throttle + 0.5 * dt).min(1.0);
+    }
+    if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) {
+        boat.throttle = (boat.throttle - 0.5 * dt).max(-1.0);
+    }
+    if keys.just_pressed(KeyCode::Space) {
+        boat.throttle = 0.0;
+    }
+
+    let steer = keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) as i32
+        - keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) as i32;
+    if steer != 0 {
+        boat.rudder = (boat.rudder + steer as f32 * 1.5 * dt).clamp(-1.0, 1.0);
+    } else {
+        // Ruder laeuft langsam zur Mitte zurueck
+        let back = 1.2 * dt;
+        boat.rudder -= boat.rudder.clamp(-back, back);
+    }
+
+    if keys.just_pressed(KeyCode::KeyR) {
+        boat.reset(&mut tf);
+    }
+}
+
+pub fn boat_physics(
+    time: Res<Time>,
+    ocean: Res<Ocean>,
+    coast: Res<Coast>,
+    mut q: Query<(&mut Boat, &mut Transform)>,
+) {
+    let dt = time.delta_secs().min(0.1);
+    let steps = (dt / SUBSTEP).ceil().max(1.0) as u32;
+    let sub = dt / steps as f32;
+    for (mut boat, mut tf) in &mut q {
+        for _ in 0..steps {
+            boat.step(&mut tf, &ocean, &coast, sub);
+        }
+    }
+}

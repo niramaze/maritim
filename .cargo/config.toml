@@ -1,0 +1,8 @@
+# Kurzer, dauerhafter Pfad fuer Build-Dateien: Der Projektordner liegt sehr tief,
+# sonst wird die Windows-Pfadgrenze (260 Zeichen) ueberschritten.
+# (Nicht in einen Temp-Ordner legen: der wird automatisch aufgeraeumt.)
+[build]
+target-dir = "C:/Users/niram/AppData/Local/maritim-build"
+# Weniger parallele Compiler-Prozesse: mit 12 gleichzeitig reicht der
+# Arbeitsspeicher (16 GB) nicht immer (Windows-Fehler 1455).
+jobs = 3

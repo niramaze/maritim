@@ -1,0 +1,79 @@
+# Ideenliste – Maritim
+
+**OK erteilt am 25.11.2026 („Ja, alles abarbeiten“).**
+
+Alle Ideen an einem Ort. **Du gibst einmal das OK, danach arbeite ich die Liste selbstständig ab** – in der Reihenfolge unten (wichtigstes zuerst). Was du streichen willst, einfach sagen.
+
+Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeuge, Tests und Bildschirmfotos erledige ich automatisch.
+
+---
+
+## Stufe 1 – Seekarte fertig ausbauen (höchste Priorität)
+
+- [ ] **Karte drehbar:** neben „Norden oben“ auch „Kurs oben“ (Head-up) wie auf echten Plottern
+- [ ] **Wegpunkte und Routen:** Klick in die Karte setzt Wegpunkte, Route mit Kurs/Distanz je Etappe, Anzeige „nächster Wegpunkt: Peilung, Distanz, Ankunftszeit“
+- [ ] **Peillinie und Messring (EBL/VRM):** Abstand und Richtung zu beliebigen Punkten messen
+- [ ] **Flachwasser-Alarm:** Warnung, wenn die Tiefe unter einen einstellbaren Wert fällt oder der Kursvektor auf flaches Wasser zeigt
+- [ ] **Gefahren in die Karte:** 791 Unterwasser-Steine, 47 Wracks, Hindernisse (schon in den OSM-Daten) als Kartensymbole, im Spiel als echte Grundberührung
+- [ ] **Sektorenfeuer** mit farbigen Sektoren in Karte und 3D (rot/grün/weiß je Richtung)
+- [ ] **Beschriftungen ohne Überlappung** (automatisches Ausweichen der Texte)
+- [ ] **Nachtpalette** wie bei ECDIS (dunkler Hintergrund statt nur abgedunkelt)
+- [ ] **Eigene Schrift mit Umlauten und Gradzeichen** (ä, ö, ü, °) für Karte und Anzeige
+- [ ] **Plotter-Menü** direkt auf dem Bildschirm im Steuerstand (Zoom-Tasten, Modi), mit der Maus bedienbar
+- [ ] **Maßstabsabhängige Detailstufen** noch feiner (z. B. Hafendetails erst ab 1:5 000)
+- [ ] **Kompass und Echolot** als eigene Instrumente am Steuerstand
+
+## Stufe 2 – Fotorealistische Welt
+
+- [ ] **Satellitenbilder** (Copernicus Sentinel-2, frei nutzbar) als Bodentextur an Land
+- [ ] **Feineres Gelände** an Land (Copernicus DEM, 30 m) statt EMODnet (~100 m)
+- [ ] **Gebäude aus OSM** (Grundriss + Höhe) – Kiel, Laboe, Friedrichsort, Holtenau, Leuchttürme in echter Form
+- [ ] **Kaimauern, Molen und Brücken in 3D** (die Linien haben wir schon)
+- [ ] **Realistischer Ozean:** FFT-Wellen (Tessendorf), Schaumkronen, Gischt, Heckwelle, Bugwelle
+- [ ] **Himmel:** physikalische Atmosphäre, Wolken, Sterne, Mond mit Mondphase
+- [ ] **Echter Sonnenstand** nach Datum und Position
+- [ ] **Wetter:** Regen, Nebel (mit eingeschränkter Sicht), Wind
+- [ ] **Vegetation:** Bäume und Wiesen nach OSM-Landnutzung
+- [ ] **Beleuchtete Stadt bei Nacht** (Fenster, Straßenlaternen, Hafenbeleuchtung)
+
+## Stufe 3 – Schiffe und Fahrgefühl
+
+- [ ] **Kollision mit Tonnen, Dalben, Molen**
+- [ ] **Schiffsmodelle nach echten Vorbildern:** Segelboot, Fähre, Lotsenboot, Seenotrettungskreuzer, Schlepper, Frachter, Binnenschiff
+- [ ] **Bessere Rumpfphysik:** Gleitfahrt, Krängung in Kurven, Schiffsgröße beeinflusst Wellenverhalten
+- [ ] **Anlegen:** Fender, Leinen festmachen, Bugstrahlruder
+- [ ] **Sitzende/stehende Ego-Ansicht** mit Kopfbewegung, Fernglas (Zoom)
+- [ ] **Sound:** Motor, Wellen, Wind, Nebelhorn, Funk
+- [ ] **Gamepad-/Lenkrad-Unterstützung**
+
+## Stufe 4 – Leben auf dem Wasser
+
+- [ ] **KI-Schiffsverkehr** auf realistischen Routen (Fähren Kiel–Oslo/Göteborg, Fördefähren, Segler)
+- [ ] **Kollisionsverhütungsregeln (KVR)** für den KI-Verkehr; Bewertung des eigenen Verhaltens
+- [ ] **AIS-Anzeige** auf dem Plotter (andere Schiffe mit Name, Kurs, Geschwindigkeit)
+- [ ] **Radar** am Steuerstand (berechnet aus Küste, Schiffen, Tonnen)
+- [ ] **UKW-Funk** (Kanal 16, Hafenfunk, Schleusenanmeldung Kiel-Holtenau)
+- [ ] **Gezeiten und Strömung** (Nordsee wichtig, Ostsee kaum)
+
+## Stufe 5 – Missionen und Spielinhalt (eigene, nichts übernommen)
+
+- [ ] **Freies Fahren** mit Zielen (Hafen anlaufen, Tonnenstrich abfahren)
+- [ ] **Berufsfelder:** Fährbetrieb, Lotsendienst, Seenotrettung, Schlepper, Frachttransport, Fischerei, Wassertaxi
+- [ ] **Ausbildungsmodus:** Sportbootführerschein-Inhalte (Lichterführung, Seezeichen, Navigation) spielerisch lernen
+- [ ] **Wetter- und Notfallszenarien** (Motorausfall, Mann über Bord, Nebel)
+
+## Stufe 6 – Ganz Europa
+
+- [ ] **Kachelsystem** mit „Floating Origin“ (große Welt ohne Rechenungenauigkeit)
+- [ ] **Automatischer Daten-Import** für jede Region (die Werkzeuge in `tools/` gibt es schon, sie müssen nur kachelweise laufen)
+- [ ] **Regionen:** Ostsee, Nordsee, Mittelmeer, Island
+- [ ] **Binnenschifffahrt:** Nord-Ostsee-Kanal (direkt bei Kiel!), Elbe, Rhein, Schleusen, Brücken, Pegel
+- [ ] **Hintergrund-Laden** beim Fahren (keine Ladebildschirme)
+
+## Technik und Komfort
+
+- [ ] **Release-Build und Installer** (eine Datei zum Starten, schneller als die Entwickler-Version)
+- [ ] **Einstellungen ausbauen:** Grafikqualität, Tastenbelegung, Lautstärke, Einheiten (kn/km/h, m/ft)
+- [ ] **Speichern/Laden** von Position, Uhrzeit, Route
+- [ ] **Automatische Tests** mit Bildschirmfotos bei jeder Änderung (Grundlage existiert: `src/autotest.rs`)
+- [ ] **Projekt sichern:** Git-Repository, damit nichts verloren geht

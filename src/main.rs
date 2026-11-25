@@ -1,0 +1,115 @@
+//! Maritim - Prototyp eines maritimen Simulators.
+//!
+//! Aufbau (jedes Modul ist spaeter austauschbar / erweiterbar):
+//! - `ocean`    : Wellenmodell (Physik + Darstellung nutzen dieselbe Funktion)
+//! - `coast`    : echte Kueste (OSM) + Tiefen/Hoehen (EMODnet), Gelaende
+//! - `seamarks` : Seezeichen (OpenSeaMap) mit blinkenden Leuchtfeuern
+//! - `daynight` : Tageszeit (Sonne, Mond, Himmel)
+//! - `boat`     : Schiffsphysik (Auftrieb, Widerstand, Antrieb, Ruder, Grundberuehrung)
+//! - `chart`    : elektronische Seekarte (Vollbild, Mini-Karte, Plotter)
+//! - `cockpit`  : Steuerstand mit Kartenplotter, Steuerrad, Gashebel
+//! - `camera`   : Verfolgerkamera und Ego-Ansicht
+//! - `geo`      : Umrechnung Spielkoordinaten <-> echte Geokoordinaten (WGS84)
+//! - `hud`      : Anzeige
+
+mod autotest;
+mod boat;
+mod camera;
+mod chart;
+mod coast;
+mod cockpit;
+mod daynight;
+mod geo;
+mod hud;
+mod ocean;
+mod seamarks;
+mod settings;
+
+use bevy::prelude::*;
+
+pub const SKY: Color = Color::srgb(0.62, 0.74, 0.86);
+
+fn main() {
+    let started = std::time::Instant::now();
+    let coast = coast::Coast::load_default()
+        .unwrap_or_else(|e| panic!("Kuestendaten konnten nicht geladen werden: {e}"));
+    println!(
+        "Kueste Kiel geladen in {:.2} s, echte Tiefen: {}, Tiefe am Start: {:.1} m",
+        started.elapsed().as_secs_f32(),
+        if coast.has_real_depth() { "ja" } else { "nein" },
+        coast.depth(0.0, 0.0)
+    );
+
+    App::new()
+        .insert_resource(coast)
+        .insert_resource(ClearColor(SKY))
+        .insert_resource(AmbientLight {
+            color: Color::srgb(0.8, 0.88, 1.0),
+            brightness: 500.0,
+            ..default()
+        })
+        .insert_resource(daynight::DayTime::default())
+        .insert_resource(settings::Settings::load())
+        .init_resource::<settings::SettingsOpen>()
+        .init_resource::<camera::CameraMode>()
+        .init_resource::<hud::HudMode>()
+        // Seegang 2 ("schwach bewegt"), Wind aus Suedwest
+        .insert_resource(ocean::Ocean::new(2, 240.0))
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Maritim - Prototyp".into(),
+                ..default()
+            }),
+            ..default()
+        }))
+        .add_plugins(chart::ChartPlugin)
+        .add_plugins(autotest::AutoTestPlugin)
+        .add_systems(PostStartup, cockpit::spawn_cockpit)
+        .add_systems(Update, hud::hud_input.before(hud::update_hud))
+        .add_systems(
+            Update,
+            (cockpit::animate_cockpit, cockpit::plotter_tint).after(boat::boat_physics),
+        )
+        .add_systems(
+            Startup,
+            (
+                daynight::spawn_sun,
+                coast::spawn_terrain,
+                seamarks::spawn_seamarks,
+                ocean::spawn_ocean,
+                boat::spawn_boat,
+                camera::spawn_camera,
+                hud::spawn_hud,
+                settings::spawn_settings,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                settings::toggle_settings,
+                settings::settings_input,
+                settings::apply_settings,
+            )
+                .chain(),
+        )
+        .add_systems(
+            Update,
+            (
+                ocean::advance_time,
+                ocean::sea_state_input,
+                daynight::daytime_input,
+                boat::boat_input,
+                boat::boat_physics,
+                ocean::update_ocean_mesh,
+                seamarks::float_buoys,
+                seamarks::blink_lamps,
+                camera::camera_input,
+                camera::camera_follow,
+                seamarks::scale_lamps,
+                daynight::update_lighting,
+                hud::update_hud,
+            )
+                .chain(),
+        )
+        .run();
+}
