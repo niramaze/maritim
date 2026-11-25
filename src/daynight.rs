@@ -134,11 +134,6 @@ impl DayTime {
         self.sun_at(self.hour).0
     }
 
-    /// Azimut der Sonne in Grad (0 = Nord, 90 = Ost)
-    pub fn sun_azimuth_deg(&self) -> f32 {
-        self.sun_at(self.hour).1
-    }
-
     /// Uhrzeit, zu der die Sonne den Horizont kreuzt (aufgehend oder untergehend).
     fn horizon_crossing(&self, rising: bool) -> Option<f32> {
         let mut prev = self.sun_at(0.0).0;
@@ -158,7 +153,9 @@ impl DayTime {
     fn presets(&self) -> [f32; 4] {
         let sunset = self.horizon_crossing(false).unwrap_or(18.0);
         let sunrise = self.horizon_crossing(true).unwrap_or(6.0);
-        [12.5, sunset + 0.25, 22.0, sunrise - 0.3]
+        // Nacht = Mitte zwischen Sonnenuntergang und -aufgang (im Sommer sonst Daemmerung)
+        let night = ((sunset + sunrise + 24.0) * 0.5).rem_euclid(24.0);
+        [12.5, sunset + 0.25, night, sunrise - 0.3]
     }
 
     pub fn date_text(&self) -> String {

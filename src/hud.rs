@@ -89,9 +89,9 @@ pub fn update_hud(
     // Echolot: Steine/Wracks unter dem Boot eingerechnet
     let depth = coast.hard_depth(tf.translation.x, tf.translation.z);
     let shore = -coast.signed_distance(tf.translation.x, tf.translation.z);
-    let source = if coast.has_real_depth() { "EMODnet" } else { "Schaetzung" };
+    let source = if coast.has_real_depth() { "EMODnet" } else { "Schätzung" };
     let depth_text = if depth > 0.0 {
-        format!("{depth:4.1} m ({source}), Kueste {:.0} m", shore.max(0.0))
+        format!("{depth:4.1} m ({source}), Küste {:.0} m", shore.max(0.0))
     } else {
         "AUF GRUND / an Land".to_string()
     };
@@ -110,7 +110,7 @@ pub fn update_hud(
         Some((dist, bearing, label)) if dist < 3_000.0 => {
             format!("{label}\n          {dist:.0} m in Peilung {bearing:03.0}")
         }
-        _ => "keins in der Naehe".to_string(),
+        _ => "keins in der Nähe".to_string(),
     };
 
     let rudder_deg = boat.rudder * 35.0;
@@ -126,7 +126,7 @@ pub fn update_hud(
     } else if boat.throttle > 0.0 {
         format!("{:.0} % voraus", boat.throttle * 100.0)
     } else {
-        format!("{:.0} % zurueck", -boat.throttle * 100.0)
+        format!("{:.0} % zurück", -boat.throttle * 100.0)
     };
 
     if *mode == HudMode::Compact {
@@ -157,15 +157,15 @@ pub fn update_hud(
          Seezeichen {mark_text}\n\
          Uhrzeit   {} ({}){}\n\
          Seegang   {} (Hs {:.1} m), Wind aus {:03.0}\n\
-         Daten: Kueste, Seezeichen, Gebaeude (c) OpenStreetMap-Mitwirkende / OpenSeaMap (ODbL),\n\
-         Tiefen EMODnet Bathymetry (CC BY 4.0), Gelaende Copernicus DEM (c) DLR/Airbus, EU/ESA,\n\
+         Daten: Küste, Seezeichen, Gebäude © OpenStreetMap-Mitwirkende / OpenSeaMap (ODbL),\n\
+         Tiefen EMODnet Bathymetry (CC BY 4.0), Gelände Copernicus DEM © DLR/Airbus, EU/ESA,\n\
          Satellitenbild Sentinel-2 cloudless 2016 by EOX (CC BY 4.0)\n\
          \n\
          W/S Gas   A/D Ruder   Leertaste Leerlauf   R Reset\n\
          0-6 Seegang   N Tageszeit   T Zeitraffer   M Seekarte (aus/mini/gross)   K Karte gross\n\
          V Steuerstand   P Blick auf Plotter   Bild auf/ab Kartenzoom\n\
          Karte: U Kurs oben   Rechtsklick Wegpunkt   Ruecktaste/Entf Route loeschen   E Peillinie   , . Flachwasser-Alarm\n\
-         Maus ziehen Kamera   Mausrad Zoom   C Kamera zuruecksetzen   Esc Einstellungen\n\
+         Maus ziehen Kamera   Mausrad Zoom   C Kamera zurücksetzen   Esc Einstellungen\n\
          F5 Spielstand speichern   F9 Spielstand laden   J Auftragsbrett (F1-F4, F6, F7 annehmen)   X Auftrag abbrechen",
         rudder_deg.abs(),
         geo::format_position(lat, lon),

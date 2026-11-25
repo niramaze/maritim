@@ -128,7 +128,8 @@ fn setup_nav(mut commands: Commands, mut store: ResMut<GizmoConfigStore>) {
         TextColor(Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
-            top: Val::Px(12.0),
+            // unter der Modus-Zeile der Vollbild-Karte
+            top: Val::Px(52.0),
             right: Val::Px(12.0),
             padding: UiRect::all(Val::Px(8.0)),
             display: Display::None,
@@ -267,7 +268,10 @@ fn draw_nav(
     route: Res<Route>,
     nav: Res<NavSettings>,
     boat: Query<(&Transform, &Boat)>,
-    mut ebl_label: Query<(&mut Text2d, &mut Transform, &mut Visibility), (With<EblLabel>, Without<WpLabel>)>,
+    mut ebl_label: Query<
+        (&mut Text2d, &mut Transform, &mut Visibility),
+        (With<EblLabel>, Without<WpLabel>, Without<Boat>),
+    >,
 ) {
     let Some((ship, _, _)) = ship_pos(&boat) else {
         return;

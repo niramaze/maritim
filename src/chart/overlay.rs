@@ -409,13 +409,13 @@ pub fn update_info(
         "HDG {heading:03.0}   COG {cog:03.0}   SOG {sog:4.1} kn\n\
          Tiefe {}\n\
          {}\n\
-         Massstab 1:{}",
+         Maßstab 1:{}",
         if depth > 0.0 { format!("{depth:.1} m") } else { "--".into() },
         geo::format_position(lat, lon),
         round_ratio(ratio),
     );
     if view.scale > DETAIL_LIMIT {
-        s += "\nUebersicht Europa (EMODnet, ~2 km)\nDetailkarte bisher nur Kieler Foerde";
+        s += "\nÜbersicht Europa (EMODnet, ~2 km)\nDetailkarte bisher nur Kieler Förde";
     }
     if let Some(c) = view.cursor {
         let (clat, clon) = geo::local_to_latlon(c.x, -c.y);
@@ -434,7 +434,7 @@ pub fn update_info(
         }
     }
 
-    // Massstabsleiste: runde Strecke mit 80-200 px Laenge
+    // Maßstabsleiste: runde Strecke mit 80-200 px Laenge
     const DISTS: [f32; 18] = [
         10.0, 20.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6,
     ];
@@ -451,7 +451,7 @@ pub fn update_info(
     }
     if let Ok(mut t) = mode_text.single_mut() {
         let s = format!(
-            "{} (U)  |  Folgen: {}  |  Zoom: Mausrad  |  Verschieben: linke Maustaste  |  F folgen  |  Rechtsklick Wegpunkt  |  K/M schliessen",
+            "{} (U)  |  Folgen: {}  |  Zoom: Mausrad  |  Verschieben: linke Maustaste  |  F folgen  |  Rechtsklick Wegpunkt  |  K/M schließen",
             if view.head_up { "Kurs oben" } else { "Norden oben" },
             if view.follow { "an" } else { "aus" }
         );

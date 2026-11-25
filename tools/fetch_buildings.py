@@ -116,8 +116,18 @@ def main() -> None:
             tn = s + (n - s) * (iy + 1) / N_TILES
             tw = w + (e - w) * ix / N_TILES
             te = w + (e - w) * (ix + 1) / N_TILES
-            print(f"Kachel {iy * N_TILES + ix + 1}/{N_TILES * N_TILES}")
-            for el in query_tile(ts, tw, tn, te).get("elements", []):
+            k = iy * N_TILES + ix + 1
+            # Zwischenspeicher je Kachel: ein neuer Versuch holt nur die fehlenden
+            cache = OUT.parent.parent / "raw" / f"overpass_kiel_{k:02d}.json"
+            if cache.exists():
+                res = json.loads(cache.read_text(encoding="utf-8"))
+                print(f"Kachel {k}/{N_TILES * N_TILES} (Zwischenspeicher)")
+            else:
+                print(f"Kachel {k}/{N_TILES * N_TILES}")
+                res = query_tile(ts, tw, tn, te)
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                cache.write_text(json.dumps(res), encoding="utf-8")
+            for el in res.get("elements", []):
                 if el.get("id") not in seen:
                     seen.add(el.get("id"))
                     elements.append(el)

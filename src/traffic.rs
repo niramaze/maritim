@@ -22,6 +22,7 @@ const KN: f32 = 0.514_444;
 #[derive(Component)]
 pub struct AiShip {
     pub name: String,
+    #[allow(dead_code)] // fuer AIS-Details (spaeter)
     pub type_name: &'static str,
     pub length: f32,
     pub beam: f32,
@@ -38,7 +39,7 @@ pub struct AiShip {
 }
 
 #[derive(Component)]
-struct AisLabel(Entity);
+pub struct AisLabel(Entity);
 
 /// (Name, Rolle, Route als Breite/Laenge, Liegezeit an den Enden in s)
 fn routes() -> Vec<(&'static str, Role, Vec<(f64, f64)>, f32)> {
@@ -219,12 +220,14 @@ pub fn draw_ais(
     mut gizmos: Gizmos<ChartGizmos>,
     view: Option<Res<ChartView>>,
     ships: Query<(Entity, &AiShip)>,
-    mut labels: Query<(&AisLabel, &mut Transform, &mut Text2d)>,
+    mut labels: Query<(&AisLabel, &mut Transform, &mut Text2d, &mut Visibility)>,
 ) {
     let Some(view) = view else {
         return;
     };
     let s = view.scale;
+    // Namen nur bei feinem Massstab (sonst ein unleserlicher Haufen)
+    let show_names = s <= 30.0;
     let colour = Color::srgb(0.1, 0.1, 0.45);
     for (_, ship) in &ships {
         // pos = Welt (x, z) -> Karte (x, -z)
@@ -240,7 +243,11 @@ pub fn draw_ais(
         // Vorausvektor (3 min)
         gizmos.line_2d(c, c + f * ship.speed * 180.0, colour.with_alpha(0.6));
     }
-    for (label, mut tf, mut text) in &mut labels {
+    for (label, mut tf, mut text, mut vis) in &mut labels {
+        vis.set_if_neq(if show_names { Visibility::Inherited } else { Visibility::Hidden });
+        if !show_names {
+            continue;
+        }
         if let Ok((_, ship)) = ships.get(label.0) {
             let c = to_chart(ship.pos.x, ship.pos.y);
             tf.translation = (c + view.screen_to_world(Vec2::new(10.0, 6.0) * s)).extend(70.0);

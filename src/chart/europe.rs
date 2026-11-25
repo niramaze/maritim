@@ -15,7 +15,6 @@ use bevy::sprite::Anchor;
 use super::features::Assets2d;
 use super::{layer, to_chart, LodRange, ScreenSized};
 use crate::geo;
-use crate::ocean::smoothstep;
 use crate::seamarks::ascii;
 
 const DEPTH_FILE: &str = "assets/europe/europe.bin";

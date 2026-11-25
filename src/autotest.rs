@@ -28,6 +28,8 @@ enum Action {
     Drag(Vec2, Vec2, f32),
     /// Rechtsklick an einer Stelle (Anteil der Fenstergroesse)
     RightClick(Vec2),
+    /// Boot versetzen: Breite, Laenge, Kurs
+    Goto(f64, f64, f32),
     Quit,
 }
 
@@ -121,6 +123,12 @@ impl Plugin for AutoTestPlugin {
                     Ok(n) => Action::Wheel(n),
                     _ => continue,
                 }
+            } else if let Some(v) = cmd.strip_prefix("goto:") {
+                let n: Vec<f64> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+                match n[..] {
+                    [lat, lon, hdg] => Action::Goto(lat, lon, hdg as f32),
+                    _ => continue,
+                }
             } else if let Some(v) = cmd.strip_prefix("rclick:") {
                 match floats(v)[..] {
                     [x, y] => Action::RightClick(Vec2::new(x, y)),
@@ -171,6 +179,7 @@ fn run_script(
     mut wheel: EventWriter<MouseWheel>,
     view: Option<Res<ChartView>>,
     mut exit: EventWriter<AppExit>,
+    mut boat: Query<(&mut crate::boat::Boat, &mut Transform)>,
 ) {
     let now = time.elapsed_secs();
     let Ok((win_entity, mut win)) = window.single_mut() else {
@@ -267,6 +276,14 @@ fn run_script(
                     dur,
                     pressed: false,
                 });
+            }
+            Action::Goto(lat, lon, hdg) => {
+                let (lat, lon, hdg) = (*lat, *lon, *hdg);
+                if let Ok((mut b, mut tf)) = boat.single_mut() {
+                    b.reset(&mut tf);
+                    let (x, z) = crate::geo::latlon_to_local(lat, lon);
+                    *tf = Transform::from_xyz(x, 0.3, z).with_rotation(Quat::from_rotation_y(-hdg.to_radians()));
+                }
             }
             Action::RightClick(p) => {
                 let p = *p;

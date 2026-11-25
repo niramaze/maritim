@@ -23,6 +23,10 @@ $szenarien = [ordered]@{
     "nacht"   = "2:N;2.5:N;5:shot:n1_daemmerung;6:N;9:shot:n2_nacht;10:K;12:shot:n3_karte_nacht;13:quit"
     # Flachwasser-Alarm: Richtung Ufer fahren
     "alarm"   = "2:W+30;3:D+2;20:shot:a1;30:shot:a2;31:K;33:shot:a3_karte;34:quit"
+    # Nah an Land (Laboe / Friedrichsort): Satellitenbild, Gelaende, Gebaeude, KI-Schiffe
+    "kueste"  = "2:goto:54.4005,10.2150,120;4:shot:l1_laboe;5:goto:54.3870,10.1830,300;7:shot:l2_friedrichsort;8:goto:54.3330,10.1560,200;10:shot:l3_kiel;11:quit"
+    # Auftraege: Brett oeffnen, ersten annehmen, Zielanzeige
+    "auftrag" = "2:J;3:shot:j1_brett;4:F1;5:shot:j2_angenommen;6:K;7:shot:j3_karte;8:quit"
     # Spielstand: speichern, wegfahren, laden
     "spielstand" = "2:W+4;7:F5;8:shot:s1_gespeichert;9:W+6;16:shot:s2_weg;17:F9;18:shot:s3_geladen;19:quit"
 }

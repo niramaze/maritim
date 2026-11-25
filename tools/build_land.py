@@ -105,6 +105,26 @@ def main() -> None:
         grid.append(row)
 
     gw, gh = c1 - c0, r1 - r0
+    # Oberflaechenmodell -> Gelaende annaehern: 5x5-Median entfernt Haeuser und
+    # Baumkronen (einzelne Spitzen), sanfte Huegel bleiben erhalten.
+    R = 2
+    smooth = []
+    for y in range(gh):
+        row = []
+        for x in range(gw):
+            win = [
+                grid[yy][xx]
+                for yy in range(max(0, y - R), min(gh, y + R + 1))
+                for xx in range(max(0, x - R), min(gw, x + R + 1))
+                if grid[yy][xx] == grid[yy][xx] and grid[yy][xx] > -100
+            ]
+            if win:
+                win.sort()
+                row.append(win[len(win) // 2])
+            else:
+                row.append(float("nan"))
+        smooth.append(row)
+    grid = smooth
     lon0 = lon_e + (c0 + 0.5) * sx
     lat0 = lat_e - (r0 + 0.5) * sy
     with OUT.open("w", encoding="ascii") as f:

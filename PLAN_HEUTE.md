@@ -42,5 +42,14 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
 - Werkzeuge auf Regions-Parameter umstellen (`--region kiel|zuerichsee|...`).
 - Zürichsee (Binnensee, Fährverkehr) und ein Mittelmeerhafen als Nächstes.
 
+## Fortschritt (laufend)
+- [x] Plan B für Rust-Abstürze: `debug = false` für Abhängigkeiten, `jobs = 2`, kompletter Neubau gestartet
+- [x] Phase C: `src/missions.rs` – Euro-Konto, Auftragsbrett (J), 6 Auftragsarten, Zielmarkierung in Karte + 3D (ungetestet)
+- [x] Phase D/E: `src/ships.rs` (10 Schiffstypen, Modelle, Positionslaternen), `src/traffic.rs` (12 KI-Schiffe auf
+      Foerderouten, Ausweichen vor dem Spieler, AIS-Dreiecke mit Namen in der Karte) (ungetestet)
+- [x] Plan B für Gebäude: `tools/buildings_from_pbf.py` (eigener PBF-Leser) – nur falls Overpass wieder scheitert
+- [ ] Eigenes Schiff wählbar: erst nach getestetem Grundstand. Achtung: Auftriebstiefe muss mit dem Tiefgang
+      skalieren (sonst sinkt ein 140-m-Schiff), Widerstand/Schub/Ruder mit der Größe, Kamera und Steuerstand je Typ.
+
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

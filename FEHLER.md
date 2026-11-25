@@ -24,6 +24,9 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 17. **Mehrere Änderungen an einer Stelle** nach einem Abbruch einzeln prüfen (Grep), statt sie blind zu wiederholen (sonst doppelt).
 18. **Compiler-Absturz 0xc0000409** (STATUS_STACK_BUFFER_OVERRUN) bei wenig freiem RAM: erst mit `-j 2` und `RUST_MIN_STACK=33554432` wiederholen (behält fertige Teile); hilft das nicht, Debug-Infos der Abhängigkeiten abschalten (`[profile.dev.package."*"] debug = false`, erzwingt Neubau). Build-Ausgabe immer in `build.log` und nur gefiltert lesen (Absturzmeldungen enthalten seitenlange Befehlszeilen).
 19. **Koordinatensysteme:** Welt = (x, z) mit -z = Nord; Karte = (x, y) mit y = Nord; `to_chart(x, z)` macht das Vorzeichen. Ein `Vec2` aus Weltkoordinaten nie zusätzlich negieren. Kurs-Konvention: 0 = Nord, im Uhrzeigersinn; Welt-Vorwärts = (sin h, -cos h), Karte-Vorwärts = (sin h, cos h).
+20. **Lange Downloads in Teilen** speichern jedes Teil sofort (Zwischenspeicher), damit ein Abbruch nicht alles Bisherige vernichtet; Neustart holt nur die fehlenden Teile.
+21. **Pflicht-Prüfung vor jedem Build** für jedes neue/geänderte System: Hat es eine Abfrage mit `&mut X`? Dann muss jede andere Abfrage im selben System, die `X` liest oder schreibt, per `With`/`Without` sicher getrennt sein (z. B. `Without<Boat>`). Mit `grep "&mut Transform"` alle Fundstellen durchgehen.
+22. **Automatische Codeänderungen** (Skripte, Regex) immer mit `git diff` gegenprüfen, bevor gebaut wird.
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
@@ -46,6 +49,9 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
 | 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
 | 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 23 | 25.11. | Umlaut-Skript erkannte Zeichenketten in `overlay.rs`/`hud.rs` falsch (änderte einen Kommentar, ließ Texte aus) | Regex für Rust-Zeichenketten kennt keine mehrzeiligen `\`-Fortsetzungen und Apostrophe in Formatstrings | Rest von Hand; nach jeder automatischen Codeänderung `git diff` prüfen (Regel 22) | 22 |
+| 22 | 25.11. | Absturz B0001 in `draw_nav` (Transform doppelt) – **Wiederholung von Nr. 5** | Regel 6 bekannt, aber beim Schreiben neuer Systeme nicht geprüft | `Without<Boat>`; neue Pflicht-Prüfung vor jedem Build (Regel 21) | 6, 21 |
+| 21 | 25.11. | Gebäude-Download scheiterte bei Kachel 8/16, 7 fertige Kacheln verloren | Ergebnis wurde erst am Ende geschrieben | Zwischenspeicher je Kachel in `assets/raw/` | 20 |
 | 20 | 25.11. | (vor dem Kompilieren gefunden) KI-Schiffe wären in der Karte gespiegelt erschienen | `to_chart(pos.x, -pos.y)`: Vorzeichen doppelt umgedreht | `to_chart(pos.x, pos.y)` | 19 |
 | 19 | 25.11. | Wieder 0xc0000409 (`bevy_pbr`) trotz `-j 2`, dazu E0462 „found staticlib `windows`“ | Speicher reicht mit Debug-Infos nicht; Abstürze hinterließen kaputte Teile im Build-Ordner | `debug = false` für Abhängigkeiten, `jobs = 2`, Build-Ordner komplett geleert, Neubau | 18 |
 | 18 | 25.11. | Build: `bevy_core_pipeline`, `bevy_picking` – rustc stürzt ab (0xc0000409) | nur 0,4 GB RAM frei, 3 Compiler parallel mit voller Optimierung + Debug-Infos | Wiederholung mit `-j 2` und größerem Stack | 18 |

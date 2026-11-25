@@ -44,9 +44,9 @@ impl Kind {
             Kind::Lotse => "Lotsenversetzung",
             Kind::Schlepper => "Schlepperassistenz",
             Kind::Zoll => "Zollkontrolle",
-            Kind::Feuer => "Brandbekaempfung",
+            Kind::Feuer => "Brandbekämpfung",
             Kind::Sar => "Seenotrettung (SAR)",
-            Kind::Faehre => "Faehrdienst",
+            Kind::Faehre => "Fährdienst",
         }
     }
 }
@@ -128,16 +128,16 @@ struct Place {
 
 const PLACES: [Place; 12] = [
     Place { name: "Bahnhofskai Kiel", lat: 54.3150, lon: 10.1370 },
-    Place { name: "Reventlou-Bruecke", lat: 54.3330, lon: 10.1490 },
+    Place { name: "Reventlou-Brücke", lat: 54.3330, lon: 10.1490 },
     Place { name: "Schleuse Holtenau", lat: 54.3655, lon: 10.1455 },
     Place { name: "Friedrichsort", lat: 54.3880, lon: 10.1880 },
-    Place { name: "Moenkeberg", lat: 54.3540, lon: 10.1790 },
+    Place { name: "Mönkeberg", lat: 54.3540, lon: 10.1790 },
     Place { name: "Laboe", lat: 54.4040, lon: 10.2240 },
     Place { name: "Schilksee", lat: 54.4250, lon: 10.1730 },
     Place { name: "Ostuferhafen", lat: 54.3500, lon: 10.1680 },
     Place { name: "Leuchtturm Kiel", lat: 54.4995, lon: 10.2735 },
     Place { name: "Strande", lat: 54.4330, lon: 10.1710 },
-    Place { name: "Schwentinemuendung", lat: 54.3260, lon: 10.1620 },
+    Place { name: "Schwentinemündung", lat: 54.3260, lon: 10.1620 },
     Place { name: "Bulk (Leuchtturm)", lat: 54.4560, lon: 10.2000 },
 ];
 
@@ -206,7 +206,7 @@ impl Missions {
                     brief: format!("Lotse in {sname} abholen und am Leuchtturm Kiel versetzen."),
                     steps: vec![
                         step(station, 40.0, 3.0, 5.0, format!("Lotse in {sname} an Bord nehmen (langsam, 5 s halten)")),
-                        step(outer, 60.0, 8.0, 10.0, "Laengsseits am Frachter beim Leuchtturm Kiel: 10 s Kurs halten".into()),
+                        step(outer, 60.0, 8.0, 10.0, "Längsseits am Frachter beim Leuchtturm Kiel: 10 s Kurs halten".into()),
                     ],
                     reward: 1_800.0,
                     time_limit: 1_500.0,
@@ -218,7 +218,7 @@ impl Missions {
                 let (berth, bname) = place(coast, target);
                 Mission {
                     kind,
-                    title: "Assistenz fuer Containerfeeder".into(),
+                    title: "Assistenz für Containerfeeder".into(),
                     brief: format!("An der Schleuse Holtenau festmachen und das Schiff langsam nach {bname} begleiten."),
                     steps: vec![
                         step(lock, 50.0, 2.0, 8.0, "An der Schleuse Holtenau festmachen (8 s, max. 2 kn)".into()),
@@ -233,7 +233,7 @@ impl Missions {
                 let (p, pname) = place(coast, i);
                 Mission {
                     kind,
-                    title: "Verdaechtiges Sportboot".into(),
+                    title: "Verdächtiges Sportboot".into(),
                     brief: format!("Ein Boot ohne AIS wurde bei {pname} gemeldet. Hinfahren und kontrollieren."),
                     steps: vec![step(p, 35.0, 3.0, 12.0, format!("Kontrolle bei {pname}: 12 s langsam nebenher"))],
                     reward: 1_200.0,
@@ -246,8 +246,8 @@ impl Missions {
                 Mission {
                     kind,
                     title: "Brand im Hafen".into(),
-                    brief: format!("Feuer an Bord eines Schiffs bei {pname}. Sofort ausruecken und loeschen."),
-                    steps: vec![step(p, 70.0, 4.0, 25.0, format!("Loeschen bei {pname}: 25 s in Wurfweite bleiben"))],
+                    brief: format!("Feuer an Bord eines Schiffs bei {pname}. Sofort ausrücken und löschen."),
+                    steps: vec![step(p, 70.0, 4.0, 25.0, format!("Löschen bei {pname}: 25 s in Wurfweite bleiben"))],
                     reward: 3_000.0,
                     time_limit: 900.0,
                 }
@@ -263,7 +263,7 @@ impl Missions {
                 let (lat, lon) = geo::local_to_latlon(pos.x, pos.y);
                 Mission {
                     kind,
-                    title: "Person ueber Bord".into(),
+                    title: "Person über Bord".into(),
                     brief: format!("MAYDAY: Person im Wasser bei {}.", geo::format_position(lat, lon)),
                     steps: vec![step(pos, 10.0, 1.5, 4.0, "Person aufnehmen: ganz langsam heranfahren (max. 1,5 kn)".into())],
                     reward: 4_000.0,
@@ -281,7 +281,7 @@ impl Missions {
                 }
                 Mission {
                     kind,
-                    title: "Foerdefaehre".into(),
+                    title: "Fördefähre".into(),
                     brief: format!("Linie {}", names.join(" - ")),
                     steps,
                     reward: 1_500.0,
@@ -416,7 +416,7 @@ fn run_mission(
                 finished = Some((
                     true,
                     format!(
-                        "Auftrag erledigt: +{pay:.0} EUR  (Zeit {:.0}:{:02.0}, Grundberuehrungen {})",
+                        "Auftrag erledigt: +{pay:.0} EUR  (Zeit {:.0}:{:02.0}, Grundberührungen {})",
                         (a.elapsed / 60.0).floor(),
                         a.elapsed % 60.0,
                         a.groundings
@@ -424,7 +424,7 @@ fn run_mission(
                 ));
             }
         } else if a.elapsed > a.mission.time_limit * 2.0 {
-            finished = Some((false, "Auftrag gescheitert: Zeit weit ueberschritten".into()));
+            finished = Some((false, "Auftrag gescheitert: Zeit weit überschritten".into()));
         }
     }
     if let Some((_, msg)) = finished {
@@ -507,7 +507,7 @@ fn update_ui(
                     (m.time_limit / 60.0).round()
                 );
             }
-            s += "J schliessen   X laufenden Auftrag abbrechen";
+            s += "J schließen   X laufenden Auftrag abbrechen";
             if t.0 != s {
                 t.0 = s;
             }
