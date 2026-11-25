@@ -35,6 +35,9 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | Maus ziehen / Mausrad / C | Kamera drehen / zoomen / zurücksetzen |
 | H | Anzeige: kompakt → ausführlich mit Hilfe → aus |
 | Esc | Einstellungen (Gamma-Regler, gespeichert in `einstellungen.txt`) |
+| J | Auftragsbrett (annehmen mit F1–F4, F6, F7; X bricht ab) |
+| B | Schiff wechseln (im Stillstand): Lotsenboot, Schlepper, Seenotretter, Zoll, Feuerlöschboot, Containerfeeder, Tanker, Fähre, Binnenschiff, Segelyacht |
+| O | Radar 1,5 / 3 / 6 sm / aus |
 | F5 / F9 | Spielstand speichern / laden (Position, Kurs, Datum, Uhrzeit, Route → `spielstand.txt`) |
 | **Seekarte** | |
 | K | Vollbild-Karte an/aus |

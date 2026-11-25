@@ -61,6 +61,8 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
       Blitzlicht; verdächtiges Boot kreist. Getestet.
 - [x] Kollisionen mit 1 717 Molen-/Steg-/Kaistücken und 635 Seezeichen (Umrisspunkte des Rumpfs, waagerechter
       Stoß). Getestet: Boot prallt mit 20 kn an Tonne „8“ ab (Kurs 000° → 051°).
+- [x] Radar (Taste O: 1,5 / 3 / 6 sm): drehender Strahl, Landechos mit Radarschatten, KI-Schiffe und Tonnen,
+      Ringe, Vorauslinie. Getestet bei Friedrichsort.
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

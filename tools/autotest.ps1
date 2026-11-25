@@ -33,6 +33,8 @@ $szenarien = [ordered]@{
     "einsatz" = "2:J;3:F4;4:goto_target;7:shot:e1_feuer;8:X;9:J;10:F6;11:goto_target;14:shot:e2_sar;15:X;16:J;17:F3;18:goto_target;21:shot:e3_zoll;22:quit"
     # Kollision: mit Vollgas auf Tonne "8" zu (54.39961 N, 10.20602 E, tiefes Wasser), Boot muss abprallen
     "kollision" = "2:goto:54.39898,10.20602,0;3:W+14;8:shot:c1;10:shot:c2;14:shot:c3;15:K;15.5:wheel:8;17:shot:c4_karte;18:quit"
+    # Radar: 1,5 sm nahe Friedrichsort (Kueste, Tonnen, Schiffe), dann 3 und 6 sm
+    "radar"   = "2:goto:54.3950,10.2045,0;3:O;7:shot:r1_15sm;7.5:O;11:shot:r2_3sm;11.5:O;15:shot:r3_6sm;16:quit"
     # Spielstand: speichern, wegfahren, laden
     "spielstand" = "2:W+4;7:F5;8:shot:s1_gespeichert;9:W+6;16:shot:s2_weg;17:F9;18:shot:s3_geladen;19:quit"
 }

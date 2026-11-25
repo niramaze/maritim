@@ -86,6 +86,7 @@ fn key(name: &str) -> Option<KeyCode> {
         "F7" => KeyCode::F7,
         "J" => KeyCode::KeyJ,
         "B" => KeyCode::KeyB,
+        "O" => KeyCode::KeyO,
         "X" => KeyCode::KeyX,
         "F5" => KeyCode::F5,
         "F9" => KeyCode::F9,
