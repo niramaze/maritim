@@ -118,6 +118,7 @@ fn main() {
                 ocean::update_ocean_mesh,
                 seamarks::float_buoys,
                 seamarks::blink_lamps,
+                seamarks::sector_lamps,
                 camera::camera_input,
                 camera::camera_follow,
                 seamarks::scale_lamps,

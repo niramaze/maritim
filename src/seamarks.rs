@@ -89,6 +89,13 @@ pub struct Lamp {
     base_scale: f32,
 }
 
+/// Sektorenfeuer: Farbe haengt von der Peilung des Beobachters ab.
+/// (Peilung von See zum Feuer in Grad, von, bis, Material)
+#[derive(Component)]
+pub struct SectorLamp {
+    sectors: Vec<(f32, f32, Handle<StandardMaterial>)>,
+}
+
 /// Leuchtpunkte wachsen mit der Entfernung, damit sie wie echte Feuer
 /// auch in mehreren Kilometern noch als heller Punkt sichtbar sind.
 const LAMP_MIN_ANGULAR: f32 = 0.006;
@@ -403,6 +410,8 @@ pub fn spawn_seamarks(
     let mut plain_mats: HashMap<String, Handle<StandardMaterial>> = HashMap::new();
     let mut buoy_meshes: HashMap<String, Handle<Mesh>> = HashMap::new();
     let mut count = 0;
+    let sectors = crate::chart::sectors::load();
+    let mut sector_lamps = 0;
 
     for d in &data {
         if !is_floating(&d.kind) && !is_fixed(&d.kind) {
@@ -522,7 +531,7 @@ pub fn spawn_seamarks(
                 };
                 let phase = ((d.lat * 7919.0 + d.lon * 104_729.0).fract() as f32).abs() * period;
                 let scale = if top > 20.0 { 4.0 } else { 1.0 };
-                p.spawn((
+                let mut lamp = p.spawn((
                     Mesh3d(lamp_mesh.clone()),
                     MeshMaterial3d(mat),
                     Transform::from_xyz(0.0, lamp_y, 0.0).with_scale(Vec3::splat(scale)),
@@ -534,11 +543,76 @@ pub fn spawn_seamarks(
                         base_scale: scale,
                     },
                 ));
+                // Sektoren dieses Feuers (gleiche Position, Toleranz 15 m)
+                let here = Vec2::new(x, -z);
+                let mine: Vec<(f32, f32, Handle<StandardMaterial>)> = sectors
+                    .0
+                    .iter()
+                    .filter(|s| s.pos.distance(here) < 15.0)
+                    .map(|s| {
+                        let m = lamp_mats
+                            .entry(s.colour_name.clone())
+                            .or_insert_with(|| {
+                                let c = colour_rgb(&s.colour_name);
+                                materials.add(StandardMaterial {
+                                    base_color: Color::BLACK,
+                                    emissive: Color::srgb(c.x, c.y, c.z).to_linear() * 40.0,
+                                    ..default()
+                                })
+                            })
+                            .clone();
+                        (s.sea_from_deg, s.sea_to_deg, m)
+                    })
+                    .collect();
+                if !mine.is_empty() {
+                    sector_lamps += 1;
+                    lamp.insert(SectorLamp { sectors: mine });
+                }
             }
         });
         count += 1;
     }
-    println!("{count} Seezeichen aufgestellt (von {} Eintraegen)", data.len());
+    println!(
+        "{count} Seezeichen aufgestellt (von {} Eintraegen), {sector_lamps} Sektorenfeuer",
+        data.len()
+    );
+}
+
+/// Sektorenfeuer: Farbe nach Peilung vom Beobachter (Kamera) zum Feuer;
+/// ausserhalb aller Sektoren ist das Feuer dunkel. Laeuft nach blink_lamps.
+#[allow(clippy::type_complexity)]
+pub fn sector_lamps(
+    camera: Query<&GlobalTransform, With<Camera3d>>,
+    mut lamps: Query<(
+        &GlobalTransform,
+        &SectorLamp,
+        &mut MeshMaterial3d<StandardMaterial>,
+        &mut Visibility,
+    )>,
+) {
+    let Ok(cam) = camera.single() else {
+        return;
+    };
+    let eye = cam.translation();
+    for (gt, sl, mut mat, mut vis) in &mut lamps {
+        let d = gt.translation() - eye;
+        // Peilung vom Beobachter zum Feuer (x = Ost, -z = Nord)
+        let brg = d.x.atan2(-d.z).to_degrees().rem_euclid(360.0);
+        let hit = sl.sectors.iter().find(|(from, to, _)| {
+            let span = (to - from).rem_euclid(360.0);
+            (brg - from).rem_euclid(360.0) <= span
+        });
+        match hit {
+            Some((_, _, m)) => {
+                if mat.0 != *m {
+                    mat.0 = m.clone();
+                }
+            }
+            None => {
+                vis.set_if_neq(Visibility::Hidden);
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -20,6 +20,9 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 12. **Systemabfragen unter Volllast** (`Get-CimInstance`) können hängen: kurz halten, im Hintergrund, nicht darauf warten.
 13. **Nach Kompilieren immer selbst testen** (Autotest mit Bildschirmfotos) bevor ich dir etwas als fertig zeige.
 14. **Ehrlich melden**, was ungetestet ist.
+16. **Lange Hintergrundjobs** (Build, Downloads) schreiben zusätzlich in eine Logdatei im Projekt (`build.log`, `*.log`), damit das Ergebnis eine abgebrochene Sitzung übersteht. Nach einem Neustart zuerst prüfen, welche Prozesse noch laufen, bevor etwas neu gestartet wird (nie zwei Builds).
+17. **Mehrere Änderungen an einer Stelle** nach einem Abbruch einzeln prüfen (Grep), statt sie blind zu wiederholen (sonst doppelt).
+15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
 
@@ -39,3 +42,6 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 12 | 25.11. | Schrift ohne Umlaute | „latin-ext“-Teilmenge enthält ä/ö/ü nicht (die sind in „latin“) | komplette Noto Sans von Google Fonts | 11 |
 | 13 | 25.11. | OSM-Abfrage: 502 Bad Gateway auf beiden Servern | eine einzige riesige Abfrage (alle Gebäude Kiels) | 16 Kacheln, Wiederholung mit Wartezeit | 7 |
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
+| 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
+| 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 17 | 25.11. | 3 Änderungen mit unbekanntem Ergebnis | Abbruch mitten im Bearbeiten | per Grep geprüft: 1 war drin, 2 nachgeholt, nichts doppelt | 17 |

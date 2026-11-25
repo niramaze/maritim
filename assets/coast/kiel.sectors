@@ -1,0 +1,23 @@
+# Sektorenfeuer, (c) OpenStreetMap-Mitwirkende, ODbL
+# lat|lon|farbe|anfang|ende|reichweite_sm|kennung|periode|name
+54.3537605|10.1486703|red|144.0|4.0|3.0|F|0.0|
+54.4326601|10.1713046|white|246.0|280.5|8.0|Oc|6.0|Strander Bucht
+54.4326601|10.1713046|red|280.5|350.5|6.0|Oc|6.0|Strander Bucht
+54.4326601|10.1713046|green|170.5|246.0|5.0|Oc|6.0|Strander Bucht
+54.4035696|10.2163259|red|16.0|70.0|3.0|Oc|15.0|
+54.4035696|10.2163259|white|70.0|162.0|5.0|Oc|15.0|
+54.4035696|10.2163259|red|162.0|200.0|3.0|Oc|15.0|
+54.3631244|10.1516812|red|159.0|192.0|9.0|Oc|9.0|Holtenauer Schleusen
+54.3631244|10.1516812|white|192.0|214.0|9.0|Oc|9.0|Holtenauer Schleusen
+54.3631244|10.1516812|red|214.0|288.0|9.0|Oc|9.0|Holtenauer Schleusen
+54.3631244|10.1516812|white|288.0|302.0|9.0|Oc|9.0|Holtenauer Schleusen
+54.3631244|10.1516812|white|302.0|3.0|9.0|Oc|9.0|Holtenauer Schleusen
+54.4996233|10.2736917|green|25.5|56.0|13.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|red|71.0|88.0|14.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|white|88.0|91.3|17.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|green|91.3|148.5|13.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|white|148.5|220.0|17.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|red|220.0|246.5|14.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|white|246.5|295.0|17.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|red|295.0|358.0|14.0|Iso|6.0|Kiel, Lighthouse
+54.4996233|10.2736917|white|358.0|25.5|17.0|Iso|6.0|Kiel, Lighthouse

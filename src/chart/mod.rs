@@ -16,6 +16,7 @@ mod features;
 pub mod lines;
 pub mod nav;
 mod overlay;
+pub mod sectors;
 pub mod symbols;
 
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
@@ -125,6 +126,8 @@ impl Plugin for ChartPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<overlay::TrackHistory>()
             .add_plugins(nav::NavPlugin)
+            .insert_resource(sectors::load())
+            .add_systems(Update, sectors::draw_sectors.after(display))
             .add_systems(Startup, setup_chart)
             .add_systems(
                 Update,
