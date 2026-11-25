@@ -20,7 +20,8 @@ $szenarien = [ordered]@{
     # Route setzen, Peillinie, Kurs oben
     "route"   = "3:K;4:cursor:0.5,0.5;4.5:wheel:-3;6:rclick:0.6,0.35;7:rclick:0.75,0.3;8:rclick:0.8,0.55;9:cursor:0.4,0.7;10:shot:r1_route;11:K;11.5:W+8;12:A+1.5;19:K;20:shot:r2_unterwegs;21:U;24:shot:r3_kursoben;25:quit"
     # Nacht: Leuchtfeuer, Sektorenfeuer, Kartennacht
-    "nacht"   = "2:N;2.5:N;5:shot:n1_daemmerung;6:N;9:shot:n2_nacht;10:K;12:shot:n3_karte_nacht;13:quit"
+    # (N: Mittag -> nach Sonnenuntergang -> Nacht -> vor Sonnenaufgang)
+    "nacht"   = "2:N;4:shot:n1_daemmerung;4.5:N;7:shot:n2_nacht;8:K;10:shot:n3_karte_nacht;10.5:K;11:V;13:shot:n4_plotter_nacht;14:quit"
     # Flachwasser-Alarm: Richtung Ufer fahren
     "alarm"   = "2:W+30;3:D+2;20:shot:a1;30:shot:a2;31:K;33:shot:a3_karte;34:quit"
     # Nah an Land (Laboe / Friedrichsort): Satellitenbild, Gelaende, Gebaeude, KI-Schiffe

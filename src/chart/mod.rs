@@ -16,6 +16,7 @@ mod europe;
 mod features;
 pub mod lines;
 pub mod nav;
+pub mod night;
 mod overlay;
 pub mod sectors;
 pub mod symbols;
@@ -127,6 +128,7 @@ impl Plugin for ChartPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<overlay::TrackHistory>()
             .add_plugins(nav::NavPlugin)
+            .add_plugins(night::NightPlugin)
             .insert_resource(sectors::load())
             .add_systems(Update, sectors::draw_sectors.after(display))
             .add_systems(Startup, setup_chart)

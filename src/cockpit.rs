@@ -155,21 +155,28 @@ pub fn animate_cockpit(
     }
 }
 
-/// Plotter nachts abdunkeln (blendet sonst wie echt die Nachtsicht).
+/// Plotter nachts: Nachtpalette (falls aktiv), sonst abdunkeln (blendet sonst die Nachtsicht).
 pub fn plotter_tint(
     daytime: Res<DayTime>,
+    view: Res<ChartView>,
+    night: Option<Res<crate::chart::night::ChartNight>>,
     screens: Query<&PlotterScreen>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let tint = night_tint(&daytime);
+    let night_on = night.as_ref().is_some_and(|n| n.active);
+    let (tint, tex) = match &night {
+        Some(n) if night_on => (Color::WHITE, n.image.clone()),
+        _ => (night_tint(&daytime), view.image.clone()),
+    };
     for s in &screens {
         if let Some(m) = materials.get(&s.0) {
-            if m.base_color == tint {
+            if m.base_color == tint && m.base_color_texture.as_ref() == Some(&tex) {
                 continue;
             }
         }
         if let Some(m) = materials.get_mut(&s.0) {
             m.base_color = tint;
+            m.base_color_texture = Some(tex.clone());
         }
     }
 }
