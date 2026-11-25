@@ -166,7 +166,7 @@ pub fn update_hud(
          V Steuerstand   P Blick auf Plotter   Bild auf/ab Kartenzoom\n\
          Karte: U Kurs oben   Rechtsklick Wegpunkt   Ruecktaste/Entf Route loeschen   E Peillinie   , . Flachwasser-Alarm\n\
          Maus ziehen Kamera   Mausrad Zoom   C Kamera zuruecksetzen   Esc Einstellungen\n\
-         F5 Spielstand speichern   F9 Spielstand laden",
+         F5 Spielstand speichern   F9 Spielstand laden   J Auftragsbrett (F1-F4, F6, F7 annehmen)   X Auftrag abbrechen",
         rudder_deg.abs(),
         geo::format_position(lat, lon),
         daytime.clock(),

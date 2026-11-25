@@ -5,4 +5,4 @@
 target-dir = "C:/Users/niram/AppData/Local/maritim-build"
 # Weniger parallele Compiler-Prozesse: mit 12 gleichzeitig reicht der
 # Arbeitsspeicher (16 GB) nicht immer (Windows-Fehler 1455).
-jobs = 3
+jobs = 2

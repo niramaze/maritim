@@ -22,6 +22,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 14. **Ehrlich melden**, was ungetestet ist.
 16. **Lange Hintergrundjobs** (Build, Downloads) schreiben zusätzlich in eine Logdatei im Projekt (`build.log`, `*.log`), damit das Ergebnis eine abgebrochene Sitzung übersteht. Nach einem Neustart zuerst prüfen, welche Prozesse noch laufen, bevor etwas neu gestartet wird (nie zwei Builds).
 17. **Mehrere Änderungen an einer Stelle** nach einem Abbruch einzeln prüfen (Grep), statt sie blind zu wiederholen (sonst doppelt).
+18. **Compiler-Absturz 0xc0000409** (STATUS_STACK_BUFFER_OVERRUN) bei wenig freiem RAM: erst mit `-j 2` und `RUST_MIN_STACK=33554432` wiederholen (behält fertige Teile); hilft das nicht, Debug-Infos der Abhängigkeiten abschalten (`[profile.dev.package."*"] debug = false`, erzwingt Neubau). Build-Ausgabe immer in `build.log` und nur gefiltert lesen (Absturzmeldungen enthalten seitenlange Befehlszeilen).
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
@@ -44,4 +45,6 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
 | 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
 | 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 19 | 25.11. | Wieder 0xc0000409 (`bevy_pbr`) trotz `-j 2`, dazu E0462 „found staticlib `windows`“ | Speicher reicht mit Debug-Infos nicht; Abstürze hinterließen kaputte Teile im Build-Ordner | `debug = false` für Abhängigkeiten, `jobs = 2`, Build-Ordner komplett geleert, Neubau | 18 |
+| 18 | 25.11. | Build: `bevy_core_pipeline`, `bevy_picking` – rustc stürzt ab (0xc0000409) | nur 0,4 GB RAM frei, 3 Compiler parallel mit voller Optimierung + Debug-Infos | Wiederholung mit `-j 2` und größerem Stack | 18 |
 | 17 | 25.11. | 3 Änderungen mit unbekanntem Ergebnis | Abbruch mitten im Bearbeiten | per Grep geprüft: 1 war drin, 2 nachgeholt, nichts doppelt | 17 |

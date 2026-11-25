@@ -22,6 +22,7 @@ mod cockpit;
 mod daynight;
 mod geo;
 mod hud;
+mod missions;
 mod ocean;
 mod savegame;
 mod seamarks;
@@ -78,6 +79,7 @@ fn main() {
         }))
         .add_plugins(chart::ChartPlugin)
         .add_plugins(autotest::AutoTestPlugin)
+        .add_plugins(missions::MissionsPlugin)
         .add_systems(PreStartup, set_default_font)
         .add_systems(PostStartup, cockpit::spawn_cockpit)
         .add_systems(Update, hud::hud_input.before(hud::update_hud))

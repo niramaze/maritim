@@ -1,0 +1,45 @@
+# Automatischer Gesamttest mit Bildschirmfotos.
+# Aufruf:  .\tools\autotest.ps1            (alle Szenarien)
+#          .\tools\autotest.ps1 europa     (nur ein Szenario)
+# Fotos landen in fotos\<szenario>\, die Konsolenausgabe in fotos\<szenario>\log.txt
+param([string]$Nur = "")
+
+$ErrorActionPreference = "Continue"
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+$exe = "C:\Users\niram\AppData\Local\maritim-build\debug\maritim.exe"
+if (-not (Test-Path $exe)) { Write-Host "maritim.exe fehlt - erst bauen (cargo build)"; exit 1 }
+
+# Szenario -> Skript (Zeit:Befehl). Siehe src/autotest.rs
+$szenarien = [ordered]@{
+    # Start, 3D-Ansicht mit Satellitenbild, Gelaende, Gebaeuden
+    "welt"    = "4:shot:start;5:W+6;12:shot:fahrt;13:V;15:shot:steuerstand;16:P;18:shot:plotter;19:quit"
+    # Vollbild-Karte, herauszoomen bis Europa, verschieben, wieder hinein
+    "europa"  = "3:K;4:shot:k1_detail;4.5:cursor:0.5,0.5;5:wheel:-10;8:shot:k2_mittel;8.5:wheel:-14;12:shot:k3_europa;13:drag:0.5,0.5,0.35,0.6,1;15:shot:k4_verschoben;16:wheel:8;19:shot:k5_hinein;20:quit"
+    # Route setzen, Peillinie, Kurs oben
+    "route"   = "3:K;4:cursor:0.5,0.5;4.5:wheel:-3;6:rclick:0.6,0.35;7:rclick:0.75,0.3;8:rclick:0.8,0.55;9:cursor:0.4,0.7;10:shot:r1_route;11:K;11.5:W+8;12:A+1.5;19:K;20:shot:r2_unterwegs;21:U;24:shot:r3_kursoben;25:quit"
+    # Nacht: Leuchtfeuer, Sektorenfeuer, Kartennacht
+    "nacht"   = "2:N;2.5:N;5:shot:n1_daemmerung;6:N;9:shot:n2_nacht;10:K;12:shot:n3_karte_nacht;13:quit"
+    # Flachwasser-Alarm: Richtung Ufer fahren
+    "alarm"   = "2:W+30;3:D+2;20:shot:a1;30:shot:a2;31:K;33:shot:a3_karte;34:quit"
+    # Spielstand: speichern, wegfahren, laden
+    "spielstand" = "2:W+4;7:F5;8:shot:s1_gespeichert;9:W+6;16:shot:s2_weg;17:F9;18:shot:s3_geladen;19:quit"
+}
+
+foreach ($name in $szenarien.Keys) {
+    if ($Nur -and $name -ne $Nur) { continue }
+    $dir = Join-Path $root "fotos\$name"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $env:MARITIM_SHOT_DIR = $dir
+    $env:MARITIM_SCRIPT = $szenarien[$name]
+    $env:MARITIM_UHRZEIT = "12.5"
+    $env:MARITIM_DATUM = "21.06."
+    Write-Host "== $name =="
+    $p = Start-Process -FilePath $exe -WorkingDirectory $root -NoNewWindow -PassThru `
+        -RedirectStandardOutput "$dir\log.txt" -RedirectStandardError "$dir\fehler.txt"
+    if (-not $p.WaitForExit(180000)) { Write-Host "  haengt -> beendet"; $p.Kill() }
+    Write-Host ("  Fotos: " + ((Get-ChildItem $dir -Filter *.png).Count))
+    Get-Content "$dir\fehler.txt" -ErrorAction SilentlyContinue | Select-String -Pattern "panic|ERROR|error" | Select-Object -First 5
+}
+Remove-Item Env:MARITIM_SCRIPT, Env:MARITIM_SHOT_DIR, Env:MARITIM_UHRZEIT, Env:MARITIM_DATUM -ErrorAction SilentlyContinue
