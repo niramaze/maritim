@@ -61,6 +61,10 @@ pub struct Boat {
     yaw_damp: f32,
     /// Umrisspunkte an der Wasserlinie fuer Kollisionen mit Molen/Dalben/Tonnen
     outline: Vec<Vec3>,
+    /// Bugstrahlruder: Querschub (N), 0 = keins; Eingabe -1 (Bb) .. 1 (Stb)
+    pub bow_thrust: f32,
+    pub bow: f32,
+    bow_point: Vec3,
 }
 
 /// Rumpfumriss an der Wasserlinie: 9 Stationen je Seite, Bug zugespitzt, plus Bug- und Heckmitte.
@@ -128,6 +132,9 @@ impl Boat {
             ground_f: GROUND_FRICTION,
             yaw_damp: 1.0,
             outline: outline_points(length, beam),
+            bow_thrust: 0.0, // Aussenborder-Boot: kein Bugstrahlruder
+            bow: 0.0,
+            bow_point: Vec3::new(0.0, -0.3, -2.8),
         }
     }
 
@@ -190,6 +197,14 @@ impl Boat {
             ground_f: GROUND_FRICTION * mass_ratio,
             yaw_damp: (6.5 / l).min(1.0),
             outline: outline_points(l, b),
+            // Bugstrahlruder ~20 % des Hauptschubs (Segelyacht: keins)
+            bow_thrust: if t.role == Role::Segelboot {
+                0.0
+            } else {
+                0.2 * (drag_long * v_top * v_top + drag_linear * v_top)
+            },
+            bow: 0.0,
+            bow_point: Vec3::new(0.0, -d * 0.5, -l * 0.42),
         }
     }
 
@@ -281,10 +296,22 @@ impl Boat {
             torque += prop_r.cross(side);
         }
 
+        // Bugstrahlruder: Querschub am Bug, wirkt vor allem bei wenig Fahrt (ab ~3 kn schwach)
+        if self.bow != 0.0 && self.bow_thrust > 0.0 {
+            let eff = (1.0 - v_body.z.abs() / 3.0).clamp(0.15, 1.0);
+            let r = rot * self.bow_point;
+            let f = rot * Vec3::new(self.bow * self.bow_thrust * eff, 0.0, 0.0);
+            force += f;
+            torque += r.cross(f);
+        }
+
         // Drehdaempfung (Gieren staerker bei Fahrt)
         let mut torque_body = rot.inverse() * torque;
         let v_fwd_abs = v_body.z.abs();
-        let damp = Vec3::new(1.0, (1.5 + 0.25 * v_fwd_abs) * self.yaw_damp, 1.0) * wet + Vec3::splat(0.05);
+        // Grunddaempfung beim Gieren ebenfalls mit der Groesse skaliert (sonst dreht ein
+        // grosses Schiff im Stillstand selbst mit Bugstrahlruder kaum, FEHLER.md Nr. 29)
+        let damp = Vec3::new(1.0, (1.5 + 0.25 * v_fwd_abs) * self.yaw_damp, 1.0) * wet
+            + Vec3::new(0.05, 0.05 * self.yaw_damp, 0.05);
         torque_body -= self.ang_vel * damp * self.inertia;
 
         // Integration (semi-implizit)
@@ -515,6 +542,9 @@ pub fn boat_input(
         let back = 1.2 * dt;
         boat.rudder -= boat.rudder.clamp(-back, back);
     }
+
+    // Bugstrahlruder: Q Backbord, E Steuerbord (nur solange gedrueckt)
+    boat.bow = (keys.pressed(KeyCode::KeyE) as i32 - keys.pressed(KeyCode::KeyQ) as i32) as f32;
 
     if keys.just_pressed(KeyCode::KeyR) {
         boat.reset(&mut tf);

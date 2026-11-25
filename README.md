@@ -25,6 +25,7 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 |---|---|
 | W / S | Gas voraus / zurück |
 | A / D | Ruder Backbord / Steuerbord |
+| Q / E | Bugstrahlruder Backbord / Steuerbord (große Schiffe, wirkt bei wenig Fahrt) |
 | Leertaste | Leerlauf |
 | R | Boot zurücksetzen |
 | 0–6 | Seegang (Douglas-Skala) |
@@ -47,7 +48,7 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | F | Karte folgt wieder dem Schiff |
 | Rechtsklick | Wegpunkt setzen (Route) |
 | Rücktaste / Entf | letzten Wegpunkt / ganze Route löschen |
-| E | Peillinie + Messring zum Mauszeiger an/aus |
+| I | Peillinie + Messring zum Mauszeiger an/aus |
 | U | Kurs oben ↔ Norden oben |
 | , / . | Flachwasser-Alarm tiefer / höher stellen |
 

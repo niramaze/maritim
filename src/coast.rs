@@ -602,7 +602,8 @@ fn land_color(h: f32) -> [f32; 4] {
 fn load_satellite() -> Option<Image> {
     let path = find_file(SAT_FILE)?;
     let started = std::time::Instant::now();
-    let img = load_png_mipmapped(&path)?;
+    // nur noch fuer die Ferne (nah: Luftbilder) - halbe Groesse spart ~30 MB Grafikspeicher
+    let img = load_png_mipmapped(&path, 1400)?;
     println!(
         "Satellitenbild {}x{} geladen in {:.2} s",
         img.width(),
@@ -612,8 +613,35 @@ fn load_satellite() -> Option<Image> {
     Some(img)
 }
 
-/// PNG laden (RGBA8, sRGB), mit Mipmaps und anisotroper Filterung.
-fn load_png_mipmapped(path: &Path) -> Option<Image> {
+/// Bild auf halbe Breite/Hoehe verkleinern (2x2-Mittelwert, RGBA8).
+fn downscale_half(img: &mut Image) {
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+    let Some(src) = img.data.as_ref() else {
+        return;
+    };
+    let mut out = vec![0u8; nw * nh * 4];
+    for y in 0..nh {
+        let (y0, y1) = ((2 * y).min(h - 1), (2 * y + 1).min(h - 1));
+        for x in 0..nw {
+            let (x0, x1) = ((2 * x).min(w - 1), (2 * x + 1).min(w - 1));
+            for c in 0..4 {
+                let s = src[(y0 * w + x0) * 4 + c] as u32
+                    + src[(y0 * w + x1) * 4 + c] as u32
+                    + src[(y1 * w + x0) * 4 + c] as u32
+                    + src[(y1 * w + x1) * 4 + c] as u32;
+                out[(y * nw + x) * 4 + c] = ((s + 2) / 4) as u8;
+            }
+        }
+    }
+    img.data = Some(out);
+    img.texture_descriptor.size.width = nw as u32;
+    img.texture_descriptor.size.height = nh as u32;
+}
+
+/// PNG laden (RGBA8, sRGB), auf hoechstens `max_size` Pixel verkleinern,
+/// mit Mipmaps und anisotroper Filterung.
+fn load_png_mipmapped(path: &Path, max_size: u32) -> Option<Image> {
     use bevy::image::{
         CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType,
     };
@@ -645,6 +673,9 @@ fn load_png_mipmapped(path: &Path) -> Option<Image> {
         eprintln!("{}: unerwartetes Format {:?}", path.display(), img.texture_descriptor.format);
         return None;
     }
+    while img.width().max(img.height()) > max_size {
+        downscale_half(&mut img);
+    }
     add_mipmaps(&mut img);
     Some(img)
 }
@@ -672,6 +703,13 @@ fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
     };
     let dir = index.parent().map(Path::to_path_buf).unwrap_or_default();
     let started = std::time::Instant::now();
+    // Grafikspeicher (FEHLER.md Nr. 28): 512 px je 2-km-Kachel (~4 m/Pixel) als Standard,
+    // MARITIM_LUFTBILD=1024 fuer volle Schaerfe auf Rechnern mit eigener Grafikkarte
+    let max_px: u32 = std::env::var("MARITIM_LUFTBILD")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(512)
+        .clamp(128, 1024);
     let mut tiles = Vec::new();
     for line in text.lines().filter(|l| !l.starts_with('#')) {
         let f: Vec<&str> = line.split('|').collect();
@@ -682,7 +720,7 @@ fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
         if b.len() != 4 {
             continue;
         }
-        let Some(img) = load_png_mipmapped(&dir.join(f[0])) else {
+        let Some(img) = load_png_mipmapped(&dir.join(f[0]), max_px) else {
             continue;
         };
         let (x0, z1) = geo::latlon_to_local(b[0], b[1]);

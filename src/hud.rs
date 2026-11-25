@@ -161,10 +161,10 @@ pub fn update_hud(
          Tiefen EMODnet Bathymetry (CC BY 4.0), Gelände Copernicus DEM © DLR/Airbus, EU/ESA,\n\
          Satellitenbild Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), Luftbilder © GeoBasis-DE/LVermGeo SH/CC BY 4.0\n\
          \n\
-         W/S Gas   A/D Ruder   Leertaste Leerlauf   R Reset\n\
+         W/S Gas   A/D Ruder   Q/E Bugstrahlruder   Leertaste Leerlauf   R Reset\n\
          0-6 Seegang   N Tageszeit   T Zeitraffer   M Seekarte (aus/mini/gross)   K Karte gross\n\
          V Steuerstand   P Blick auf Plotter   Bild auf/ab Kartenzoom\n\
-         Karte: U Kurs oben   Rechtsklick Wegpunkt   Ruecktaste/Entf Route loeschen   E Peillinie   , . Flachwasser-Alarm\n\
+         Karte: U Kurs oben   Rechtsklick Wegpunkt   Ruecktaste/Entf Route loeschen   I Peillinie   , . Flachwasser-Alarm\n\
          Maus ziehen Kamera   Mausrad Zoom   C Kamera zurücksetzen   Esc Einstellungen\n\
          O Radar (1,5 / 3 / 6 sm / aus)   L Ton an/aus   B Schiff wechseln (im Stillstand)   F5 Spielstand speichern   F9 Spielstand laden   J Auftragsbrett (F1-F4, F6, F7 annehmen)   X Auftrag abbrechen",
         rudder_deg.abs(),

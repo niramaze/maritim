@@ -148,7 +148,8 @@ fn nav_input(
     mut route: ResMut<Route>,
     mut nav: ResMut<NavSettings>,
 ) {
-    if keys.just_pressed(KeyCode::KeyE) {
+    // I: Peillinie/Messring (E ist das Bugstrahlruder)
+    if keys.just_pressed(KeyCode::KeyI) {
         nav.ebl = !nav.ebl;
     }
     if view.mode == ChartMode::Full && mouse.just_pressed(MouseButton::Right) {

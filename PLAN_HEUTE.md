@@ -69,6 +69,14 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
       10 Schiffstypen, Motorklang. Haben 2 echte Fehler gefunden (Nr. 25).
 - [x] Bäume: 20 000 in Wäldern/Parks (OSM), im Grafikspeicher-Budget (erst 60 000 → Absturz, Nr. 26). Getestet.
       Gebäudewände reichen jetzt immer bis unter NN (Sicherheitsnetz gegen Schweben am Hang).
+- [x] KI-Verkehr: 5 echte „Fördelinie“-Routen aus OSM mit neuem Typ Fördefähre (38 m) → 17 KI-Schiffe.
+- [x] Bugstrahlruder (Q/E) für alle Schiffe außer Motorboot/Segelyacht; Peillinie jetzt auf I. Tanker dreht im
+      Stillstand ~0,07°/s (real eher 0,1–0,2°/s – kann man später nachschärfen).
+- [x] Grafikspeicher: Luftbilder 512 px, Satellit halbiert; Stabilität mit mehreren Läufen geprüft (Nr. 28).
+      Das alte Spielfenster von 13:53 (veraltete Version) habe ich geschlossen – es belegte 1,5 GB.
+- [x] Zürichsee vorbereitet: Datenlage geprüft (swisstopo swissBATHY3D/swissALTI3D/SWISSIMAGE, OSM), Seetiefen
+      umgerechnet (102 Kacheln → `assets/regions/zuerichsee/zuerichsee.depth`, tiefste Stelle −135,5 m),
+      Umbauplan in [REGIONEN.md](REGIONEN.md).
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

@@ -35,6 +35,8 @@ $szenarien = [ordered]@{
     "kollision" = "2:goto:54.39898,10.20602,0;3:W+14;8:shot:c1;10:shot:c2;14:shot:c3;15:K;15.5:wheel:8;17:shot:c4_karte;18:quit"
     # Radar: 1,5 sm nahe Friedrichsort (Kueste, Tonnen, Schiffe), dann 3 und 6 sm
     "radar"   = "2:goto:54.3950,10.2045,0;3:O;7:shot:r1_15sm;7.5:O;11:shot:r2_3sm;11.5:O;15:shot:r3_6sm;16:quit"
+    # Bugstrahlruder: Tanker (7x B) im Stillstand 20 s nach Steuerbord drehen
+    "bugstrahl" = "2:B;2.3:B;2.6:B;2.9:B;3.2:B;3.5:B;3.8:B;5:shot:b1_vorher;6:E+45;52:shot:b2_nachher;53:quit"
     # Spielstand: speichern, wegfahren, laden
     "spielstand" = "2:W+4;7:F5;8:shot:s1_gespeichert;9:W+6;16:shot:s2_weg;17:F9;18:shot:s3_geladen;19:quit"
 }
