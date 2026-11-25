@@ -63,6 +63,10 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
       Stoß). Getestet: Boot prallt mit 20 kn an Tonne „8“ ab (Kurs 000° → 051°).
 - [x] Radar (Taste O: 1,5 / 3 / 6 sm): drehender Strahl, Landechos mit Radarschatten, KI-Schiffe und Tonnen,
       Ringe, Vorauslinie. Getestet bei Friedrichsort.
+- [x] Ton (Taste L): synthetischer Motor (Tonhöhe/Lautstärke nach Gas, träge Drehzahl) und Wasserrauschen
+      nach Fahrt – ohne Tondateien. Geprüft per Messung (Autokorrelation), hören konnte ich ihn nicht.
+- [x] Automatische Tests (`cargo test`, 4 Tests): Kalender, Sonnenauf-/untergang Kiel, Schwimmlage aller
+      10 Schiffstypen, Motorklang. Haben 2 echte Fehler gefunden (Nr. 25).
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

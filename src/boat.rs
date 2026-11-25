@@ -150,13 +150,15 @@ impl Boat {
             mass / 12.0 * (l * l + b * b),
             mass / 12.0 * (b * b + d * d),
         ) * 1.4;
+        // Rumpfboden in Verdraengungstiefe (Segelyacht: Kiel zaehlt nicht zum Auftrieb)
+        let body = d * (cb / 0.85 + 0.05).min(0.9);
         let mut hull_points = Vec::new();
         for i in 0..6 {
             let t6 = i as f32 / 5.0; // 0 = Heck, 1 = Bug
             let z = l * 0.46 - t6 * l * 0.9;
             let bow = ((t6 - 0.6) / 0.4).max(0.0);
             let taper = 1.0 - bow * bow * 0.6;
-            let y = -d * 0.9 + bow * bow * d * 0.3;
+            let y = -body + bow * bow * body * 0.3;
             for x in [-0.4, 0.0, 0.4] {
                 hull_points.push(Vec3::new(x * b * taper, y, z));
             }
@@ -313,6 +315,30 @@ impl Boat {
 
     pub fn new_motorboat() -> Self {
         Self::motorboat()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alle_schiffe_schwimmen_und_drehen() {
+        for t in crate::ships::ship_types() {
+            let b = Boat::from_type(&t);
+            // Gleichgewichtstiefe muss unter der maximalen Auftriebstiefe liegen (sonst sinkt es)
+            let n = b.hull_points.len() as f32;
+            let depth = b.mass / (RHO * b.point_area * n);
+            assert!(depth < b.max_depth, "{} sinkt: {depth} >= {}", t.type_name, b.max_depth);
+            // Wasserlinie des Modells (y = 0) liegt nahe der Ruhelage (+- 40 % Tiefgang)
+            let rest = b.rest_height();
+            assert!(rest.abs() < t.draft * 0.4, "{}: Ruhelage {rest}", t.type_name);
+            assert!(b.max_thrust > 0.0 && b.rudder_gain > 0.0);
+        }
+        // Motorboot unveraendert
+        let m = Boat::motorboat();
+        assert_eq!(m.max_thrust, 7_000.0);
+        assert_eq!(m.yaw_damp, 1.0);
     }
 }
 

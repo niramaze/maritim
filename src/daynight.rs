@@ -187,6 +187,47 @@ impl DayTime {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(d: u32, m: u32) -> DayTime {
+        let doy = (days_from_civil(2026, m, d) - days_from_civil(2026, 1, 1) + 1) as u32;
+        DayTime {
+            hour: 12.0,
+            running: false,
+            day_of_year: doy,
+            year: 2026,
+        }
+    }
+
+    #[test]
+    fn kalender_hin_und_zurueck() {
+        for days in [-1000i64, 0, 20_000, 20_782] {
+            let (y, m, d) = civil_from_days(days);
+            assert_eq!(days_from_civil(y, m, d), days);
+        }
+        // 25.11.2026 = Tag 329
+        assert_eq!(day(25, 11).day_of_year, 329);
+    }
+
+    #[test]
+    fn sonnenauf_und_untergang_kiel() {
+        // Bekannte Werte Kiel (ohne Refraktion, +-15 min): 21.6. ca. 04:51 / 21:49, 25.11. ca. 08:12 / 15:59
+        let s = day(21, 6);
+        let up = s.horizon_crossing(true).unwrap();
+        let down = s.horizon_crossing(false).unwrap();
+        assert!((up - 4.85).abs() < 0.25, "Sommer Aufgang {up}");
+        assert!((down - 21.82).abs() < 0.25, "Sommer Untergang {down}");
+        let w = day(25, 11);
+        assert!((w.horizon_crossing(true).unwrap() - 8.2).abs() < 0.25);
+        assert!((w.horizon_crossing(false).unwrap() - 15.98).abs() < 0.25);
+        // Sommerzeit-Umstellung 2026: 29.3. und 25.10.
+        assert_eq!(day(21, 6).utc_offset(), 2.0);
+        assert_eq!(day(25, 11).utc_offset(), 1.0);
+    }
+}
+
 #[derive(Component)]
 pub struct Sun;
 

@@ -28,6 +28,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 21. **Pflicht-Prüfung vor jedem Build** für jedes neue/geänderte System: Hat es eine Abfrage mit `&mut X`? Dann muss jede andere Abfrage im selben System, die `X` liest oder schreibt, per `With`/`Without` sicher getrennt sein (z. B. `Without<Boat>`). Mit `grep "&mut Transform"` alle Fundstellen durchgehen.
 22. **Automatische Codeänderungen** (Skripte, Regex) immer mit `git diff` gegenprüfen, bevor gebaut wird.
 23. **Testpositionen** (goto) vorher gegen die Daten prüfen: Tiefe am Startpunkt, Ziel liegt im Wasser.
+24. **Rechnungen mit Tests absichern** (`cargo test`): Physik je Schiffstyp, Sonnenstand, Klang. Was ich nicht sehen/hören kann, messe ich.
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
@@ -50,6 +51,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
 | 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
 | 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 25 | 25.11. | (durch Test gefunden) Segelyacht schwamm 0,9 m zu hoch; Tontest maß Rauschen statt Tonhöhe | Tiefgang inkl. Kielflosse als Rumpftiefe genommen; ungeeignetes Messverfahren | Rumpfboden in Verdrängungstiefe; Autokorrelation (Regel 24) | 24 |
 | 24 | 25.11. | Kollisionstest wertlos: Boot fuhr auf den Strand | Testziel war eine Bake, die an Land steht | Testziele vorher in den Daten prüfen (Tonne in tiefem Wasser) (Regel 23) | 23 |
 | 23 | 25.11. | Umlaut-Skript erkannte Zeichenketten in `overlay.rs`/`hud.rs` falsch (änderte einen Kommentar, ließ Texte aus) | Regex für Rust-Zeichenketten kennt keine mehrzeiligen `\`-Fortsetzungen und Apostrophe in Formatstrings | Rest von Hand; nach jeder automatischen Codeänderung `git diff` prüfen (Regel 22) | 22 |
 | 22 | 25.11. | Absturz B0001 in `draw_nav` (Transform doppelt) – **Wiederholung von Nr. 5** | Regel 6 bekannt, aber beim Schreiben neuer Systeme nicht geprüft | `Without<Boat>`; neue Pflicht-Prüfung vor jedem Build (Regel 21) | 6, 21 |

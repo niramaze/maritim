@@ -29,6 +29,7 @@ mod savegame;
 mod seamarks;
 mod settings;
 mod ships;
+mod sound;
 mod traffic;
 
 use bevy::prelude::*;
@@ -84,6 +85,7 @@ fn main() {
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)
+        .add_plugins(sound::SoundPlugin)
         .add_systems(PreStartup, set_default_font)
         .add_systems(PostStartup, cockpit::spawn_cockpit)
         .add_systems(Update, hud::hud_input.before(hud::update_hud))
