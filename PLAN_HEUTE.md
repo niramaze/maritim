@@ -52,9 +52,12 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
 - [x] Gelände geglättet (5×5-Median gegen Häuser/Bäume im Oberflächenmodell), Umlaute in den Texten
 - [x] **Fotorealismus:** 33 amtliche Luftbild-Kacheln (DOP20 SH, ~2 m/Pixel) entlang der Küste, Gelände in 2-km-Kacheln
       mit eigenem Bild; Rest Sentinel-2. Getestet (Laboe deutlich schärfer).
-- [ ] Gebäude: Overpass sehr langsam, 8/16 Kacheln im Zwischenspeicher; läuft weiter (Plan B: `buildings_from_pbf.py`)
-- [ ] Eigenes Schiff wählbar: erst nach getestetem Grundstand. Achtung: Auftriebstiefe muss mit dem Tiefgang
-      skalieren (sonst sinkt ein 140-m-Schiff), Widerstand/Schub/Ruder mit der Größe, Kamera und Steuerstand je Typ.
+- [x] Gebäude: Overpass gab nach 8/16 Kacheln auf → Plan B (eigener PBF-Leser, Geofabrik) lieferte 85 879 Gebäude,
+      14 Fährrouten, 7 448 Landnutzungsflächen; im Spiel 60 419 Gebäude (kleine Schuppen weggelassen). Getestet.
+- [x] Eigenes Schiff wählbar (B, im Stillstand): Physik aus Abmessungen (Auftrieb, Widerstand, Schub, Ruder,
+      Gier-Dämpfung mit der Länge skaliert), Ruhe-Wasserlinie beim Wechsel, Augenpunkt auf der Brücke. Getestet
+      (Schlepper, Container, Tanker inkl. Brückenblick; Motorboot unverändert 23 kn).
+- [ ] Aufträge sichtbar machen: Person im Wasser (SAR), Brand mit Rauch (Feuer), verdächtiges Boot (Zoll)
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.

@@ -109,7 +109,7 @@ impl Plugin for MissionsPlugin {
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
-                (board_input, refresh_offers, run_mission, draw_targets, update_ui)
+                (board_input, refresh_offers, run_mission, draw_targets, mission_props, update_ui)
                     .chain()
                     .after(crate::boat::boat_physics),
             );
@@ -453,8 +453,9 @@ fn draw_targets(
     // 3D: halbdurchsichtige Lichtsaeule ueber dem Ziel
     match (beam.single_mut(), target) {
         (Ok((mut tf, mut vis)), Some(s)) => {
+            // schlanke Saeule (r = 2.4 m): von weitem sichtbar, aus der Naehe nicht stoerend
             tf.translation = Vec3::new(s.pos.x, 30.0, s.pos.y);
-            tf.scale = Vec3::new(s.radius.min(40.0) / 4.0, 1.0, s.radius.min(40.0) / 4.0);
+            tf.scale = Vec3::new(0.6, 1.0, 0.6);
             vis.set_if_neq(Visibility::Inherited);
         }
         (Ok((_, mut vis)), None) => {
@@ -474,6 +475,177 @@ fn draw_targets(
                 Visibility::Hidden,
                 TargetBeam,
             ));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sichtbare Auftragsobjekte: Person im Wasser, Brand mit Rauch, verdaechtiges Boot
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PropKind {
+    /// treibt auf der Welle, Blitzlicht der Rettungsweste
+    Person,
+    PersonStrobe,
+    /// brennendes Schiff: Rumpf, flackernde Flammen, aufsteigender Rauch
+    Hull,
+    Flame,
+    Smoke,
+    FireLight,
+    /// verdaechtiges Boot kreist langsam
+    Suspect,
+}
+
+#[derive(Component)]
+struct MissionProp {
+    kind: PropKind,
+    base: Vec2,
+    phase: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn mission_props(
+    mut commands: Commands,
+    time: Res<Time>,
+    ocean: Res<crate::ocean::Ocean>,
+    coast: Res<Coast>,
+    missions: Res<Missions>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut current: Local<String>,
+    mut props: Query<(Entity, &MissionProp, &mut Transform, &mut Visibility, Option<&mut PointLight>)>,
+) {
+    // Schluessel: welcher Auftrag laeuft (Objekte gelten fuer den ganzen Auftrag)
+    let key = missions
+        .active
+        .as_ref()
+        .map(|a| format!("{:?}|{}", a.mission.kind, a.mission.title))
+        .unwrap_or_default();
+    if *current != key {
+        *current = key;
+        for (e, ..) in &props {
+            commands.entity(e).despawn();
+        }
+        let Some(a) = missions.active.as_ref() else {
+            return;
+        };
+        let target = a.mission.steps.last().map(|s| s.pos).unwrap_or_default();
+        let mut fire_light = false;
+        let mut add = |kind: PropKind, mesh: Mesh, mat: StandardMaterial, phase: f32| {
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(materials.add(mat)),
+                Transform::from_xyz(target.x, 0.0, target.y),
+                MissionProp { kind, base: target, phase },
+            ));
+        };
+        let glow = |c: Color, k: f32| StandardMaterial {
+            base_color: Color::BLACK,
+            emissive: c.to_linear() * k,
+            ..default()
+        };
+        match a.mission.kind {
+            Kind::Sar => {
+                add(PropKind::Person, Sphere::new(0.35).into(), StandardMaterial::from(Color::srgb(1.0, 0.45, 0.0)), 0.0);
+                add(PropKind::PersonStrobe, Sphere::new(0.08).into(), glow(Color::WHITE, 60.0), 0.0);
+            }
+            Kind::Feuer => {
+                add(
+                    PropKind::Hull,
+                    Cuboid::new(9.0, 4.0, 45.0).into(),
+                    StandardMaterial::from(Color::srgb(0.18, 0.18, 0.2)),
+                    0.0,
+                );
+                for i in 0..6 {
+                    add(PropKind::Flame, Sphere::new(1.6).into(), glow(Color::srgb(1.0, 0.45, 0.05), 25.0), i as f32);
+                }
+                for i in 0..10 {
+                    add(
+                        PropKind::Smoke,
+                        Sphere::new(3.0).into(),
+                        StandardMaterial {
+                            base_color: Color::srgba(0.15, 0.15, 0.15, 0.45),
+                            alpha_mode: AlphaMode::Blend,
+                            unlit: true,
+                            ..default()
+                        },
+                        i as f32 / 10.0,
+                    );
+                }
+                fire_light = true;
+            }
+            Kind::Zoll => {
+                add(
+                    PropKind::Suspect,
+                    Cuboid::new(2.4, 1.2, 8.0).into(),
+                    StandardMaterial::from(Color::srgb(0.08, 0.08, 0.09)),
+                    0.0,
+                );
+            }
+            _ => {}
+        }
+        if fire_light {
+            commands.spawn((
+                PointLight {
+                    color: Color::srgb(1.0, 0.5, 0.1),
+                    intensity: 2.0e6,
+                    range: 120.0,
+                    shadows_enabled: false,
+                    ..default()
+                },
+                Transform::from_xyz(target.x, 8.0, target.y),
+                MissionProp {
+                    kind: PropKind::FireLight,
+                    base: target,
+                    phase: 0.0,
+                },
+            ));
+        }
+        return;
+    }
+
+    let t = time.elapsed_secs();
+    for (_, p, mut tf, mut vis, light) in &mut props {
+        let b = p.base;
+        match p.kind {
+            PropKind::Person | PropKind::PersonStrobe => {
+                let h = crate::coast::water_height(&ocean, &coast, b.x, b.y);
+                let up = if p.kind == PropKind::Person { 0.1 } else { 0.55 };
+                tf.translation = Vec3::new(b.x, h + up, b.y);
+                if p.kind == PropKind::PersonStrobe {
+                    // Blitzlicht der Rettungsweste: kurz alle 1.5 s
+                    vis.set_if_neq(if t % 1.5 < 0.12 { Visibility::Inherited } else { Visibility::Hidden });
+                }
+            }
+            PropKind::Hull => {
+                tf.translation = Vec3::new(b.x, 1.2, b.y);
+            }
+            PropKind::Flame => {
+                let k = p.phase;
+                let flicker = 0.7 + 0.3 * (t * 9.0 + k * 1.7).sin() * (t * 5.3 + k).cos();
+                tf.translation = Vec3::new(b.x + (k - 2.5) * 1.2, 4.5 + flicker * 1.5, b.y + (k - 2.5) * 3.0);
+                tf.scale = Vec3::new(1.0, 1.0 + flicker, 1.0) * (0.8 + 0.4 * flicker);
+            }
+            PropKind::Smoke => {
+                // Rauchsaeule: steigt auf, wird groesser, treibt mit dem Wind ab
+                let age = (t * 0.12 + p.phase).fract();
+                tf.translation = Vec3::new(b.x + age * 25.0, 6.0 + age * 45.0, b.y - age * 10.0);
+                tf.scale = Vec3::splat(1.0 + age * 4.0);
+            }
+            PropKind::FireLight => {
+                if let Some(mut l) = light {
+                    l.intensity = 2.0e6 * (0.75 + 0.25 * (t * 11.0).sin());
+                }
+            }
+            PropKind::Suspect => {
+                // kreist langsam im Kontrollgebiet
+                let a = t * 0.08;
+                let pos = b + Vec2::new(a.cos(), a.sin()) * 20.0;
+                let h = crate::coast::water_height(&ocean, &coast, pos.x, pos.y);
+                tf.translation = Vec3::new(pos.x, h + 0.3, pos.y);
+                tf.rotation = Quat::from_rotation_y(-a);
+            }
         }
     }
 }

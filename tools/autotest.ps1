@@ -29,6 +29,8 @@ $szenarien = [ordered]@{
     "auftrag" = "2:J;3:shot:j1_brett;4:F1;5:shot:j2_angenommen;6:K;7:shot:j3_karte;8:quit"
     # Schiffswechsel: Lotse, Schlepper, SAR, ..., Tanker fahren und Steuerstand
     "schiffe" = "2:B;4:shot:t1_lotse;4.5:B;6:shot:t2_schlepper;6.5:B;8:shot:t3_sar;8.5:B;10:shot:t4_zoll;10.5:B;12:shot:t5_feuer;12.5:B;14.5:shot:t6_container;15:B;17:shot:t7_tanker;18:W+25;19:D+4;44:shot:t8_tanker_fahrt;45:V;47:shot:t9_bruecke;48:quit"
+    # Einsaetze vor Ort: Brand, Person im Wasser, verdaechtiges Boot
+    "einsatz" = "2:J;3:F4;4:goto_target;7:shot:e1_feuer;8:X;9:J;10:F6;11:goto_target;14:shot:e2_sar;15:X;16:J;17:F3;18:goto_target;21:shot:e3_zoll;22:quit"
     # Spielstand: speichern, wegfahren, laden
     "spielstand" = "2:W+4;7:F5;8:shot:s1_gespeichert;9:W+6;16:shot:s2_weg;17:F9;18:shot:s3_geladen;19:quit"
 }

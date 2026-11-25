@@ -30,6 +30,8 @@ enum Action {
     RightClick(Vec2),
     /// Boot versetzen: Breite, Laenge, Kurs
     Goto(f64, f64, f32),
+    /// Boot 80 m suedlich vor das aktuelle Auftragsziel setzen (Blick nach Norden)
+    GotoTarget,
     Quit,
 }
 
@@ -112,6 +114,8 @@ impl Plugin for AutoTestPlugin {
             let Ok(t) = t.parse::<f32>() else { continue };
             let action = if cmd == "quit" {
                 Action::Quit
+            } else if cmd == "goto_target" {
+                Action::GotoTarget
             } else if let Some(name) = cmd.strip_prefix("shot:") {
                 Action::Shot(name.to_string())
             } else if let Some(v) = cmd.strip_prefix("cursor:") {
@@ -181,6 +185,7 @@ fn run_script(
     view: Option<Res<ChartView>>,
     mut exit: EventWriter<AppExit>,
     mut boat: Query<(&mut crate::boat::Boat, &mut Transform)>,
+    missions: Option<Res<crate::missions::Missions>>,
 ) {
     let now = time.elapsed_secs();
     let Ok((win_entity, mut win)) = window.single_mut() else {
@@ -284,6 +289,17 @@ fn run_script(
                     b.reset(&mut tf);
                     let (x, z) = crate::geo::latlon_to_local(lat, lon);
                     *tf = Transform::from_xyz(x, 0.3, z).with_rotation(Quat::from_rotation_y(-hdg.to_radians()));
+                }
+            }
+            Action::GotoTarget => {
+                let target = missions
+                    .as_ref()
+                    .and_then(|m| m.active.as_ref())
+                    .map(|a| a.mission.steps[a.step].pos);
+                if let (Some(t), Ok((mut b, mut tf))) = (target, boat.single_mut()) {
+                    b.reset(&mut tf);
+                    tf.translation.x = t.x;
+                    tf.translation.z = t.y + 80.0;
                 }
             }
             Action::RightClick(p) => {
