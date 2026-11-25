@@ -165,7 +165,8 @@ pub fn update_hud(
          0-6 Seegang   N Tageszeit   T Zeitraffer   M Seekarte (aus/mini/gross)   K Karte gross\n\
          V Steuerstand   P Blick auf Plotter   Bild auf/ab Kartenzoom\n\
          Karte: U Kurs oben   Rechtsklick Wegpunkt   Ruecktaste/Entf Route loeschen   E Peillinie   , . Flachwasser-Alarm\n\
-         Maus ziehen Kamera   Mausrad Zoom   C Kamera zuruecksetzen   Esc Einstellungen",
+         Maus ziehen Kamera   Mausrad Zoom   C Kamera zuruecksetzen   Esc Einstellungen\n\
+         F5 Spielstand speichern   F9 Spielstand laden",
         rudder_deg.abs(),
         geo::format_position(lat, lon),
         daytime.clock(),

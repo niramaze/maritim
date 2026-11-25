@@ -6,3 +6,5 @@
 /assets/coast/kiel_sat_preview.png
 __pycache__/
 /assets/raw/
+/spielstand.txt
+/*.log

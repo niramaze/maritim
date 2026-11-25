@@ -11,6 +11,7 @@
 //! Zoom = Meter pro Pixel.
 
 pub mod base;
+pub mod declutter;
 mod europe;
 mod features;
 pub mod lines;
@@ -136,6 +137,7 @@ impl Plugin for ChartPlugin {
                     chart_input,
                     update_view,
                     scale_dependent,
+                    declutter::declutter,
                     overlay::clear_track_on_reset,
                     overlay::update_ship,
                     rebuild_lines,

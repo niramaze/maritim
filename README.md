@@ -35,6 +35,7 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | Maus ziehen / Mausrad / C | Kamera drehen / zoomen / zurücksetzen |
 | H | Anzeige: kompakt → ausführlich mit Hilfe → aus |
 | Esc | Einstellungen (Gamma-Regler, gespeichert in `einstellungen.txt`) |
+| F5 / F9 | Spielstand speichern / laden (Position, Kurs, Datum, Uhrzeit, Route → `spielstand.txt`) |
 | **Seekarte** | |
 | K | Vollbild-Karte an/aus |
 | M | Karte: aus → Mini-Karte → Vollbild |
@@ -44,6 +45,7 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | Rechtsklick | Wegpunkt setzen (Route) |
 | Rücktaste / Entf | letzten Wegpunkt / ganze Route löschen |
 | E | Peillinie + Messring zum Mauszeiger an/aus |
+| U | Kurs oben ↔ Norden oben |
 | , / . | Flachwasser-Alarm tiefer / höher stellen |
 
 ## Seekarte

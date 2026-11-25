@@ -1,6 +1,7 @@
 # Ideenliste – Maritim
 
 **OK erteilt am 25.11.2026 („Ja, alles abarbeiten“).**
+`[x]` = eingebaut (erst nach dem Autotest mit Bildschirmfotos gilt es als geprüft).
 
 Alle Ideen an einem Ort. **Du gibst einmal das OK, danach arbeite ich die Liste selbstständig ab** – in der Reihenfolge unten (wichtigstes zuerst). Was du streichen willst, einfach sagen.
 
@@ -10,28 +11,28 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 
 ## Stufe 1 – Seekarte fertig ausbauen (höchste Priorität)
 
-- [ ] **Karte drehbar:** neben „Norden oben“ auch „Kurs oben“ (Head-up) wie auf echten Plottern
-- [ ] **Wegpunkte und Routen:** Klick in die Karte setzt Wegpunkte, Route mit Kurs/Distanz je Etappe, Anzeige „nächster Wegpunkt: Peilung, Distanz, Ankunftszeit“
-- [ ] **Peillinie und Messring (EBL/VRM):** Abstand und Richtung zu beliebigen Punkten messen
-- [ ] **Flachwasser-Alarm:** Warnung, wenn die Tiefe unter einen einstellbaren Wert fällt oder der Kursvektor auf flaches Wasser zeigt
-- [ ] **Gefahren in die Karte:** 791 Unterwasser-Steine, 47 Wracks, Hindernisse (schon in den OSM-Daten) als Kartensymbole, im Spiel als echte Grundberührung
-- [ ] **Sektorenfeuer** mit farbigen Sektoren in Karte und 3D (rot/grün/weiß je Richtung)
-- [ ] **Beschriftungen ohne Überlappung** (automatisches Ausweichen der Texte)
+- [x] **Karte drehbar:** neben „Norden oben“ auch „Kurs oben“ (Head-up) wie auf echten Plottern
+- [x] **Wegpunkte und Routen:** Klick in die Karte setzt Wegpunkte, Route mit Kurs/Distanz je Etappe, Anzeige „nächster Wegpunkt: Peilung, Distanz, Ankunftszeit“
+- [x] **Peillinie und Messring (EBL/VRM):** Abstand und Richtung zu beliebigen Punkten messen
+- [x] **Flachwasser-Alarm:** Warnung, wenn die Tiefe unter einen einstellbaren Wert fällt oder der Kursvektor auf flaches Wasser zeigt
+- [x] **Gefahren in die Karte:** 791 Unterwasser-Steine, 47 Wracks, Hindernisse (schon in den OSM-Daten) als Kartensymbole, im Spiel als echte Grundberührung
+- [x] **Sektorenfeuer** mit farbigen Sektoren in Karte und 3D (rot/grün/weiß je Richtung)
+- [x] **Beschriftungen ohne Überlappung** (automatisches Ausweichen der Texte)
 - [ ] **Nachtpalette** wie bei ECDIS (dunkler Hintergrund statt nur abgedunkelt)
-- [ ] **Eigene Schrift mit Umlauten und Gradzeichen** (ä, ö, ü, °) für Karte und Anzeige
+- [x] **Eigene Schrift mit Umlauten und Gradzeichen** (ä, ö, ü, °) für Karte und Anzeige
 - [ ] **Plotter-Menü** direkt auf dem Bildschirm im Steuerstand (Zoom-Tasten, Modi), mit der Maus bedienbar
 - [ ] **Maßstabsabhängige Detailstufen** noch feiner (z. B. Hafendetails erst ab 1:5 000)
 - [ ] **Kompass und Echolot** als eigene Instrumente am Steuerstand
 
 ## Stufe 2 – Fotorealistische Welt
 
-- [ ] **Satellitenbilder** (Copernicus Sentinel-2, frei nutzbar) als Bodentextur an Land
-- [ ] **Feineres Gelände** an Land (Copernicus DEM, 30 m) statt EMODnet (~100 m)
-- [ ] **Gebäude aus OSM** (Grundriss + Höhe) – Kiel, Laboe, Friedrichsort, Holtenau, Leuchttürme in echter Form
+- [x] **Satellitenbilder** (Copernicus Sentinel-2, frei nutzbar) als Bodentextur an Land
+- [x] **Feineres Gelände** an Land (Copernicus DEM, 30 m) statt EMODnet (~100 m)
+- [x] **Gebäude aus OSM** (Grundriss + Höhe) – Kiel, Laboe, Friedrichsort, Holtenau, Leuchttürme in echter Form
 - [ ] **Kaimauern, Molen und Brücken in 3D** (die Linien haben wir schon)
 - [ ] **Realistischer Ozean:** FFT-Wellen (Tessendorf), Schaumkronen, Gischt, Heckwelle, Bugwelle
 - [ ] **Himmel:** physikalische Atmosphäre, Wolken, Sterne, Mond mit Mondphase
-- [ ] **Echter Sonnenstand** nach Datum und Position
+- [x] **Echter Sonnenstand** nach Datum und Position
 - [ ] **Wetter:** Regen, Nebel (mit eingeschränkter Sicht), Wind
 - [ ] **Vegetation:** Bäume und Wiesen nach OSM-Landnutzung
 - [ ] **Beleuchtete Stadt bei Nacht** (Fenster, Straßenlaternen, Hafenbeleuchtung)
@@ -74,6 +75,6 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 
 - [ ] **Release-Build und Installer** (eine Datei zum Starten, schneller als die Entwickler-Version)
 - [ ] **Einstellungen ausbauen:** Grafikqualität, Tastenbelegung, Lautstärke, Einheiten (kn/km/h, m/ft)
-- [ ] **Speichern/Laden** von Position, Uhrzeit, Route
+- [x] **Speichern/Laden** von Position, Uhrzeit, Route
 - [ ] **Automatische Tests** mit Bildschirmfotos bei jeder Änderung (Grundlage existiert: `src/autotest.rs`)
-- [ ] **Projekt sichern:** Git-Repository, damit nichts verloren geht
+- [x] **Projekt sichern:** Git-Repository, damit nichts verloren geht

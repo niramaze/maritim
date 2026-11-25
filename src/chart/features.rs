@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use super::declutter::Declutter;
 use super::lines::LineLayer;
 use super::symbols::{self, SymbolKind, MAGENTA};
 use super::{layer, to_chart, Lod, ScreenSized};
@@ -146,6 +147,7 @@ pub fn spawn_features(commands: &mut Commands, coast: &Coast, a: &mut Assets2d) 
             layer(),
             ScreenSized,
             Lod { max_scale },
+            Declutter(20.0 + size),
         ));
     }
 
@@ -171,6 +173,7 @@ pub fn spawn_features(commands: &mut Commands, coast: &Coast, a: &mut Assets2d) 
                     layer(),
                     ScreenSized,
                     Lod { max_scale: 5.0 },
+                    Declutter(5.0),
                 ));
                 // unter 10 m mit tiefgestellter Dezimalstelle wie auf Papierkarten
                 if depth < 10.0 && frac > 0.0 {
@@ -227,6 +230,7 @@ pub fn spawn_features(commands: &mut Commands, coast: &Coast, a: &mut Assets2d) 
                 Transform::from_xyz(0.0, -size * 0.45, 0.02),
                 layer(),
                 Lod { max_scale: 6.0 },
+                Declutter(12.0),
             ));
         }
         hazards += 1;
@@ -293,6 +297,7 @@ pub fn spawn_features(commands: &mut Commands, coast: &Coast, a: &mut Assets2d) 
                         Lod {
                             max_scale: if kind == SymbolKind::Lighthouse { 30.0 } else { 6.0 },
                         },
+                        Declutter(if kind == SymbolKind::Lighthouse { 40.0 } else { 15.0 }),
                     ));
                     if !light.is_empty() {
                         let sep = if name.is_empty() { "" } else { "\n" };

@@ -247,6 +247,7 @@ fn spawn_sea_names(commands: &mut Commands) {
                 min_scale: *min_scale,
                 max_scale: *max_scale,
             },
+            super::declutter::Declutter(60.0 + size),
         ));
     }
 }
@@ -304,6 +305,8 @@ fn spawn_cities(commands: &mut Commands, a: &mut Assets2d) -> usize {
                 Anchor::CenterLeft,
                 Transform::from_xyz(6.0, 0.0, 0.1),
                 layer(),
+                // Hauptstaedte zuerst, dann nach Groesse
+                super::declutter::Declutter(if capital { 50.0 } else { 20.0 + size }),
             ));
         n += 1;
     }

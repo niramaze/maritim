@@ -34,6 +34,15 @@ pub struct Route {
     dirty: bool,
 }
 
+impl Route {
+    /// Route ersetzen (z. B. beim Laden eines Spielstands)
+    pub fn set(&mut self, points: Vec<Vec2>, active: usize) {
+        self.points = points;
+        self.active = active;
+        self.dirty = true;
+    }
+}
+
 #[derive(Resource)]
 pub struct NavSettings {
     /// Alarm, wenn die Tiefe darunter faellt (m)

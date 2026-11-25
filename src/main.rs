@@ -23,6 +23,7 @@ mod daynight;
 mod geo;
 mod hud;
 mod ocean;
+mod savegame;
 mod seamarks;
 mod settings;
 
@@ -80,6 +81,8 @@ fn main() {
         .add_systems(PreStartup, set_default_font)
         .add_systems(PostStartup, cockpit::spawn_cockpit)
         .add_systems(Update, hud::hud_input.before(hud::update_hud))
+        .add_systems(Startup, savegame::spawn_toast)
+        .add_systems(Update, savegame::savegame_input.before(boat::boat_physics))
         .add_systems(
             Update,
             (cockpit::animate_cockpit, cockpit::plotter_tint).after(boat::boat_physics),
