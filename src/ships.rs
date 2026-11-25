@@ -79,6 +79,14 @@ impl ShipType {
 pub struct PlayerShip {
     pub current: Option<ShipType>,
     index: Option<usize>,
+    /// Wechsel auf ein bestimmtes Schiff anfordern (z. B. beim Laden): Some(None) = Motorboot
+    pub request: Option<Option<usize>>,
+}
+
+impl PlayerShip {
+    pub fn index(&self) -> Option<usize> {
+        self.index
+    }
 }
 
 #[derive(Component)]
@@ -99,22 +107,26 @@ pub fn switch_ship(
     old: Query<Entity, With<PlayerShipModel>>,
     mut cam: Query<&mut crate::camera::ChaseCam>,
 ) {
-    if !keys.just_pressed(KeyCode::KeyB) {
+    let types = ship_types();
+    let requested = player.request.take();
+    if requested.is_none() && !keys.just_pressed(KeyCode::KeyB) {
         return;
     }
     let now = time.elapsed_secs();
     let Ok((boat_e, mut b, mut tf)) = boat.single_mut() else {
         return;
     };
-    if b.velocity.length() > 1.0 {
+    if requested.is_none() && b.velocity.length() > 1.0 {
         missions.message = Some(("Schiffswechsel nur im Stillstand (erst anhalten)".into(), now + 4.0));
         return;
     }
-    let types = ship_types();
-    let next = match player.index {
-        None => Some(0),
-        Some(i) if i + 1 < types.len() => Some(i + 1),
-        Some(_) => None,
+    let next = match requested {
+        Some(r) => r.filter(|&i| i < types.len()),
+        None => match player.index {
+            None => Some(0),
+            Some(i) if i + 1 < types.len() => Some(i + 1),
+            Some(_) => None,
+        },
     };
     for e in &old {
         commands.entity(e).despawn();

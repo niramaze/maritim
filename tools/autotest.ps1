@@ -38,7 +38,7 @@ $szenarien = [ordered]@{
     # Bugstrahlruder: Tanker (7x B) im Stillstand 20 s nach Steuerbord drehen
     "bugstrahl" = "2:B;2.3:B;2.6:B;2.9:B;3.2:B;3.5:B;3.8:B;5:shot:b1_vorher;6:E+45;52:shot:b2_nachher;53:quit"
     # Spielstand: speichern, wegfahren, laden
-    "spielstand" = "2:W+4;7:F5;8:shot:s1_gespeichert;9:W+6;16:shot:s2_weg;17:F9;18:shot:s3_geladen;19:quit"
+    "spielstand" = "2:B;2.5:B;3:W+4;8:F5;9:shot:s1_gespeichert;10:B;10.5:W+6;17:shot:s2_weg;18:F9;19.5:shot:s3_geladen;20:quit"
 }
 
 foreach ($name in $szenarien.Keys) {

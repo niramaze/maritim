@@ -47,7 +47,7 @@ fn show(toast: &mut Query<(&mut Text, &mut Node, &mut Toast)>, now: f32, msg: St
     }
 }
 
-fn save_text(tf: &Transform, day: &DayTime, route: &Route) -> String {
+fn save_text(tf: &Transform, day: &DayTime, route: &Route, money: f32, ship: Option<usize>) -> String {
     let (lat, lon) = geo::local_to_latlon(tf.translation.x, tf.translation.z);
     let f = tf.forward();
     let heading = f.x.atan2(-f.z).to_degrees().rem_euclid(360.0);
@@ -61,6 +61,9 @@ fn save_text(tf: &Transform, day: &DayTime, route: &Route) -> String {
         s += &format!("wegpunkt = {lat:.7} {lon:.7}\n");
     }
     s += &format!("aktiver_wegpunkt = {}\n", route.active);
+    s += &format!("geld = {money:.0}\n");
+    // Schiff als Nummer in der Typenliste, -1 = Motorboot
+    s += &format!("schiff = {}\n", ship.map(|i| i as i64).unwrap_or(-1));
     s
 }
 
@@ -70,6 +73,8 @@ pub fn savegame_input(
     time: Res<Time>,
     mut day: ResMut<DayTime>,
     mut route: ResMut<Route>,
+    mut econ: ResMut<crate::missions::Economy>,
+    mut player: ResMut<crate::ships::PlayerShip>,
     mut boat: Query<(&mut Boat, &mut Transform)>,
     mut toast: Query<(&mut Text, &mut Node, &mut Toast)>,
 ) {
@@ -85,7 +90,7 @@ pub fn savegame_input(
     };
 
     if keys.just_pressed(KeyCode::F5) {
-        let msg = match std::fs::write(FILE, save_text(&tf, &day, &route)) {
+        let msg = match std::fs::write(FILE, save_text(&tf, &day, &route, econ.money, player.index())) {
             Ok(()) => "Spielstand gespeichert (F9 laedt)".to_string(),
             Err(e) => format!("Speichern fehlgeschlagen: {e}"),
         };
@@ -111,6 +116,12 @@ pub fn savegame_input(
                 "jahr" => day.year = v.parse().unwrap_or(day.year),
                 "tag" => day.day_of_year = v.parse::<u32>().unwrap_or(day.day_of_year).clamp(1, 366),
                 "aktiver_wegpunkt" => active = v.parse().unwrap_or(0),
+                "geld" => econ.money = v.parse().unwrap_or(econ.money),
+                "schiff" => {
+                    let i: i64 = v.parse().unwrap_or(-1);
+                    // Wechsel uebernimmt das System switch_ship im naechsten Bild
+                    player.request = Some((i >= 0).then_some(i as usize));
+                }
                 "wegpunkt" => {
                     let n: Vec<f64> = v.split_whitespace().filter_map(|s| s.parse().ok()).collect();
                     if n.len() == 2 {
