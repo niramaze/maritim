@@ -163,6 +163,7 @@ fn window_textures() -> (Image, Image) {
             mipmap_filter: ImageFilterMode::Linear,
             ..default()
         });
+        crate::coast::add_mipmaps(&mut img);
         img
     };
     (make(day), make(night))

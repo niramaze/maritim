@@ -436,6 +436,49 @@ impl Coast {
                 }
             }
         }
+        // Bruecken ueber Wasser: begehbar, Deck zwischen den Gelaendehoehen der Enden, mind. 3 m Durchfahrt
+        let mut bridges = 0;
+        if let Some(text) = region().find("chart").and_then(|p| std::fs::read_to_string(p).ok()) {
+            for line in text.lines() {
+                let f: Vec<&str> = line.splitn(3, '|').collect();
+                if f.len() < 3 || f[0] != "R" {
+                    continue;
+                }
+                let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                let pts: Vec<Vec2> = v
+                    .chunks_exact(2)
+                    .map(|c| {
+                        let (x, z) = geo::latlon_to_local(c[0], c[1]);
+                        Vec2::new(x, z)
+                    })
+                    .collect();
+                if pts.len() < 2 || !pts.iter().any(|p| self.signed_distance(p.x, p.y) < -2.0) {
+                    continue;
+                }
+                let half = match f[1] {
+                    "motorway" | "trunk" => 7.0,
+                    "primary" | "secondary" | "tertiary" => 5.0,
+                    "railway" => 3.5,
+                    "footway" | "path" | "cycleway" | "pedestrian" | "steps" => 1.6,
+                    _ => 3.5,
+                };
+                let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>().max(0.1);
+                let h0 = self.ground_height(pts[0].x, pts[0].y).max(0.0) + 0.4;
+                let h1 = self.ground_height(pts[pts.len() - 1].x, pts[pts.len() - 1].y).max(0.0) + 0.4;
+                let mut run = 0.0;
+                for w in pts.windows(2) {
+                    let len = w[0].distance(w[1]);
+                    let t = (run + len * 0.5) / total;
+                    run += len;
+                    let mid = (w[0] + w[1]) * 0.5;
+                    let over_water = self.signed_distance(mid.x, mid.y) < 0.0;
+                    let deck = h0 + (h1 - h0) * t;
+                    let deck = if over_water { deck.max(3.0) } else { deck };
+                    self.add_walkway(Walkway { a: w[0], b: w[1], half, deck, kind: "bridge" });
+                }
+                bridges += 1;
+            }
+        }
         let mut marks = 0;
         for d in crate::seamarks::load_data() {
             let r = match d.kind.as_str() {
@@ -450,7 +493,7 @@ impl Coast {
             self.add_obstacle(p, p, r);
             marks += 1;
         }
-        println!("Kollision: {segs} Molen-/Stegstuecke, {marks} Seezeichen");
+        println!("Kollision: {segs} Molen-/Stegstuecke, {marks} Seezeichen; {bridges} Bruecken ueber Wasser");
     }
 
     /// Eindringen in ein Hindernis: (Richtung nach aussen, Tiefe in m) - das tiefste.
@@ -814,7 +857,9 @@ fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
 }
 
 /// Einfache Mipmap-Kette (2x2-Mittelwert) fuer ein RGBA8-Bild.
-fn add_mipmaps(img: &mut Image) {
+/// Mipmaps fuer RGBA8-Bilder (auch fuer selbst erzeugte Texturen: Fenster, Planken - ohne sie
+/// flimmern sie in der Ferne und wirken grau).
+pub fn add_mipmaps(img: &mut Image) {
     let (mut w, mut h) = (img.width() as usize, img.height() as usize);
     let Some(data) = img.data.as_mut() else {
         return;

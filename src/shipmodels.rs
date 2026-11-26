@@ -215,6 +215,7 @@ pub fn window_textures() -> (Image, Image) {
             RenderAssetUsages::RENDER_WORLD,
         );
         img.sampler = sampler_repeat();
+        crate::coast::add_mipmaps(&mut img);
         img
     };
     (make(data), make(glow))

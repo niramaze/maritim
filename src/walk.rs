@@ -78,8 +78,10 @@ fn plank_texture() -> Image {
         address_mode_v: ImageAddressMode::Repeat,
         mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
         ..default()
     });
+    crate::coast::add_mipmaps(&mut img);
     img
 }
 
@@ -109,6 +111,33 @@ fn spawn_walkways(
         let top = w.deck;
         let v = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
         let (al, ar, bl, br) = (a + side, a - side, b + side, b - side);
+        if w.kind == "bridge" {
+            // Bruecke: Betondeck 1 m dick, Gelaender, Pfeiler ueber Wasser alle ~35 m
+            let concrete = Color::srgb(0.66, 0.65, 0.62);
+            let rail = Color::srgb(0.35, 0.37, 0.4);
+            let top = w.deck;
+            stone.quad_pub([v(ar, top), v(al, top), v(bl, top), v(br, top)], Color::srgb(0.3, 0.3, 0.32));
+            stone.quad_pub([v(al, top - 1.0), v(bl, top - 1.0), v(bl, top), v(al, top)], concrete);
+            stone.quad_pub([v(br, top - 1.0), v(ar, top - 1.0), v(ar, top), v(br, top)], concrete);
+            stone.quad_pub([v(bl, top - 1.0), v(al, top - 1.0), v(ar, top - 1.0), v(br, top - 1.0)], concrete);
+            for s in [-1.0f32, 1.0] {
+                let (p0, p1) = (w.a + side * s * 0.95, w.b + side * s * 0.95);
+                stone.rod(Vec3::new(p0.x, top + 1.1, p0.y), Vec3::new(p1.x, top + 1.1, p1.y), 0.05, rail);
+                let n = (len / 2.0).ceil() as usize;
+                for k in 0..=n {
+                    let q = p0 + (p1 - p0) * (k as f32 / n.max(1) as f32);
+                    stone.rod(Vec3::new(q.x, top, q.y), Vec3::new(q.x, top + 1.1, q.y), 0.03, rail);
+                }
+            }
+            let n = (len / 35.0).floor() as usize;
+            for k in 1..=n.max(if len > 20.0 { 1 } else { 0 }) {
+                let q = w.a + d * (k as f32 / (n.max(1) + 1) as f32);
+                if coast.signed_distance(q.x, q.y) < 0.0 && top > 2.0 {
+                    stone.cuboid(Vec3::new(q.x, (top - 1.0 - 6.0) * 0.5, q.y), Vec3::new(2.0, top - 1.0 + 6.0, 2.0), concrete);
+                }
+            }
+            continue;
+        }
         let is_wood = w.kind == "pier";
         let (bld, top_c, side_c, bottom) = if is_wood {
             (&mut wood, Color::WHITE, side_wood, top - 0.35)

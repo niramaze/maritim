@@ -26,6 +26,8 @@ query = f"""
   way["man_made"~"^(pier|breakwater|groyne|quay)$"]{B};
   way["seamark:type"~"^(fairway|recommended_track|navigation_line|harbour_basin|restricted_area|anchorage)$"]{B};
   node["place"~"^(city|town|village|suburb|quarter)$"]["name"]{B};
+  way["bridge"]["highway"]{B};
+  way["bridge"]["railway"]{B};
   node["man_made"="crane"]{B};
   way["man_made"="crane"]{B};
 );
@@ -51,6 +53,12 @@ for e in data["elements"]:
             de = (g[-1]["lon"] - g[0]["lon"]) * 111320 * _m.cos(_m.radians(la))
             brg = _m.degrees(_m.atan2(de, dn)) % 180 if (dn or de) else ""
             lines.append(f"C|{ctype}|{la:.7f}|{lo:.7f}|{brg if brg == '' else f'{brg:.0f}'}")
+        continue
+    if "bridge" in t and t.get("bridge") != "no" and e.get("geometry"):
+        # Bruecke: R|art|koordinaten (Strasse/Weg/Bahn; im Spiel nur die ueber Wasser)
+        art = t.get("highway") or ("railway" if "railway" in t else "way")
+        coords = " ".join(f"{p['lat']:.7f} {p['lon']:.7f}" for p in e["geometry"] if p)
+        lines.append(f"R|{art}|{coords}")
         continue
     if e["type"] == "way" and "geometry" in e:
         kind = t.get("man_made") or t.get("seamark:type") or "line"
