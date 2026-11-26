@@ -16,13 +16,21 @@ FEHLER.md bei Fehlern → Commit. Nach 2–3 Fehlversuchen: als „offen“ noti
 | 09:00 | 0. Aufräumen: FEHLER-Regeln auf Linux anpassen, IDEEN.md abhaken (Nachtpalette, Kompass/Echolot sind fertig) | – |
 | 09:15 | 1. Instrumententafel höher (verdeckt Horizont in der Ego-Ansicht) | Überdeckung mit HUD oben links |
 | 09:30 | 2. **Plotter-Menü** im Steuerstand, mit der Maus bedienbar (Zoom +/−, Norden/Kurs oben, Modus Karte/Radar) | Mauskoordinaten auf 3D-Bildschirm abbilden (Raycast auf Plotter-Fläche); Konflikt mit Kamera-Drehen per Maus |
-| 10:30 | 3. Grafik-Budget lockern (gemessen 1,5 GB von 8 GB): mehr Bäume, Satellit voll, Schatten-/Sichtweite | Ladezeit; Stabilität 3 Läufe (Regel 26) |
-| 11:00 | 4. **Himmel:** Bevy-0.16-Atmosphäre (physikalisch), Sterne, Mond mit Phase | API neu in 0.16 → erst in Doku/Quelltext prüfen; HDR/Kamera-Einstellungen |
-| 12:00 | 5. **Beleuchtete Stadt bei Nacht** (Fenster der OSM-Gebäude, Hafenlicht) | Gebäude-Mesh teilen (Emissive per Vertexfarbe statt neuer Lichter) |
-| 12:45 | 6. **Kaimauern/Molen in 3D** aus den vorhandenen Linien | Höhe/Gelände-Anschluss; Kollision stimmt schon |
-| 13:30 | 7. **Ozean besser:** Gerstner-Wellen im Shader, Heck-/Bugwelle, Schaum | Shader-Fehler zeigen sich erst zur Laufzeit → Log prüfen |
-| 14:30 | 8. Release-Build + Startskript für Linux (schneller, eine Datei) | Release-Build dauert lange → im Hintergrund, nie parallel zu Debug-Build |
-| 15:00 | Ergebnis-Zusammenfassung unten eintragen | – |
+| 10:30 | 3. Grafik-Budget lockern ✔ (09:01: 109 547 Bäume, Satellit voll, Schatten 2,5 km; 1,95 GB, 60 fps) | – |
+| 11:00 | 4. Himmel: physikalische Atmosphäre ✔ (09:05) – Sterne/Mond später | – |
+
+**Neu von Nico (09:05): ganz Europa befahrbar** – alle Gewässer, die man befahren kann (Meer + Seen ab
+Türlersee-Größe ≈ 0,5 km², Flüsse/Kanäle), mit Umgebung, Häfen, Stegen, Marinas; Gefühl „es geht weiter“.
+Das wird der Hauptblock für den Rest des Tages (wichtiger als Stadtlicht/Kaimauern/Ozean):
+
+| Schritt | Inhalt | Risiken |
+|---|---|---|
+| E1 | **Regionen im Spiel:** `src/region.rs`, `assets/regions/<name>/region.txt` (Ausschnitt, Ursprung, Wasserspiegel, Dateien); `MARITIM_REGION=...`; Kiel läuft unverändert weiter | überall feste `kiel.*`-Pfade → per Grep alle finden; Autotest Kiel komplett |
+| E2 | **Ein Werkzeug baut jede Region:** `tools/region_bauen.py <name> <süd> <west> <nord> <ost>` – Ufer (OSM Küste + Seeflächen inkl. Multipolygone, richtig orientiert), Gelände (Copernicus 30 m, mehrere Kacheln, relativ zum Seespiegel), Häfen/Stege/Molen/Marinas, Seezeichen, Gebäude/Landnutzung, Satellitenbild (PNG direkt) | Overpass braucht User-Agent (sonst 406); Multipolygone zusammensetzen; COG mit mehreren Kacheln; nur Standardbibliothek (kein numpy) |
+| E3 | **Test Türlersee** (kleinste Größe, 643 m ü. M.), dann **Zürichsee** (echte Tiefen vorhanden) | Wasserspiegel ≠ 0; Seetiefe ohne Daten → Schätzung aus Uferabstand |
+| E4 | **Europa-Katalog:** alle Seen ≥ 0,5 km² (HydroLAKES, CC BY 4.0) + Häfen/Marinas (OSM) als Liste und auf der Europa-Karte | große Dateien → vorher Größe prüfen, nur Europa ausschneiden |
+| E5 | **Region wählen im Spiel:** auf der Europa-Karte anklicken → Region wird (falls nötig) erzeugt und geladen | Neuaufbau der Welt → einfachster sicherer Weg: Spiel startet sich mit neuer Region neu |
+| E6 | **„Es geht weiter“:** Gelände-Rand größer als das Fahrgebiet, grobe Ferne bis zum Horizont, Atmosphäre/Dunst | Grafikspeicher (messen) |
 
 Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
 
