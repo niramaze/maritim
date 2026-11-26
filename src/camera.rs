@@ -5,7 +5,7 @@
 
 use bevy::core_pipeline::bloom::Bloom;
 use bevy::input::mouse::{MouseMotion, MouseScrollUnit, MouseWheel};
-use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::pbr::{Atmosphere, AtmosphereSettings, DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use bevy::render::view::ColorGrading;
 
@@ -36,8 +36,13 @@ pub struct ChaseCam {
 
 const HELM_PITCH: f32 = -0.08;
 
+/// Physikalische Atmosphaere (Bevy 0.16, Hillaire 2020) an/aus: MARITIM_ATMOSPHAERE=0 schaltet ab.
+pub fn atmosphere_enabled() -> bool {
+    std::env::var("MARITIM_ATMOSPHAERE").map(|v| v != "0").unwrap_or(true)
+}
+
 pub fn spawn_camera(mut commands: Commands) {
-    commands.spawn((
+    let mut cam = commands.spawn((
         Camera3d::default(),
         // HDR + Bloom: Leuchtfeuer bekommen einen Lichthof
         Camera {
@@ -71,6 +76,11 @@ pub fn spawn_camera(mut commands: Commands) {
             helm_pitch: HELM_PITCH,
         },
     ));
+    if atmosphere_enabled() {
+        // Himmel aus Streuung (Rayleigh/Mie/Ozon), Farbe haengt vom Sonnenstand ab; skaliert mit der
+        // Sonnenhelligkeit, passt daher zur vorhandenen Lichtabstimmung (daynight.rs)
+        cam.insert((Atmosphere::EARTH, AtmosphereSettings::default()));
+    }
 }
 
 /// Blickwinkel (Gieren, Nicken) vom Auge zum Plotter, im Bootskoordinatensystem.

@@ -322,7 +322,8 @@ pub fn update_lighting(
 
     let sky = sky_colour(el);
     let sky_c = Color::srgb(sky.x, sky.y, sky.z);
-    clear.0 = sky_c;
+    // Mit Atmosphaere zeichnet die Streuung den Himmel ueber den (schwarzen) Hintergrund
+    clear.0 = if crate::camera::atmosphere_enabled() { Color::BLACK } else { sky_c };
     for mut fog in &mut fog_q {
         fog.color = sky_c;
     }
