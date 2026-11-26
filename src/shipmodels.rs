@@ -146,8 +146,47 @@ impl Builder {
         }
     }
 
-    /// Duenner Stab von a nach b (Reling, Masten, Antennen) mit quadratischem Querschnitt.
+    /// Zylinder beliebiger Richtung mit glatten Normalen und Deckeln (Rohre, Poller, Rettungsinseln).
+    pub fn cylinder(&mut self, a: Vec3, b: Vec3, r: f32, seg: usize, c: Color) {
+        let d = (b - a).normalize_or(Vec3::Y);
+        let side = if d.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
+        let u = d.cross(side).normalize();
+        let v = d.cross(u).normalize();
+        let len = (b - a).length();
+        let mut ring = Vec::with_capacity(seg + 1);
+        for k in 0..=seg {
+            let ang = k as f32 / seg as f32 * std::f32::consts::TAU;
+            let n = u * ang.cos() + v * ang.sin();
+            let ia = self.vert(a + n * r, n, Vec2::new(ang * r, len), c);
+            let ib = self.vert(b + n * r, n, Vec2::new(ang * r, 0.0), c);
+            ring.push((ia, ib, n));
+        }
+        for k in 0..seg {
+            let (a0, b0, _) = ring[k];
+            let (a1, b1, _) = ring[k + 1];
+            self.tri(a0, a1, b1);
+            self.tri(a0, b1, b0);
+        }
+        let ca = self.vert(a, -d, Vec2::ZERO, c);
+        let cb = self.vert(b, d, Vec2::ZERO, c);
+        for k in 0..seg {
+            let (n0, n1) = (ring[k].2, ring[k + 1].2);
+            let pa0 = self.vert(a + n0 * r, -d, Vec2::ZERO, c);
+            let pa1 = self.vert(a + n1 * r, -d, Vec2::ZERO, c);
+            self.tri(ca, pa1, pa0);
+            let pb0 = self.vert(b + n0 * r, d, Vec2::ZERO, c);
+            let pb1 = self.vert(b + n1 * r, d, Vec2::ZERO, c);
+            self.tri(cb, pb0, pb1);
+        }
+    }
+
+    /// Stab von a nach b: duenne (Reling, Antennen) vierkantig, dickere (Masten, Rohre) rund.
     pub fn rod(&mut self, a: Vec3, b: Vec3, r: f32, c: Color) {
+        if r >= 0.04 {
+            let seg = if r >= 0.15 { 12 } else { 8 };
+            self.cylinder(a, b, r, seg, c);
+            return;
+        }
         let d = (b - a).normalize_or(Vec3::Y);
         let side = if d.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
         let u = d.cross(side).normalize() * r;
@@ -188,6 +227,8 @@ pub struct ShipParts {
     pub windows: Builder,
     /// Metall (Reling, Masten, Kraene)
     pub metal: Builder,
+    /// Ladung mit Trapezblech-Textur (Container)
+    pub cargo: Builder,
     pub hull_bands: Image,
 }
 
@@ -374,6 +415,9 @@ pub struct ShipTex {
     pub window_day: Handle<Image>,
     pub window_glow: Handle<Image>,
     pub window_mr: Handle<Image>,
+    /// Container: Sicke (Trapezblech), Eckpfosten, Rahmen; eine Kachel = eine 40-Fuss-Seite
+    pub box_color: Handle<Image>,
+    pub box_normal: Handle<Image>,
 }
 
 static SHIP_TEX: std::sync::OnceLock<ShipTex> = std::sync::OnceLock::new();
@@ -381,7 +425,7 @@ static SHIP_TEX: std::sync::OnceLock<ShipTex> = std::sync::OnceLock::new();
 pub fn ship_tex(images: &mut Assets<Image>) -> &'static ShipTex {
     SHIP_TEX.get_or_init(|| {
         let t0 = std::time::Instant::now();
-        use crate::textures::{color_image, fbm, hash2, normal_image};
+        use crate::textures::{color_image, fbm, hash2, normal_image, normal_image_wh};
         // Rumpf: Kachel HULL_U m lang; Spanten alle 0,6 m (40 je Kachel), Plattenstoesse alle 8 m,
         // Laengsnaehte bei 30 % und 60 % der Hoehe
         let hull_normal = normal_image(512, 2.0, |u, v| {
@@ -433,12 +477,38 @@ pub fn ship_tex(images: &mut Assets<Image>) -> &'static ShipTex {
             crate::coast::add_mipmaps(&mut img);
             img
         };
+        // Container-Seite 12,2 x 2,6 m: 44 Sicken, Eckpfosten, Ober-/Unterrahmen
+        let rib = |u: f32| {
+            let x = (u * 44.0).fract();
+            // Trapez: flach - Flanke - flach - Flanke
+            ((x * 4.0).min(1.0) - ((x - 0.5) * 4.0).clamp(0.0, 1.0)).clamp(0.0, 1.0)
+        };
+        let box_normal = normal_image_wh(1024, 256, 3.0, |u, v| {
+            if !(0.012..0.988).contains(&u) {
+                return 1.4;
+            }
+            if v < 0.05 || v > 0.94 {
+                return 1.2;
+            }
+            rib(u) * 0.8 + fbm(u * 4.0, v, 16, 3, 91) * 0.15
+        });
+        let box_color = crate::textures::color_image_wh(1024, 256, |u, v| {
+            // Rostlaeufer unter dem Oberrahmen, Schmutz unten, verblasste Flaechen
+            let streak = (fbm(u * 8.0, v * 0.6, 24, 3, 92) - 0.55).max(0.0) * 1.6 * (1.0 - v * 0.6);
+            let fade = 0.9 + (fbm(u, v, 4, 3, 93) - 0.5) * 0.25;
+            let dirt = ((v - 0.75) * 2.0).max(0.0) * 0.35;
+            let frame = !(0.012..0.988).contains(&u) || v < 0.05 || v > 0.94;
+            let g = (fade - dirt - if frame { 0.12 } else { 0.0 }).clamp(0.0, 1.0);
+            [g * (1.0 - streak * 0.3) + streak * 0.25, g * (1.0 - streak * 0.55) + streak * 0.08, g * (1.0 - streak * 0.7)]
+        });
         println!("Schiffstexturen in {:.2} s", t0.elapsed().as_secs_f32());
         ShipTex {
             hull_normal: images.add(hull_normal),
             paint_color: images.add(paint_color),
             paint_normal: images.add(paint_normal),
             window_day: images.add(day),
+            box_color: images.add(box_color),
+            box_normal: images.add(box_normal),
             window_glow: images.add(glow),
             window_mr: images.add(window_mr),
         }
@@ -619,21 +689,180 @@ fn mast(metal: &mut Builder, paint: &mut Builder, base: Vec3, h: f32, radar: boo
     metal.rod(base + Vec3::new(0.2, h, 0.0), base + Vec3::new(0.2, h + h * 0.25, 0.0), 0.015, steel);
 }
 
+/// Tuer mit Rahmen, Griff und Schwelle an einer Seitenwand (sx = -1/1: Wand bei x = sx * half_x).
+fn door(paint: &mut Builder, metal: &mut Builder, x_wall: f32, sx: f32, y0: f32, z: f32, wall: Color) {
+    let frame = Color::srgb(0.55, 0.56, 0.57);
+    let leaf = Color::srgb(
+        wall.to_srgba().red * 0.86,
+        wall.to_srgba().green * 0.86,
+        wall.to_srgba().blue * 0.86,
+    );
+    let x = x_wall + sx * 0.02;
+    paint.cuboid(Vec3::new(x, y0 + 0.98, z), Vec3::new(0.06, 2.0, 0.98), frame);
+    paint.cuboid(Vec3::new(x + sx * 0.03, y0 + 1.0, z), Vec3::new(0.04, 1.8, 0.82), leaf);
+    // kleines Bullauge in der Tuer
+    paint.cuboid(Vec3::new(x + sx * 0.055, y0 + 1.5, z), Vec3::new(0.02, 0.3, 0.3), Color::srgb(0.05, 0.07, 0.09));
+    metal.rod(Vec3::new(x + sx * 0.09, y0 + 1.0, z - 0.3), Vec3::new(x + sx * 0.09, y0 + 1.0, z - 0.18), 0.02, frame);
+    paint.cuboid(Vec3::new(x + sx * 0.03, y0 + 0.06, z), Vec3::new(0.12, 0.12, 1.0), frame);
+}
+
+/// Tueren an beiden Seiten eines Aufbaus (hinteres Drittel).
+fn house_doors(paint: &mut Builder, metal: &mut Builder, center_bottom: Vec3, size: Vec3, wall: Color) {
+    let decks = (size.y / 2.7).round().max(1.0) as i32;
+    for d in 0..decks {
+        for sx in [-1.0f32, 1.0] {
+            door(paint, metal, sx * size.x * 0.5, sx, center_bottom.y + d as f32 * 2.8, center_bottom.z + size.z * 0.32, wall);
+        }
+    }
+}
+
+/// Rettungsinsel-Behaelter (weisse Kapseln mit Baendern) in Halterung an der Seite.
+fn liferafts(paint: &mut Builder, metal: &mut Builder, x: f32, y: f32, z0: f32, n: usize) {
+    let white = Color::srgb(0.93, 0.93, 0.9);
+    let band = Color::srgb(0.2, 0.22, 0.25);
+    let cradle = Color::srgb(0.6, 0.62, 0.63);
+    for k in 0..n {
+        let z = z0 + k as f32 * 1.6;
+        let c = Vec3::new(x, y + 0.45, z);
+        paint.cylinder(c - Vec3::Z * 0.65, c + Vec3::Z * 0.65, 0.33, 14, white);
+        for dz in [-0.35f32, 0.35] {
+            paint.cylinder(c + Vec3::Z * (dz - 0.03), c + Vec3::Z * (dz + 0.03), 0.345, 14, band);
+        }
+        // Wiege
+        for dz in [-0.45f32, 0.45] {
+            metal.rod(Vec3::new(x - 0.3, y, z + dz), Vec3::new(x - 0.3, y + 0.35, z + dz), 0.03, cradle);
+            metal.rod(Vec3::new(x + 0.3, y, z + dz), Vec3::new(x + 0.3, y + 0.35, z + dz), 0.03, cradle);
+        }
+        metal.rod(Vec3::new(x - 0.3, y + 0.05, z0 - 0.8), Vec3::new(x - 0.3, y + 0.05, z0 + n as f32 * 1.6 - 0.8), 0.03, cradle);
+        metal.rod(Vec3::new(x + 0.3, y + 0.05, z0 - 0.8), Vec3::new(x + 0.3, y + 0.05, z0 + n as f32 * 1.6 - 0.8), 0.03, cradle);
+    }
+}
+
+/// Doppelpoller.
+fn bollard(paint: &mut Builder, p: Vec3, s: f32) {
+    let c = Color::srgb(0.16, 0.17, 0.18);
+    paint.cuboid(p + Vec3::Y * 0.04 * s, Vec3::new(0.6, 0.08, 1.3) * s, c);
+    for dz in [-0.38f32, 0.38] {
+        let b = p + Vec3::new(0.0, 0.08 * s, dz * s);
+        paint.cylinder(b, b + Vec3::Y * 0.5 * s, 0.17 * s, 12, c);
+        paint.cylinder(b + Vec3::Y * 0.5 * s, b + Vec3::Y * 0.56 * s, 0.22 * s, 12, c);
+    }
+}
+
+/// Pilzluefter (Rohr mit Kappe).
+fn vent(paint: &mut Builder, p: Vec3, r: f32, c: Color) {
+    paint.cylinder(p, p + Vec3::Y * r * 3.0, r, 12, c);
+    paint.frustum(p + Vec3::Y * r * 3.0, r * 1.6, r * 0.4, r * 0.9, 12, c);
+}
+
+/// Ankerwinde mit Kettentrommeln, Kettenstopper und Ketten zu den Klusen.
+fn windlass(paint: &mut Builder, metal: &mut Builder, z: f32, y: f32, hw: f32, s: f32) {
+    let grey = Color::srgb(0.32, 0.36, 0.34);
+    let chain = Color::srgb(0.22, 0.2, 0.18);
+    paint.cuboid(Vec3::new(0.0, y + 0.35 * s, z), Vec3::new(1.2 * s, 0.7 * s, 1.0 * s), grey);
+    for sx in [-1.0f32, 1.0] {
+        let c = Vec3::new(sx * 1.1 * s, y + 0.55 * s, z);
+        paint.cylinder(c - Vec3::X * 0.35 * s, c + Vec3::X * 0.35 * s, 0.45 * s, 16, grey);
+        paint.cylinder(c - Vec3::X * 0.4 * s, c - Vec3::X * 0.32 * s, 0.6 * s, 16, grey);
+        // Kette zur Klüse am Bug
+        let end = Vec3::new(sx * hw * 0.5, y + 0.05, z - 3.0 * s);
+        metal.rod(c + Vec3::new(0.0, 0.3 * s, 0.0), end, 0.035 * s.max(0.6), chain);
+        paint.cylinder(end, end + Vec3::Y * 0.12, 0.35 * s, 12, grey);
+    }
+}
+
+/// Typische Decksausruestung: Poller vorn/achtern, Luefter, Ankerwinde (nur groessere Schiffe).
+fn deck_fittings(paint: &mut Builder, metal: &mut Builder, line: &[(f32, f32, f32)], l: f32) {
+    let s = (l / 120.0).clamp(0.35, 1.3);
+    let n = line.len();
+    // Poller paarweise an Bug- und Heckbereich
+    for &i in &[1usize, 3, n - 4, n - 7] {
+        let (z, h, y) = line[i.min(n - 1)];
+        for sx in [-1.0f32, 1.0] {
+            bollard(paint, Vec3::new(sx * (h - 0.9 * s).max(0.3), y, z), s);
+        }
+    }
+    if l > 30.0 {
+        let (zb, hb, yb) = line[n - 6];
+        windlass(paint, metal, zb + 2.0 * s, yb, hb.max(1.5), s);
+        let vc = Color::srgb(0.85, 0.85, 0.82);
+        for &i in &[n / 5, n / 3] {
+            let (z, h, y) = line[i];
+            vent(paint, Vec3::new(h * 0.6, y, z), 0.25 * s, vc);
+            vent(paint, Vec3::new(-h * 0.6, y, z + 1.5 * s), 0.25 * s, vc);
+        }
+    }
+}
+
+/// Schornstein-Details: Abgasrohre oben, Steigleiter.
+fn funnel_details(metal: &mut Builder, base: Vec3, r: f32, h: f32) {
+    let soot = Color::srgb(0.12, 0.11, 0.1);
+    for (dx, dz, rr) in [(-0.3f32, 0.1f32, 0.22f32), (0.3, 0.1, 0.22), (0.0, -0.35, 0.15)] {
+        let p = base + Vec3::new(dx * r, h, dz * r);
+        metal.cylinder(p - Vec3::Y * 0.3, p + Vec3::Y * (0.8 + r * 0.3), rr * r, 10, soot);
+    }
+    let steel = Color::srgb(0.7, 0.7, 0.7);
+    let z = base.z + r * 0.95;
+    for sx in [-0.2f32, 0.2] {
+        metal.rod(Vec3::new(base.x + sx, base.y, z), Vec3::new(base.x + sx, base.y + h * 0.95, z), 0.025, steel);
+    }
+    let mut y = base.y + 0.3;
+    while y < base.y + h * 0.95 {
+        metal.rod(Vec3::new(base.x - 0.2, y, z), Vec3::new(base.x + 0.2, y, z), 0.015, steel);
+        y += 0.35;
+    }
+}
+
+/// Mastaufbau mit Radarantenne (Balken auf Sockel), Toplicht, Horn, Antennen.
+fn mast_details(metal: &mut Builder, paint: &mut Builder, top: Vec3, s: f32) {
+    let dark = Color::srgb(0.12, 0.12, 0.13);
+    let white = Color::srgb(0.92, 0.92, 0.9);
+    // Topplicht
+    paint.cylinder(top, top + Vec3::Y * 0.3 * s, 0.12 * s, 10, white);
+    // Horn
+    paint.frustum(top + Vec3::new(0.0, -0.8 * s, 0.25 * s), 0.08 * s, 0.18 * s, 0.4 * s, 10, Color::srgb(0.8, 0.8, 0.78));
+    // UKW-Peitschen und GPS-Pilze
+    for dx in [-0.6f32, 0.6] {
+        metal.rod(top + Vec3::new(dx * s, -0.5 * s, 0.0), top + Vec3::new(dx * s, 2.5 * s, 0.0), 0.012, white);
+        paint.cylinder(top + Vec3::new(dx * 1.3 * s, -0.5 * s, 0.2), top + Vec3::new(dx * 1.3 * s, -0.4 * s, 0.2), 0.12 * s, 10, white);
+    }
+    metal.rod(top + Vec3::new(0.0, -0.5 * s, -0.3), top + Vec3::new(0.0, 0.6 * s, -0.3), 0.012, dark);
+}
+
+/// Laschbruecken zwischen Containerbays (Stahlgeruest mit Laufgang).
+fn lashing_bridge(metal: &mut Builder, paint: &mut Builder, z: f32, y: f32, width: f32, h: f32) {
+    let c = Color::srgb(0.85, 0.75, 0.15);
+    let n = (width / 2.5) as i32;
+    for k in 0..=n {
+        let x = -width * 0.5 + k as f32 * width / n as f32;
+        metal.rod(Vec3::new(x, y, z), Vec3::new(x, y + h, z), 0.07, c);
+    }
+    for lev in 1..=((h / 2.6) as i32) {
+        let yy = y + lev as f32 * 2.6;
+        paint.cuboid(Vec3::new(0.0, yy, z), Vec3::new(width, 0.08, 0.6), Color::srgb(0.4, 0.4, 0.38));
+        metal.rod(Vec3::new(-width * 0.5, yy + 1.0, z - 0.3), Vec3::new(width * 0.5, yy + 1.0, z - 0.3), 0.025, c);
+    }
+}
+
 /// Komplettes Modell.
 pub fn build(t: &ShipType, seed: u32) -> ShipParts {
     let mut hull = Builder::default();
     let mut paint = Builder::default();
     let mut windows = Builder::default();
     let mut metal = Builder::default();
+    let mut cargo = Builder::default();
     let (l, b, f) = (t.length, t.beam, t.freeboard);
     let line = build_hull(&mut hull, t);
     let deck_c = match t.role {
         Role::Segelboot => Color::srgb(0.72, 0.6, 0.42), // Teak
-        Role::Tanker | Role::Containerschiff | Role::Binnenschiff => Color::srgb(0.32, 0.38, 0.34),
+        Role::Tanker => Color::srgb(0.42, 0.22, 0.17), // typisches rotbraunes Tankdeck
+        Role::Containerschiff | Role::Binnenschiff => Color::srgb(0.32, 0.38, 0.34),
         _ => Color::srgb(0.55, 0.57, 0.58),
     };
-    let small = l < 45.0;
-    build_deck(&mut paint, &mut metal, &line, deck_c, small || matches!(t.role, Role::Faehre));
+    build_deck(&mut paint, &mut metal, &line, deck_c, true);
+    if l > 12.0 && !matches!(t.role, Role::Segelboot | Role::Motoryacht) {
+        deck_fittings(&mut paint, &mut metal, &line, l);
+    }
     let wall = t.upper;
     let white = Color::srgb(0.95, 0.95, 0.94);
     let black = Color::srgb(0.08, 0.08, 0.09);
@@ -641,9 +870,15 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
         Role::Containerschiff => {
             let hz = l * 0.36;
             house(&mut windows, &mut paint, Vec3::new(0.0, f, hz), Vec3::new(b * 0.7, 11.2, 9.0), white, white);
+            house_doors(&mut paint, &mut metal, Vec3::new(0.0, f, hz), Vec3::new(b * 0.7, 11.2, 9.0), white);
             bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 11.2, hz - 1.0), b * 0.55, 6.0, b * 0.2, white);
             funnel(&mut paint, Vec3::new(0.0, f + 11.2, hz + 4.0), 1.6, 7.0, t.hull, black);
+            funnel_details(&mut metal, Vec3::new(0.0, f + 11.2, hz + 4.0), 1.6, 7.0);
             mast(&mut metal, &mut paint, Vec3::new(0.0, f + 14.0, hz - 1.0), 6.0, true);
+            mast_details(&mut metal, &mut paint, Vec3::new(0.0, f + 20.0, hz - 1.0), 1.0);
+            for sx in [-1.0f32, 1.0] {
+                liferafts(&mut paint, &mut metal, sx * (b * 0.35 + 0.5), f + 5.6, hz - 2.5, 3);
+            }
             // Container einzeln: 40-Fuss (12,2 x 2,44 x 2,6), Luecken dazwischen
             let colours = [
                 Color::srgb(0.72, 0.18, 0.12),
@@ -656,6 +891,33 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
             ];
             let rows = ((b * 0.9) / 2.5) as i32;
             let bays = ((l * 0.56) / 12.8) as i32;
+            for bay in 0..=bays {
+                lashing_bridge(&mut metal, &mut paint, hz - 7.5 - 12.8 * bay as f32 + 0.1, f, b * 0.92, 6.3);
+            }
+            // Lukendeckel (Pontons mit Laengsrippen) unter jeder Bay
+            let hatch = Color::srgb(0.36, 0.4, 0.38);
+            for bay in 0..bays {
+                let z = hz - 7.5 - 12.8 * bay as f32 - 6.4;
+                paint.cuboid(Vec3::new(0.0, f + 0.45, z), Vec3::new(b * 0.84, 0.9, 12.2), hatch);
+                for k in 0..4 {
+                    let x = (k as f32 - 1.5) * b * 0.21;
+                    paint.cuboid(Vec3::new(x, f + 0.93, z), Vec3::new(0.12, 0.06, 12.0), hatch);
+                }
+            }
+            // Wellenbrecher vor der ersten Bay (V-Form)
+            let zw = hz - 7.5 - 12.8 * bays as f32 - 1.5;
+            for sx in [-1.0f32, 1.0] {
+                let a = Vec3::new(0.0, f, zw - 3.0);
+                let e = Vec3::new(sx * b * 0.46, f, zw);
+                let mid = (a + e) * 0.5 + Vec3::Y * 1.6;
+                let dir = e - a;
+                let rot = Quat::from_rotation_y((-dir.z).atan2(dir.x));
+                paint.rounded(mid, Vec3::new(dir.length() * 0.5, 1.6, 0.08), 0.04, rot, hatch);
+                for k in 1..5 {
+                    let p = a + dir * (k as f32 / 5.0);
+                    metal.rod(p + Vec3::Z * 0.6, p + Vec3::new(0.0, 3.0, 0.1), 0.06, hatch);
+                }
+            }
             for bay in 0..bays {
                 let z = hz - 7.5 - 12.8 * bay as f32 - 6.1;
                 let tiers = 2 + ((seed as i32 + bay * 7) % 3);
@@ -663,8 +925,8 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
                     let x = (r as f32 - (rows - 1) as f32 * 0.5) * 2.5;
                     for tier in 0..tiers {
                         let h = (seed as i32 * 31 + bay * 17 + r * 7 + tier * 3).unsigned_abs() as usize;
-                        paint.cuboid(
-                            Vec3::new(x, f + 1.3 + tier as f32 * 2.62, z),
+                        cargo.cuboid(
+                            Vec3::new(x, f + 2.25 + tier as f32 * 2.62, z),
                             Vec3::new(2.42, 2.58, 12.1),
                             colours[h % colours.len()],
                         );
@@ -675,16 +937,61 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
         Role::Tanker => {
             let hz = l * 0.38;
             house(&mut windows, &mut paint, Vec3::new(0.0, f, hz), Vec3::new(b * 0.65, 11.2, 11.0), white, white);
+            house_doors(&mut paint, &mut metal, Vec3::new(0.0, f, hz), Vec3::new(b * 0.65, 11.2, 11.0), white);
             bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 11.2, hz - 1.5), b * 0.5, 7.0, b * 0.22, white);
             funnel(&mut paint, Vec3::new(0.0, f + 11.2, hz + 5.0), 2.0, 8.0, t.hull, black);
+            funnel_details(&mut metal, Vec3::new(0.0, f + 11.2, hz + 5.0), 2.0, 8.0);
             mast(&mut metal, &mut paint, Vec3::new(0.0, f + 14.0, hz - 1.5), 7.0, true);
+            mast_details(&mut metal, &mut paint, Vec3::new(0.0, f + 21.0, hz - 1.5), 1.0);
+            for sx in [-1.0f32, 1.0] {
+                liferafts(&mut paint, &mut metal, sx * (b * 0.325 + 0.5), f + 5.6, hz - 3.0, 3);
+            }
+            // Tankdeck: Domluken und Luefterpfosten in Reihe
+            for k in 0..8 {
+                let z = l * 0.25 - k as f32 * l * 0.08;
+                vent(&mut paint, Vec3::new(-5.0, f, z), 0.3, Color::srgb(0.6, 0.62, 0.56));
+                paint.cylinder(Vec3::new(5.5, f, z), Vec3::new(5.5, f + 0.6, z), 0.5, 14, Color::srgb(0.6, 0.62, 0.56));
+            }
             // Rohrleitungen laengs, Laufsteg, Manifold mittschiffs
             let pipe = Color::srgb(0.55, 0.57, 0.5);
             for x in [-2.5f32, -1.2, 0.0, 1.2] {
                 metal.rod(Vec3::new(x, f + 0.8, l * 0.3), Vec3::new(x, f + 0.8, -l * 0.42), 0.25, pipe);
             }
-            paint.cuboid(Vec3::new(3.5, f + 2.2, -l * 0.06), Vec3::new(1.4, 0.15, l * 0.72), Color::srgb(0.7, 0.7, 0.66));
-            paint.cuboid(Vec3::new(0.0, f + 1.4, 0.0), Vec3::new(b * 0.7, 2.6, 2.5), pipe);
+            // Rohrboecke alle 6 m
+            let (z_aft, z_fwd) = (l * 0.3, -l * 0.42);
+            let mut z = z_aft;
+            while z > z_fwd {
+                paint.cuboid(Vec3::new(-0.6, f + 0.25, z), Vec3::new(4.6, 0.5, 0.3), pipe);
+                z -= 6.0;
+            }
+            // Laufsteg (Catwalk) auf Stuetzen mit Gelaender
+            let cw = Color::srgb(0.7, 0.7, 0.66);
+            paint.cuboid(Vec3::new(3.5, f + 2.2, (z_aft + z_fwd) * 0.5), Vec3::new(1.2, 0.1, z_aft - z_fwd), cw);
+            let mut z = z_aft;
+            while z > z_fwd {
+                metal.rod(Vec3::new(3.5, f, z), Vec3::new(3.5, f + 2.15, z), 0.09, cw);
+                for sx in [-0.55f32, 0.55] {
+                    metal.rod(Vec3::new(3.5 + sx, f + 2.2, z), Vec3::new(3.5 + sx, f + 3.2, z), 0.02, cw);
+                }
+                z -= 4.0;
+            }
+            for sx in [-0.55f32, 0.55] {
+                metal.rod(Vec3::new(3.5 + sx, f + 3.2, z_aft), Vec3::new(3.5 + sx, f + 3.2, z_fwd), 0.025, cw);
+                metal.rod(Vec3::new(3.5 + sx, f + 2.7, z_aft), Vec3::new(3.5 + sx, f + 2.7, z_fwd), 0.018, cw);
+            }
+            // Manifold mittschiffs: Querrohre zu beiden Seiten mit Flanschen, Schlauchkran
+            for k in 0..4 {
+                let zz = -1.5 + k as f32 * 1.0;
+                metal.rod(Vec3::new(-b * 0.44, f + 1.2, zz), Vec3::new(b * 0.44, f + 1.2, zz), 0.2, pipe);
+                for sx in [-1.0f32, 1.0] {
+                    metal.cylinder(Vec3::new(sx * b * 0.44, f + 1.2, zz), Vec3::new(sx * (b * 0.44 + 0.1), f + 1.2, zz), 0.35, 12, pipe);
+                }
+            }
+            for sx in [-1.0f32, 1.0] {
+                let base = Vec3::new(sx * b * 0.3, f, 4.0);
+                paint.cylinder(base, base + Vec3::Y * 4.0, 0.4, 12, Color::srgb(0.9, 0.8, 0.2));
+                metal.rod(base + Vec3::Y * 3.6, base + Vec3::new(sx * 6.0, 6.5, -2.0), 0.15, Color::srgb(0.9, 0.8, 0.2));
+            }
         }
         Role::Faehre => {
             let s = (l / 190.0).clamp(0.3, 1.0);
@@ -704,7 +1011,15 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
             let top = f + decks as f32 * 2.8;
             bridge(&mut windows, &mut paint, Vec3::new(0.0, top, -l * 0.22), b * 0.75, 8.0 * s.max(0.5), b * 0.12, white);
             funnel(&mut paint, Vec3::new(0.0, top, l * 0.22), 2.6 * s.max(0.5), 9.0 * s.max(0.5), t.hull, black);
+            funnel_details(&mut metal, Vec3::new(0.0, top, l * 0.22), 2.6 * s.max(0.5), 9.0 * s.max(0.5));
             mast(&mut metal, &mut paint, Vec3::new(0.0, top + 2.8, -l * 0.2), 8.0 * s.max(0.5), true);
+            mast_details(&mut metal, &mut paint, Vec3::new(0.0, top + 2.8 + 8.0 * s.max(0.5), -l * 0.2), s.max(0.5));
+            house_doors(&mut paint, &mut metal, Vec3::new(0.0, f, l * 0.04), Vec3::new(b * 0.92, 2.8, len), white);
+            if s <= 0.6 {
+                for sx in [-1.0f32, 1.0] {
+                    liferafts(&mut paint, &mut metal, sx * (b * 0.3), top, l * 0.05, 2);
+                }
+            }
             // Rettungsboote orange an beiden Seiten
             let n_boats = if s > 0.6 { 4 } else { 1 };
             for k in 0..n_boats {
@@ -759,6 +1074,11 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
             bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 5.2, -l * 0.12), b * 0.5, 3.2, b * 0.2, white);
             funnel(&mut paint, Vec3::new(0.0, f + 5.2, l * 0.2), 0.8, 2.2, t.hull, black);
             mast(&mut metal, &mut paint, Vec3::new(0.0, f + 8.4, -l * 0.12), 3.0, true);
+            mast_details(&mut metal, &mut paint, Vec3::new(0.0, f + 11.4, -l * 0.12), 0.6);
+            house_doors(&mut paint, &mut metal, Vec3::new(0.0, f, l * 0.06), Vec3::new(b * 0.88, 2.7, l * 0.7), white);
+            for sx in [-1.0f32, 1.0] {
+                liferafts(&mut paint, &mut metal, sx * (b * 0.3), f + 5.2, l * 0.2, 2);
+            }
         }
         Role::Motoryacht => {
             // flacher Salon mit dunklem Fensterband, Flybridge mit Buegel
@@ -815,6 +1135,9 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
             house(&mut windows, &mut paint, Vec3::new(0.0, f, hz), Vec3::new(b * 0.62, 2.6, l * 0.3), wall, wall);
             bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 2.6, hz - l * 0.03), b * 0.5, l * 0.14, 0.0, wall);
             mast(&mut metal, &mut paint, Vec3::new(0.0, f + 5.4, hz + l * 0.02), 4.0, true);
+            mast_details(&mut metal, &mut paint, Vec3::new(0.0, f + 9.4, hz + l * 0.02), 0.5);
+            house_doors(&mut paint, &mut metal, Vec3::new(0.0, f, hz), Vec3::new(b * 0.62, 2.6, l * 0.3), wall);
+            liferafts(&mut paint, &mut metal, b * 0.2, f + 2.6, hz + l * 0.1, 1);
             match t.role {
                 Role::Feuerloeschboot => {
                     paint.frustum(Vec3::new(0.0, f, -l * 0.3), 0.5, 0.4, 3.5, 12, t.hull);
@@ -823,13 +1146,25 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
                 }
                 Role::Schlepper => {
                     // Fender rundum (Gummi), Schleppwinde, Schlepphaken
-                    for k in 0..line.len() {
-                        if k % 2 == 0 {
-                            let (z, h, y) = line[k];
-                            for sd in [-1.0, 1.0] {
-                                paint.cuboid(Vec3::new(sd * (h + 0.3), y - 0.5, z), Vec3::new(0.6, 0.9, l / line.len() as f32 * 2.1), black);
-                            }
+                    // durchgehender D-Fender (Gummiwulst) knapp unter Deck, am Bug dicke Zylinderfender
+                    let rubber = Color::srgb(0.07, 0.07, 0.075);
+                    for w in line.windows(2) {
+                        let (z0, h0, y0) = w[0];
+                        let (z1, h1, y1) = w[1];
+                        for sd in [-1.0f32, 1.0] {
+                            paint.cylinder(
+                                Vec3::new(sd * (h0 + 0.2), y0 - 0.45, z0),
+                                Vec3::new(sd * (h1 + 0.2), y1 - 0.45, z1),
+                                0.42,
+                                10,
+                                rubber,
+                            );
                         }
+                    }
+                    let (zb, hb, yb) = line[line.len() - 1];
+                    for k in 0..3 {
+                        let y = yb - 0.6 - k as f32 * 0.95;
+                        paint.cylinder(Vec3::new(-hb - 1.6, y, zb + 0.6), Vec3::new(hb + 1.6, y, zb + 0.6), 0.48, 14, rubber);
                     }
                     paint.frustum(Vec3::new(0.0, f, l * 0.25), 1.0, 1.0, 1.6, 14, Color::srgb(0.35, 0.36, 0.38));
                     funnel(&mut paint, Vec3::new(b * 0.25, f + 2.6, hz + l * 0.1), 0.6, 2.5, wall, black);
@@ -848,7 +1183,7 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
         }
     }
     let top = f * 1.3;
-    ShipParts { hull, paint, windows, metal, hull_bands: hull_bands(t, top, -t.draft) }
+    ShipParts { hull, paint, windows, metal, cargo, hull_bands: hull_bands(t, top, -t.draft) }
 }
 
 /// Glatter Gleitboot-Rumpf fuer das eigene Motorboot (6,5 m): Knickspant, Kimmkante, Spritzleisten.

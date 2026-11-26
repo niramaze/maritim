@@ -231,6 +231,14 @@ pub fn attach_model(
             ..default()
         }),
         (parts.metal, StandardMaterial { base_color: Color::WHITE, metallic: 0.7, perceptual_roughness: 0.3, ..default() }),
+        (parts.cargo, StandardMaterial {
+            base_color: Color::WHITE,
+            base_color_texture: Some(tex.box_color.clone()),
+            normal_map_texture: Some(tex.box_normal.clone()),
+            uv_transform: bevy::math::Affine2::from_scale(Vec2::new(1.0 / 12.2, 1.0 / 2.6)),
+            perceptual_roughness: 0.62,
+            ..default()
+        }),
     ];
     for (k, (builder, mat)) in mats.into_iter().enumerate() {
         if builder.is_empty() {
@@ -238,7 +246,7 @@ pub fn attach_model(
         }
         let handle = materials.add(mat);
         let mut mesh = builder.mesh();
-        if k < 2 {
+        if k < 2 || k == 4 {
             crate::textures::fast_tangents(&mut mesh);
         }
         let mut e = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(handle.clone())));
