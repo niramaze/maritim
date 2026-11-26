@@ -658,10 +658,28 @@ impl Coast {
                 }
             }
         }
-        // ohne erreichbares Ufer (ausserhalb der Daten): nicht zeichnen statt frei schwebend
+        // ohne erreichbares Ufer (ausserhalb der Daten): nicht zeichnen statt frei schwebend.
+        // Kleine Plattformen (Leuchtturm, Dalben) bleiben: die stehen wirklich frei im Wasser.
+        let mut ext: HashMap<usize, (Vec2, Vec2)> = HashMap::new();
+        for i in 0..n {
+            let r = find(&mut parent, i);
+            let w = &self.walkways[i];
+            let e = ext.entry(r).or_insert((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)));
+            e.0 = e.0.min(w.a.min(w.b));
+            e.1 = e.1.max(w.a.max(w.b));
+        }
+        drop.retain(|r| ext.get(r).is_some_and(|(lo, hi)| (*hi - *lo).max_element() > 60.0));
+        let mut hidden_pts = Vec::new();
         for i in 0..n {
             if drop.contains(&find(&mut parent, i)) {
                 self.walkways[i].half = 0.0;
+                hidden_pts.push(self.walkways[i].a);
+            }
+        }
+        // zugehoerige Flaechen ebenfalls ausblenden
+        for area in &mut self.walk_areas {
+            if hidden_pts.iter().any(|p| p.distance(area.0[0]) < 0.01) {
+                area.2 = "hidden";
             }
         }
         println!("Stege ohne Landverbindung: {joined} mit Zugangssteg verbunden, {left} ohne Ufer ausgeblendet");
@@ -744,7 +762,10 @@ impl Coast {
         let list = self.area_buckets.get(&Self::hazard_key(p.x, p.y))?;
         let mut best: Option<f32> = None;
         for &i in list {
-            let (poly, deck, _) = &self.walk_areas[i as usize];
+            let (poly, deck, kind) = &self.walk_areas[i as usize];
+            if *kind == "hidden" {
+                continue;
+            }
             let mut inside = false;
             let mut j = poly.len() - 1;
             for k in 0..poly.len() {

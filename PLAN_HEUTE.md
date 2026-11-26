@@ -201,3 +201,24 @@ Fernglas (Z), Wetter (Y), Flüsse mit Pegel und Strömung (Loreley), neue Schiff
 Fischkutter (Rechentests grün; Fotos noch nicht angesehen).
 Offen: Fotos der neuen Schiffstypen prüfen, passender Verkehr je Gewässer (Raddampfer auf Seen, Binnenschiffe auf
 Flüssen), Schleusen/Staustufen, Release-Build + Startskript, kompletter Autotest-Durchlauf.
+
+## Stand Abend 26.11. – Grafik-Runde „wie ein Foto“ (Nicos Auftrag nach dem Probespielen)
+
+Nico: „Steg steht mitten im Wasser ohne Verbindung zum Land“ und „sieht noch aus wie Roblox“.
+
+Erledigt (je mit Testfotos, alle 25 Szenarien grün, 60 fps im Release-Build):
+- Stege: Flächen-Stege (Plattformen) werden ausgefüllt statt als Rahmen gezeichnet; Stege ohne
+  Landverbindung bekommen einen Zugangssteg zum nächsten Ufer, lange Stege ohne Ufer werden ausgeblendet.
+- Uferstreifen (`shore.rs`): schmale Molen/Kaizungen (10–20 m) fehlten im 25-m-Raster → exakt entlang der
+  OSM-Küstenlinie mit Kaimauer (Steinquader), Betonkai, begehbar, Boote prallen ab.
+- Licht: Himmels-Umgebungskarte (`envmap.rs`, Glanz/Spiegelung passend zum Sonnenstand), SSAO, SMAA.
+- Texturen (`textures.rs`, `facades.rs`): Beton, Kaimauer, Holzbohlen, Wasserbausteine, Wiese,
+  Klinker/Putz-Fassaden mit Fensterlaibung, Gardinen, spiegelndem Glas, Dachziegel, Flachdach, Trapezblech –
+  alle mit Normalenkarten, prozedural (keine fremden Bilder).
+- Schiffe: Rumpftextur mit Plattennähten, Schmutzrand, Rostläufern; Aufbauten mit runden Kanten.
+- Eigenes Boot: GFK-Konsole, Polstersitze, Fender, Klampen, Außenborder mit Propeller, Gelcoat-Glanz.
+- Bäume (`trees.rs`): nahe Bäume aus Blattkarten mit Rinde und Ästen; Jahreszeiten (kahl ab November).
+
+Ehrliche Einschätzung: deutlich näher am Foto, aber noch nicht „kein Unterschied erkennbar“.
+Nächste Hebel: Schiffsrümpfe/Aufbauten im Detail (Fensterrahmen, Türen, Lüfter, Rettungsinseln),
+Kräne als Fachwerk, Uferkanten mit Steinschüttung, Gras/Büsche am Boden, Wolken, Wasser-Schaum an Ufern.
