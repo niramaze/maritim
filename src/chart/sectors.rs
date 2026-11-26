@@ -2,7 +2,7 @@
 //! und gestrichelte Sektorgrenzen. Daten: assets/coast/kiel.sectors (tools/fetch_sectors.py).
 //! Die Winkel in den Daten sind Peilungen VON SEE ZUM FEUER; vom Feuer aus gesehen +180 Grad.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bevy::prelude::*;
 
@@ -10,7 +10,7 @@ use super::nav::ChartGizmos;
 use super::{to_chart, ChartView};
 use crate::geo;
 
-const FILE: &str = "assets/coast/kiel.sectors";
+
 /// Bogenradius und Laenge der Grenzlinien in Bildschirmpixeln
 const ARC_PX: f32 = 38.0;
 const LIMIT_PX: f32 = 95.0;
@@ -43,9 +43,7 @@ fn colour(name: &str) -> Color {
 }
 
 pub fn load() -> Sectors {
-    let path: Option<PathBuf> = [PathBuf::from(FILE), Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE)]
-        .into_iter()
-        .find(|p| p.exists());
+    let path: Option<PathBuf> = crate::region::region().find("sectors");
     let Some(text) = path.and_then(|p| std::fs::read_to_string(p).ok()) else {
         return Sectors::default();
     };

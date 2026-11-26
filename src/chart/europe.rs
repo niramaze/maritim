@@ -120,10 +120,10 @@ pub fn spawn_europe(commands: &mut Commands, a: &mut Assets2d) {
     };
     let (west, south, east, north) = grid.bounds();
     // Kartenkoordinaten der Ecken (lokale Projektion um den Ursprung bei Kiel)
-    let (x0, _) = geo::latlon_to_local(geo::ORIGIN_LAT, west);
-    let (x1, _) = geo::latlon_to_local(geo::ORIGIN_LAT, east);
-    let (_, z_n) = geo::latlon_to_local(north, geo::ORIGIN_LON);
-    let (_, z_s) = geo::latlon_to_local(south, geo::ORIGIN_LON);
+    let (x0, _) = geo::latlon_to_local(geo::origin().0, west);
+    let (x1, _) = geo::latlon_to_local(geo::origin().0, east);
+    let (_, z_n) = geo::latlon_to_local(north, geo::origin().1);
+    let (_, z_s) = geo::latlon_to_local(south, geo::origin().1);
     let (min, max) = (to_chart(x0, z_s), to_chart(x1, z_n));
     let size = max - min;
     let w = IMAGE_W;

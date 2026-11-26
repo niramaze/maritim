@@ -330,13 +330,13 @@ pub fn update_grid(
     let mut items: Vec<(bool, f32, String)> = Vec::new(); // (waagerecht?, Position, Text)
     let mut lat = (lat_lo / step_deg).ceil() * step_deg;
     while lat <= lat_hi && items.len() < GRID_POOL / 2 {
-        let (_, z) = geo::latlon_to_local(lat, geo::ORIGIN_LON);
+        let (_, z) = geo::latlon_to_local(lat, geo::origin().1);
         items.push((true, -z, fmt_angle(lat, 'N', 'S', 2)));
         lat += step_deg;
     }
     let mut lon = (lon_lo / step_deg).ceil() * step_deg;
     while lon <= lon_hi && items.len() < GRID_POOL {
-        let (x, _) = geo::latlon_to_local(geo::ORIGIN_LAT, lon);
+        let (x, _) = geo::latlon_to_local(geo::origin().0, lon);
         items.push((false, x, fmt_angle(lon, 'E', 'W', 3)));
         lon += step_deg;
     }
@@ -415,7 +415,10 @@ pub fn update_info(
         round_ratio(ratio),
     );
     if view.scale > DETAIL_LIMIT {
-        s += "\nÜbersicht Europa (EMODnet, ~2 km)\nDetailkarte bisher nur Kieler Förde";
+        s += &format!(
+            "\nÜbersicht Europa (EMODnet, ~2 km)\nDetailkarte: {}",
+            crate::region::region().name
+        );
     }
     if let Some(c) = view.cursor {
         let (clat, clon) = geo::local_to_latlon(c.x, -c.y);

@@ -10,7 +10,7 @@
 //! Daten: (c) OpenStreetMap-Mitwirkende, ODbL 1.0
 
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
@@ -25,22 +25,10 @@ const RING_MAX: i32 = 6; // exakte Distanz bis RING_MAX * BUCKET
 const MAX_DIST: f32 = 1_500.0;
 const OUTSIDE: f32 = -MAX_DIST; // ausserhalb des Rasters: offenes Wasser
 const MESH_STEP: f32 = 30.0; // Gitterweite des Gelaendes (wie Copernicus DEM)
-const DATA_FILE: &str = "assets/coast/kiel.coast";
-const DEPTH_FILE: &str = "assets/coast/kiel.depth";
-/// Feine Landhoehen (Copernicus DEM GLO-30), optional
-const LAND_FILE: &str = "assets/coast/kiel.land";
-/// Kartenlinien (Molen, Stege, Kaimauern) fuer die Kollision
-const CHART_FILE: &str = "assets/coast/kiel.chart";
-/// Satellitenbild (Sentinel-2 cloudless 2016 von EOX, CC BY 4.0), optional
-const SAT_FILE: &str = "assets/coast/kiel_sat.png";
-/// Ausschnitt des Satellitenbilds: Sued, West, Nord, Ost
-const SAT_BBOX: [f64; 4] = [54.30, 10.02, 54.56, 10.42];
-
-fn find_file(file: &str) -> Option<PathBuf> {
-    [PathBuf::from(file), Path::new(env!("CARGO_MANIFEST_DIR")).join(file)]
-        .into_iter()
-        .find(|p| p.exists())
-}
+// Dateien kommen aus der aktiven Region (region.rs): <praefix>.coast (Ufer), .depth (Tiefen),
+// .land (Copernicus DEM GLO-30, optional), .chart (Molen/Stege fuer die Kollision),
+// <praefix>_sat.png (Sentinel-2 cloudless 2016 von EOX, CC BY 4.0, deckt den Regions-Ausschnitt ab)
+use crate::region::region;
 
 /// Hoehenraster von EMODnet (Wassertiefe und Landhoehe, ~70 x 115 m).
 /// Quelle: EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM), CC BY 4.0
@@ -180,18 +168,19 @@ pub fn terrain_height(d: f32) -> f32 {
 
 impl Coast {
     pub fn load_default() -> Result<Self, String> {
-        let find = find_file;
-        let path = find(DATA_FILE)
-            .ok_or_else(|| format!("{DATA_FILE} nicht gefunden (tools/fetch_coast.py ausfuehren)"))?;
+        let r = region();
+        let path = r
+            .find("coast")
+            .ok_or_else(|| format!("{} nicht gefunden (tools/region_bauen.py ausfuehren)", r.file("coast")))?;
         let mut coast = Self::load(&path)?;
-        match find(DEPTH_FILE) {
+        match r.find("depth") {
             Some(p) => match ElevationGrid::load(&p) {
                 Ok(g) => coast.elev = Some(g),
                 Err(e) => eprintln!("Tiefendaten fehlerhaft, nutze Schaetzung: {e}"),
             },
-            None => eprintln!("{DEPTH_FILE} fehlt (tools/fetch_depth.py), nutze geschaetzte Tiefen"),
+            None => eprintln!("{} fehlt, nutze geschaetzte Tiefen", r.file("depth")),
         }
-        if let Some(p) = find(LAND_FILE) {
+        if let Some(p) = r.find("land") {
             match ElevationGrid::load(&p) {
                 Ok(g) => coast.land = Some(g),
                 Err(e) => eprintln!("Landhoehen fehlerhaft: {e}"),
@@ -404,7 +393,7 @@ impl Coast {
     /// Molen/Stege aus kiel.chart und Seezeichen als Kollisionshindernisse.
     fn load_obstacles(&mut self) {
         let mut segs = 0;
-        if let Some(text) = find_file(CHART_FILE).and_then(|p| std::fs::read_to_string(p).ok()) {
+        if let Some(text) = region().find("chart").and_then(|p| std::fs::read_to_string(p).ok()) {
             for line in text.lines() {
                 let f: Vec<&str> = line.split('|').collect();
                 if f.len() < 3 || f[0] != "L" || !matches!(f[1], "pier" | "breakwater" | "groyne" | "quay") {
@@ -600,7 +589,7 @@ fn land_color(h: f32) -> [f32; 4] {
 
 /// Satellitenbild laden und Mipmaps erzeugen (sonst flimmert es in der Ferne).
 fn load_satellite() -> Option<Image> {
-    let path = find_file(SAT_FILE)?;
+    let path = region().find("sat")?;
     let started = std::time::Instant::now();
     // fuer die Ferne (nah: Luftbilder). Volle Groesse 2600 x 2900 (~40 MB mit Mipmaps);
     // Laptop: halbe Groesse (FEHLER.md Nr. 28), einstellbar mit MARITIM_SATELLIT=1400
@@ -694,10 +683,9 @@ struct DopTile {
     z1: f32,
 }
 
-const DOP_INDEX: &str = "assets/dop/kacheln.txt";
 
 fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
-    let Some(index) = find_file(DOP_INDEX) else {
+    let Some(index) = region().find("dop") else {
         return Vec::new();
     };
     let Ok(text) = std::fs::read_to_string(&index) else {
@@ -786,7 +774,7 @@ pub fn spawn_terrain(
     mut images: ResMut<Assets<Image>>,
 ) {
     let satellite = load_satellite().map(|i| images.add(i));
-    let [s_lat, w_lon, n_lat, e_lon] = SAT_BBOX;
+    let [s_lat, w_lon, n_lat, e_lon] = region().bbox;
     let sat_uv = |x: f32, z: f32| {
         let (lat, lon) = geo::local_to_latlon(x, z);
         [

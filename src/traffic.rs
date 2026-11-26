@@ -82,10 +82,7 @@ fn routes() -> Vec<(&'static str, Role, Vec<(f64, f64)>, f32)> {
 /// Kanalfaehre und Schwentine-Fahrt liegen auf Kanal/Fluss, die das Kuestenmodell nicht kennt
 /// (dort waere „Wasser“ an Land) - darum ausgelassen.
 fn osm_ferry_lines() -> Vec<Vec<(f64, f64)>> {
-    const FILE: &str = "assets/coast/kiel.world";
-    let path = [std::path::PathBuf::from(FILE), std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE)]
-        .into_iter()
-        .find(|p| p.exists());
+    let path = crate::region::region().find("world");
     let Some(text) = path.and_then(|p| std::fs::read_to_string(p).ok()) else {
         return Vec::new();
     };
@@ -108,6 +105,10 @@ pub fn spawn_traffic(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    // feste Routen und Foerdelinien gibt es nur in Kiel (andere Regionen: spaeter aus OSM-Faehrlinien)
+    if !crate::region::region().is_kiel() {
+        return;
+    }
     let types = ships::ship_types();
     let mut n = 0u32;
     // feste Routen + echte Foerdelinien (Typ Foerdefaehre)

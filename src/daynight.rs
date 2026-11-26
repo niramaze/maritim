@@ -110,8 +110,8 @@ impl DayTime {
 
     /// Sonnenhoehe und Azimut (Grad, Azimut von Norden ueber Osten) fuer eine Uhrzeit.
     pub fn sun_at(&self, hour: f32) -> (f32, f32) {
-        let lat = (geo::ORIGIN_LAT as f32).to_radians();
-        let lon = geo::ORIGIN_LON as f32;
+        let (lat, lon) = geo::origin();
+        let (lat, lon) = ((lat as f32).to_radians(), lon as f32);
         let utc = hour - self.utc_offset();
         let g = std::f32::consts::TAU / 365.0 * (self.day_of_year as f32 - 1.0 + (utc - 12.0) / 24.0);
         let eqtime = 229.18

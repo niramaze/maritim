@@ -10,7 +10,6 @@
 
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
-use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
@@ -21,7 +20,7 @@ use crate::daynight::DayTime;
 use crate::geo;
 use crate::ocean::Ocean;
 
-const FILE: &str = "assets/coast/kiel.seamarks";
+
 const SEGMENTS: usize = 16;
 const MAX_PIECE: f32 = 0.2; // Profil wird fein unterteilt, damit Farbbaender sauber sind
 
@@ -105,11 +104,9 @@ const LAMP_MIN_ANGULAR: f32 = 0.006;
 // ---------------------------------------------------------------------------
 
 fn load() -> Vec<Data> {
-    let path = [PathBuf::from(FILE), Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE)]
-        .into_iter()
-        .find(|p| p.exists());
+    let path = crate::region::region().find("seamarks");
     let Some(path) = path else {
-        eprintln!("{FILE} fehlt (tools/fetch_seamarks.py ausfuehren), keine Seezeichen");
+        eprintln!("{} fehlt, keine Seezeichen", crate::region::region().file("seamarks"));
         return Vec::new();
     };
     let Ok(text) = std::fs::read_to_string(&path) else {

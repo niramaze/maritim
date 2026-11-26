@@ -337,7 +337,8 @@ fn setup(mut commands: Commands, mut missions: ResMut<Missions>) {
 }
 
 fn refresh_offers(coast: Res<Coast>, mut missions: ResMut<Missions>) {
-    if !missions.offers.is_empty() {
+    // Auftragsorte sind bisher nur fuer Kiel hinterlegt
+    if !missions.offers.is_empty() || !crate::region::region().is_kiel() {
         return;
     }
     const KINDS: [Kind; 6] = [Kind::Lotse, Kind::Schlepper, Kind::Zoll, Kind::Feuer, Kind::Sar, Kind::Faehre];

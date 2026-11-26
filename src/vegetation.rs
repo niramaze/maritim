@@ -5,7 +5,6 @@
 //! ab 4 km ausgeblendet. Hoechstens MAX_TREES Baeume (Grafikspeicher).
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
@@ -15,7 +14,7 @@ use bevy::render::view::VisibilityRange;
 use crate::coast::Coast;
 use crate::geo;
 
-const WORLD_FILE: &str = "assets/coast/kiel.world";
+
 const SPACING: f32 = 16.0;
 const CHUNK: f32 = 500.0;
 /// Grafikspeicher-Budget: 36 Eckpunkte x 40 Byte je Baum = ~1,4 KB. Laptop (Intel, geteilter RAM):
@@ -30,12 +29,6 @@ struct MeshData {
     nrm: Vec<[f32; 3]>,
     col: Vec<[f32; 4]>,
     idx: Vec<u32>,
-}
-
-fn find_file(file: &str) -> Option<PathBuf> {
-    [PathBuf::from(file), Path::new(env!("CARGO_MANIFEST_DIR")).join(file)]
-        .into_iter()
-        .find(|p| p.exists())
 }
 
 fn inside(p: Vec2, poly: &[Vec2]) -> bool {
@@ -111,7 +104,7 @@ pub fn spawn_vegetation(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let Some(text) = find_file(WORLD_FILE).and_then(|p| std::fs::read_to_string(p).ok()) else {
+    let Some(text) = crate::region::region().find("world").and_then(|p| std::fs::read_to_string(p).ok()) else {
         return;
     };
     let started = std::time::Instant::now();

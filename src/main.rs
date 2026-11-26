@@ -27,6 +27,7 @@ mod missions;
 mod ocean;
 mod plotter_menu;
 mod radar;
+mod region;
 mod savegame;
 mod seamarks;
 mod settings;
@@ -77,7 +78,9 @@ fn main() {
     let coast = coast::Coast::load_default()
         .unwrap_or_else(|e| panic!("Kuestendaten konnten nicht geladen werden: {e}"));
     println!(
-        "Kueste Kiel geladen in {:.2} s, echte Tiefen: {}, Tiefe am Start: {:.1} m",
+        "Region {} ({}) geladen in {:.2} s, echte Tiefen: {}, Tiefe am Start: {:.1} m",
+        region::region().name,
+        region::region().id,
         started.elapsed().as_secs_f32(),
         if coast.has_real_depth() { "ja" } else { "nein" },
         coast.depth(0.0, 0.0)

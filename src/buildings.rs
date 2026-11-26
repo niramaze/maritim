@@ -5,7 +5,6 @@
 //! weit entfernte Kacheln werden ausgeblendet (VisibilityRange).
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
@@ -15,7 +14,7 @@ use bevy::render::view::VisibilityRange;
 use crate::coast::Coast;
 use crate::geo;
 
-const WORLD_FILE: &str = "assets/coast/kiel.world";
+
 const CHUNK: f32 = 500.0;
 /// Gebaeude kleiner als das (m^2) werden weggelassen (Schuppen, Garagen)
 const MIN_AREA: f32 = 12.0;
@@ -38,12 +37,6 @@ impl MeshData {
         self.colour.push(c);
         (self.pos.len() - 1) as u32
     }
-}
-
-fn find_file(file: &str) -> Option<PathBuf> {
-    [PathBuf::from(file), Path::new(env!("CARGO_MANIFEST_DIR")).join(file)]
-        .into_iter()
-        .find(|p| p.exists())
 }
 
 /// Vorzeichenbehaftete Flaeche (positiv = gegen den Uhrzeigersinn in x/z)
@@ -136,8 +129,8 @@ pub fn spawn_buildings(
     if std::env::var("MARITIM_OHNE_GEBAEUDE").is_ok() {
         return;
     }
-    let Some(path) = find_file(WORLD_FILE) else {
-        eprintln!("{WORLD_FILE} fehlt (tools/fetch_buildings.py) - keine Gebaeude");
+    let Some(path) = crate::region::region().find("world") else {
+        eprintln!("{} fehlt - keine Gebaeude", crate::region::region().file("world"));
         return;
     };
     let Ok(text) = std::fs::read_to_string(&path) else {
