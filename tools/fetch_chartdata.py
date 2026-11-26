@@ -26,6 +26,8 @@ query = f"""
   way["man_made"~"^(pier|breakwater|groyne|quay)$"]{B};
   way["seamark:type"~"^(fairway|recommended_track|navigation_line|harbour_basin|restricted_area|anchorage)$"]{B};
   node["place"~"^(city|town|village|suburb|quarter)$"]["name"]{B};
+  node["man_made"="crane"]{B};
+  way["man_made"="crane"]{B};
 );
 out geom;
 """
@@ -35,6 +37,21 @@ data = json.loads(overpass(query))  # mit Ersatz-Servern (region_env.py)
 lines, places = [], []
 for e in data["elements"]:
     t = e.get("tags", {})
+    if t.get("man_made") == "crane":
+        # Kran: C|typ|breite|laenge|richtung (Grad, Schiene bei Wegen, sonst leer)
+        ctype = t.get("crane:type", "").replace("|", "/")
+        if e["type"] == "node":
+            lines.append(f"C|{ctype}|{e['lat']:.7f}|{e['lon']:.7f}|")
+        elif e.get("geometry"):
+            g = [p for p in e["geometry"] if p]
+            la = sum(p["lat"] for p in g) / len(g)
+            lo = sum(p["lon"] for p in g) / len(g)
+            import math as _m
+            dn = (g[-1]["lat"] - g[0]["lat"]) * 111320
+            de = (g[-1]["lon"] - g[0]["lon"]) * 111320 * _m.cos(_m.radians(la))
+            brg = _m.degrees(_m.atan2(de, dn)) % 180 if (dn or de) else ""
+            lines.append(f"C|{ctype}|{la:.7f}|{lo:.7f}|{brg if brg == '' else f'{brg:.0f}'}")
+        continue
     if e["type"] == "way" and "geometry" in e:
         kind = t.get("man_made") or t.get("seamark:type") or "line"
         coords = " ".join(f"{p['lat']:.7f} {p['lon']:.7f}" for p in e["geometry"])

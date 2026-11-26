@@ -36,6 +36,8 @@ Das wird der Hauptblock für den Rest des Tages (wichtiger als Stadtlicht/Kaimau
 **Danach (Nico, 09:15): genaue 3D-Modelle** statt Klötzen – Häuser (Dachformen aus OSM `roof:shape`, Fenster,
 Stockwerke), Hafenkräne, Schiffe (Rumpfform aus Spanten, Aufbauten, Details), Tonnen, Leuchttürme, Stege mit Pfählen.
 Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → Rest.
+✔ 10:12 Schiffe · ✔ 10:15 Motorboot · ✔ 10:23 Häuser (Fenster, Satteldächer, Kollision zu Fuß) · ✔ 10:32 Kräne (OSM man_made=crane)
+Offen: Ferne am Rand etwas dunkler als das Hauptgelände; Stege mit Planken/Pfählen; Tonnen/Leuchttürme genauer; Bäume.
 
 Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
 

@@ -21,6 +21,7 @@ mod coast;
 mod cockpit;
 mod daynight;
 mod geo;
+mod harbour;
 mod hud;
 mod instruments;
 mod missions;
@@ -142,6 +143,7 @@ fn main() {
                 coast::spawn_terrain,
                 coast::spawn_far_terrain,
                 buildings::spawn_buildings,
+                harbour::spawn_cranes,
                 vegetation::spawn_vegetation,
                 seamarks::spawn_seamarks,
                 ocean::spawn_ocean,
