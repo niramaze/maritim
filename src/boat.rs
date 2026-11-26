@@ -389,7 +389,9 @@ pub fn spawn_boat(
     let white = materials.add(StandardMaterial {
         // Farbe kommt aus den Vertex-Farben (Rumpf, Ausstattung)
         base_color: Color::WHITE,
-        perceptual_roughness: 0.35,
+        // GFK-Gelcoat glaenzt (spiegelt den Himmel ueber die Umgebungskarte)
+        perceptual_roughness: 0.22,
+        reflectance: 0.55,
         double_sided: true,
         cull_mode: None,
         ..default()

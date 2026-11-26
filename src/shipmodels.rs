@@ -70,6 +70,37 @@ impl Builder {
         }
     }
 
+    /// Abgerundeter Koerper (Superellipsoid): halbe Abmessungen `half`, Rundung `e` (0.1 = fast Kasten
+    /// mit weichen Kanten, 1.0 = Ellipsoid), gedreht um `rot`. Glatte Normalen (Gradient der Flaeche).
+    pub fn rounded(&mut self, center: Vec3, half: Vec3, e: f32, rot: Quat, c: Color) {
+        const LAT: usize = 14;
+        const LON: usize = 20;
+        let sp = |w: f32, m: f32| w.signum() * w.abs().powf(m);
+        let mut ids = Vec::with_capacity((LAT + 1) * (LON + 1));
+        for i in 0..=LAT {
+            let th = -std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * i as f32 / LAT as f32;
+            for j in 0..=LON {
+                let ph = -std::f32::consts::PI + std::f32::consts::TAU * j as f32 / LON as f32;
+                let (ct, st, cp, spn) = (th.cos(), th.sin(), ph.cos(), ph.sin());
+                let local = Vec3::new(half.x * sp(ct, e) * sp(cp, e), half.y * sp(st, e), half.z * sp(ct, e) * sp(spn, e));
+                // Normale der Superquadrik: (cos^(2-e)...) / Halbachsen
+                let n = Vec3::new(sp(ct, 2.0 - e) * sp(cp, 2.0 - e) / half.x, sp(st, 2.0 - e) / half.y, sp(ct, 2.0 - e) * sp(spn, 2.0 - e) / half.z);
+                let uv = Vec2::new(local.x + local.z, local.y);
+                ids.push(self.vert(center + rot * local, rot * n, uv, c));
+            }
+        }
+        for i in 0..LAT {
+            for j in 0..LON {
+                let a = ids[i * (LON + 1) + j];
+                let b = ids[i * (LON + 1) + j + 1];
+                let cc = ids[(i + 1) * (LON + 1) + j];
+                let d = ids[(i + 1) * (LON + 1) + j + 1];
+                self.tri(a, cc, b);
+                self.tri(b, cc, d);
+            }
+        }
+    }
+
     /// Viereck fuer andere Module (UV in Metern: u entlang q0->q1, v entlang q0->q3).
     pub fn quad_pub(&mut self, q: [Vec3; 4], c: Color) {
         self.quad(q, c);
@@ -904,11 +935,10 @@ pub fn motorboat_details() -> (Builder, Builder, Builder) {
             paint.rod(Vec3::new(sd * h0, y0 - 0.04, z0), Vec3::new(sd * h1, y1 - 0.04, z1), 0.045, navy);
         }
     }
-    // Konsole mit dunklem Armaturenbrett
-    paint.cuboid(Vec3::new(0.0, 0.8, 0.4), Vec3::new(1.7, 0.7, 1.6), white);
-    paint.cuboid(Vec3::new(0.0, 1.16, 0.55), Vec3::new(1.5, 0.03, 1.2), Color::srgb(0.12, 0.12, 0.13));
+    // Konsole: abgerundeter GFK-Koerper, oben dunkles Armaturenbrett
+    paint.rounded(Vec3::new(0.0, 0.78, 0.4), Vec3::new(0.85, 0.37, 0.8), 0.22, Quat::IDENTITY, white);
+    paint.rounded(Vec3::new(0.0, 1.14, 0.55), Vec3::new(0.75, 0.035, 0.6), 0.3, Quat::IDENTITY, Color::srgb(0.12, 0.12, 0.13));
     // Windschutzscheibe dreiteilig mit Rahmen
-    let tilt = |p: Vec3| p;
     let y0 = 1.15;
     let pts = [
         Vec3::new(-0.92, y0, -0.15),
@@ -917,7 +947,7 @@ pub fn motorboat_details() -> (Builder, Builder, Builder) {
         Vec3::new(0.92, y0, -0.15),
     ];
     for w in pts.windows(2) {
-        let (a, b) = (tilt(w[0]), tilt(w[1]));
+        let (a, b) = (w[0], w[1]);
         let up = Vec3::new(0.0, 0.48, 0.26);
         glass.quad([a, b, b + up, a + up], Color::WHITE);
         glass.quad([b, a, a + up, b + up], Color::WHITE);
@@ -925,15 +955,32 @@ pub fn motorboat_details() -> (Builder, Builder, Builder) {
         metal.rod(a, a + up, 0.015, steel);
     }
     metal.rod(pts[3], pts[3] + Vec3::new(0.0, 0.48, 0.26), 0.015, steel);
-    // Zwei Schalensitze hinter der Konsole
+    // Zwei Schalensitze: Saeule, Sitzpolster und Lehne gepolstert (abgerundet), Paspel hell
+    let cushion = Color::srgb(0.06, 0.15, 0.34);
+    let pipe = Color::srgb(0.85, 0.86, 0.88);
     for x in [-0.42f32, 0.42] {
-        paint.cuboid(Vec3::new(x, 0.62, 1.55), Vec3::new(0.08, 0.5, 0.08), grey);
-        paint.cuboid(Vec3::new(x, 0.92, 1.55), Vec3::new(0.55, 0.12, 0.5), navy);
-        paint.cuboid(Vec3::new(x, 1.25, 1.82), Vec3::new(0.55, 0.55, 0.1), navy);
+        metal.rod(Vec3::new(x, 0.45, 1.55), Vec3::new(x, 0.85, 1.55), 0.045, steel);
+        paint.rounded(Vec3::new(x, 0.9, 1.55), Vec3::new(0.27, 0.05, 0.25), 0.3, Quat::IDENTITY, grey);
+        paint.rounded(Vec3::new(x, 0.98, 1.55), Vec3::new(0.27, 0.07, 0.25), 0.45, Quat::IDENTITY, cushion);
+        let back = Quat::from_rotation_x(0.22);
+        paint.rounded(Vec3::new(x, 1.28, 1.8), Vec3::new(0.27, 0.27, 0.06), 0.45, back, cushion);
+        paint.rounded(Vec3::new(x, 1.28, 1.84), Vec3::new(0.28, 0.28, 0.035), 0.3, back, pipe);
     }
-    // Heckbank
-    paint.cuboid(Vec3::new(0.0, 0.62, 2.75), Vec3::new(2.0, 0.35, 0.5), white);
-    paint.cuboid(Vec3::new(0.0, 0.84, 2.75), Vec3::new(1.9, 0.1, 0.45), navy);
+    // Heckbank: GFK-Kasten mit Polster
+    paint.rounded(Vec3::new(0.0, 0.62, 2.75), Vec3::new(1.0, 0.18, 0.25), 0.2, Quat::IDENTITY, white);
+    paint.rounded(Vec3::new(0.0, 0.86, 2.74), Vec3::new(0.95, 0.07, 0.23), 0.45, Quat::IDENTITY, cushion);
+    // Klampen (vorn, achtern) und Fender an der Bordwand
+    for (t, sd) in [(0.15f32, -1.0f32), (0.15, 1.0), (0.85, -1.0), (0.85, 1.0)] {
+        let (z, hw, y) = edge(t);
+        let p = Vec3::new(sd * hw * 0.85, y + 0.04, z);
+        metal.rounded(p, Vec3::new(0.03, 0.03, 0.11), 0.6, Quat::IDENTITY, steel);
+    }
+    for t in [0.3f32, 0.5] {
+        let (z, hw, y) = edge(t);
+        let p = Vec3::new(hw + 0.12, y - 0.32, z);
+        paint.rounded(p, Vec3::new(0.1, 0.28, 0.1), 0.9, Quat::IDENTITY, Color::srgb(0.05, 0.1, 0.3));
+        metal.rod(p + Vec3::Y * 0.28, Vec3::new(hw * 0.9, y + 0.03, z), 0.008, Color::srgb(0.9, 0.9, 0.85));
+    }
     // Bugreling
     let mut last: Option<(Vec3, Vec3)> = None;
     for k in 14..=27 {
@@ -950,17 +997,28 @@ pub fn motorboat_details() -> (Builder, Builder, Builder) {
         }
         last = Some((l, r));
     }
-    // Aussenborder: Haube, Schaft, Antiventilationsplatte, Propeller
-    let motor = Color::srgb(0.12, 0.12, 0.13);
-    paint.cuboid(Vec3::new(0.0, 0.95, 3.5), Vec3::new(0.48, 0.5, 0.62), motor);
-    paint.frustum(Vec3::new(0.0, 1.2, 3.5), 0.3, 0.18, 0.18, 12, motor);
-    paint.cuboid(Vec3::new(0.0, 0.3, 3.55), Vec3::new(0.16, 0.85, 0.3), grey);
-    paint.cuboid(Vec3::new(0.0, -0.1, 3.5), Vec3::new(0.34, 0.03, 0.45), grey);
-    paint.cuboid(Vec3::new(0.0, -0.32, 3.52), Vec3::new(0.14, 0.14, 0.42), grey);
-    for a in [0.0f32, 2.09, 4.19] {
-        let d = Vec3::new(a.cos(), a.sin(), 0.0) * 0.18;
-        paint.cuboid(Vec3::new(0.0, -0.32, 3.78) + d, Vec3::new(0.12 + d.x.abs() * 0.5, 0.12 + d.y.abs() * 0.5, 0.02), Color::srgb(0.6, 0.6, 0.62));
+    // Aussenborder (~150 PS): Haube abgerundet und nach hinten hoeher, Unterhaube, Schaft mit Profil,
+    // Antiventilationsplatte, Getriebe-Torpedo, Dreiblatt-Propeller, Trimmzylinder
+    let motor = Color::srgb(0.1, 0.1, 0.11);
+    let grey_lo = Color::srgb(0.24, 0.25, 0.27);
+    let tilt = Quat::from_rotation_x(-0.12);
+    paint.rounded(Vec3::new(0.0, 1.08, 3.55), Vec3::new(0.27, 0.3, 0.38), 0.35, tilt, motor);
+    paint.rounded(Vec3::new(0.0, 0.76, 3.52), Vec3::new(0.29, 0.12, 0.4), 0.3, Quat::IDENTITY, grey_lo);
+    paint.rounded(Vec3::new(0.0, 1.07, 3.92), Vec3::new(0.12, 0.08, 0.02), 0.3, tilt, Color::srgb(0.75, 0.75, 0.77));
+    paint.rounded(Vec3::new(0.0, 0.25, 3.58), Vec3::new(0.07, 0.48, 0.16), 0.35, Quat::IDENTITY, grey_lo);
+    paint.rounded(Vec3::new(0.0, -0.12, 3.55), Vec3::new(0.2, 0.018, 0.27), 0.2, Quat::IDENTITY, grey_lo);
+    paint.rounded(Vec3::new(0.0, -0.33, 3.55), Vec3::new(0.075, 0.075, 0.26), 0.8, Quat::IDENTITY, grey_lo);
+    paint.rounded(Vec3::new(0.0, -0.45, 3.6), Vec3::new(0.02, 0.1, 0.12), 0.4, Quat::IDENTITY, grey_lo);
+    let prop = Color::srgb(0.62, 0.63, 0.66);
+    for k in 0..3 {
+        let a = k as f32 * std::f32::consts::TAU / 3.0;
+        let d = Vec3::new(a.cos(), a.sin(), 0.0);
+        let rot = Quat::from_rotation_z(a) * Quat::from_rotation_y(0.5);
+        paint.rounded(Vec3::new(0.0, -0.33, 3.84) + d * 0.13, Vec3::new(0.11, 0.06, 0.008), 0.7, rot, prop);
     }
+    paint.rounded(Vec3::new(0.0, -0.33, 3.84), Vec3::new(0.05, 0.05, 0.07), 0.8, Quat::IDENTITY, prop);
+    metal.rod(Vec3::new(0.18, 0.55, 3.22), Vec3::new(0.18, 0.78, 3.36), 0.025, steel);
+    metal.rod(Vec3::new(-0.18, 0.55, 3.22), Vec3::new(-0.18, 0.78, 3.36), 0.025, steel);
     // Lichtmast am Heck
     metal.rod(Vec3::new(0.0, 0.5, 2.95), Vec3::new(0.0, 2.05, 2.95), 0.03, steel);
     (paint, metal, glass)
