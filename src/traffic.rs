@@ -78,25 +78,60 @@ fn routes() -> Vec<(&'static str, Role, Vec<(f64, f64)>, f32)> {
     out
 }
 
-/// Echte Linien aus OSM (route=ferry) in assets/coast/kiel.world: nur die Foerdelinien.
-/// Kanalfaehre und Schwentine-Fahrt liegen auf Kanal/Fluss, die das Kuestenmodell nicht kennt
-/// (dort waere „Wasser“ an Land) - darum ausgelassen.
-fn osm_ferry_lines() -> Vec<Vec<(f64, f64)>> {
+/// Echte Linien aus OSM (route=ferry) der Region. Kiel: nur die Foerdelinien (Kanalfaehre und
+/// Schwentine liegen auf Kanal/Fluss, die das Kuestenmodell nicht kennt). Andere Regionen: alle Linien,
+/// aber nur das laengste zusammenhaengende Stueck im Wasser (Linien laufen oft ueber Land weiter).
+fn osm_ferry_lines(coast: &Coast) -> Vec<(String, Vec<(f64, f64)>)> {
     let path = crate::region::region().find("world");
     let Some(text) = path.and_then(|p| std::fs::read_to_string(p).ok()) else {
         return Vec::new();
     };
-    text.lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.splitn(3, '|').collect();
-            if f.len() < 3 || f[0] != "F" || !f[1].contains("rdelinie") {
-                return None;
+    let kiel = crate::region::region().is_kiel();
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let f: Vec<&str> = l.splitn(3, '|').collect();
+        if f.len() < 3 || f[0] != "F" || (kiel && !f[1].contains("rdelinie")) {
+            continue;
+        }
+        let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
+        let pts: Vec<(f64, f64)> = v.chunks_exact(2).map(|c| (c[0], c[1])).collect();
+        if kiel {
+            if pts.len() >= 8 {
+                out.push((f[1].to_string(), pts));
             }
-            let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
-            let pts: Vec<(f64, f64)> = v.chunks_exact(2).map(|c| (c[0], c[1])).collect();
-            (pts.len() >= 8).then_some(pts)
-        })
-        .collect()
+            continue;
+        }
+        // laengstes Stueck im Wasser
+        let mut best: Vec<(f64, f64)> = Vec::new();
+        let mut cur: Vec<(f64, f64)> = Vec::new();
+        for &(lat, lon) in &pts {
+            let (x, z) = geo::latlon_to_local(lat, lon);
+            if coast.signed_distance(x, z) < -3.0 {
+                cur.push((lat, lon));
+            } else {
+                if cur.len() > best.len() {
+                    best = std::mem::take(&mut cur);
+                }
+                cur.clear();
+            }
+        }
+        if cur.len() > best.len() {
+            best = cur;
+        }
+        let len: f32 = best
+            .windows(2)
+            .map(|w| {
+                let a = geo::latlon_to_local(w[0].0, w[0].1);
+                let b = geo::latlon_to_local(w[1].0, w[1].1);
+                Vec2::new(a.0 - b.0, a.1 - b.1).length()
+            })
+            .sum();
+        if best.len() >= 3 && len > 300.0 {
+            out.push((f[1].to_string(), best));
+        }
+    }
+    out.truncate(14);
+    out
 }
 
 pub fn spawn_traffic(
@@ -106,22 +141,39 @@ pub fn spawn_traffic(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    // feste Routen und Foerdelinien gibt es nur in Kiel (andere Regionen: spaeter aus OSM-Faehrlinien)
-    if !crate::region::region().is_kiel() {
-        return;
-    }
     let types = ships::ship_types();
     let mut n = 0u32;
-    // feste Routen + echte Foerdelinien (Typ Foerdefaehre)
+    let kiel = crate::region::region().is_kiel();
     let mut all: Vec<(String, ships::ShipType, Vec<(f64, f64)>, f32)> = Vec::new();
-    for (name, role, pts, dwell) in routes() {
-        if let Some(t) = types.iter().find(|t| t.role == role) {
-            all.push((name.to_string(), t.clone(), pts, dwell));
+    // feste Routen (nur Kiel)
+    if kiel {
+        for (name, role, pts, dwell) in routes() {
+            if let Some(t) = types.iter().find(|t| t.role == role) {
+                all.push((name.to_string(), t.clone(), pts, dwell));
+            }
         }
     }
+    // echte Faehrlinien aus OSM (jede Region)
     if let Some(ff) = types.iter().find(|t| t.type_name == "Fördefähre") {
-        for (k, pts) in osm_ferry_lines().into_iter().enumerate() {
-            all.push((format!("Fördefähre {}", k + 1), ff.clone(), pts, 90.0));
+        for (k, (name, pts)) in osm_ferry_lines(&coast).into_iter().enumerate() {
+            let label = if kiel || name.is_empty() { format!("Fähre {}", k + 1) } else { name };
+            all.push((label, ff.clone(), pts, 90.0));
+        }
+    }
+    // ueberall: ein paar Segelyachten auf Rundkursen im freien Wasser
+    if !kiel {
+        if let Some(sail) = types.iter().find(|t| t.role == Role::Segelboot) {
+            for k in 0..4u32 {
+                let mut loop_pts = Vec::new();
+                for j in 0..5u32 {
+                    let a = (k as f32 * 1.7 + j as f32 * 1.256) % std::f32::consts::TAU;
+                    let r = 300.0 + 250.0 * ((k * 5 + j) % 4) as f32;
+                    let p = snap_to_water(&coast, Vec2::new(a.cos() * r, a.sin() * r));
+                    loop_pts.push(geo::local_to_latlon(p.x, p.y));
+                }
+                loop_pts.push(loop_pts[0]);
+                all.push((format!("Segelyacht {}", k + 1), sail.clone(), loop_pts, 20.0));
+            }
         }
     }
     for (name, t, pts, dwell) in all {

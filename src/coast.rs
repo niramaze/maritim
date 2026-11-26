@@ -116,6 +116,8 @@ pub struct Coast {
     w: usize,
     h: usize,
     sdf: Vec<f32>,
+    /// vom Startpunkt (Ursprung) aus per Boot erreichbare Wasserzellen (Flutfuellung, mind. 5 m vom Ufer)
+    reach: Vec<bool>,
     /// Echte Tiefen/Hoehen (EMODnet), falls vorhanden
     elev: Option<ElevationGrid>,
     /// Feine Landhoehen (Copernicus 30 m), falls vorhanden
@@ -200,6 +202,7 @@ impl Coast {
         }
         coast.load_hazards();
         coast.load_obstacles();
+        coast.compute_reach();
         Ok(coast)
     }
 
@@ -374,6 +377,7 @@ impl Coast {
             min,
             w: gw,
             h: gh,
+            reach: Vec::new(),
             sdf,
             elev: None,
             land: None,
@@ -628,6 +632,55 @@ impl Coast {
     }
 
     /// Abstand zur Kueste in Metern (positiv = Land), bilinear interpoliert.
+    /// Flutfuellung der Wasserzellen ab dem Startpunkt (Spielursprung).
+    fn compute_reach(&mut self) {
+        let (w, h) = (self.w, self.h);
+        self.reach = vec![false; w * h];
+        let wet = |k: usize, sdf: &[f32]| sdf[k] < -5.0;
+        let i0 = ((0.0 - self.min.x) / CELL).round() as i64;
+        let j0 = ((0.0 - self.min.y) / CELL).round() as i64;
+        if i0 < 0 || j0 < 0 || i0 >= w as i64 || j0 >= h as i64 {
+            return;
+        }
+        // Startzelle: naechste nasse Zelle um den Ursprung
+        let mut start = None;
+        'search: for r in 0..20i64 {
+            for dj in -r..=r {
+                for di in -r..=r {
+                    let (i, j) = (i0 + di, j0 + dj);
+                    if i >= 0 && j >= 0 && i < w as i64 && j < h as i64 && wet(j as usize * w + i as usize, &self.sdf) {
+                        start = Some(j as usize * w + i as usize);
+                        break 'search;
+                    }
+                }
+            }
+        }
+        let Some(k0) = start else {
+            return;
+        };
+        let mut queue = VecDeque::from([k0]);
+        self.reach[k0] = true;
+        while let Some(k) = queue.pop_front() {
+            let (i, j) = (k % w, k / w);
+            for (ok, nk) in [(i > 0, k.wrapping_sub(1)), (i + 1 < w, k + 1), (j > 0, k.wrapping_sub(w)), (j + 1 < h, k + w)] {
+                if ok && !self.reach[nk] && wet(nk, &self.sdf) {
+                    self.reach[nk] = true;
+                    queue.push_back(nk);
+                }
+            }
+        }
+    }
+
+    /// Mit dem Boot vom Startpunkt aus erreichbar (gleiches zusammenhaengendes Gewaesser)?
+    pub fn reachable(&self, x: f32, z: f32) -> bool {
+        let i = ((x - self.min.x) / CELL).round();
+        let j = ((z - self.min.y) / CELL).round();
+        if i < 0.0 || j < 0.0 || i >= self.w as f32 || j >= self.h as f32 || self.reach.is_empty() {
+            return false;
+        }
+        self.reach[j as usize * self.w + i as usize]
+    }
+
     pub fn signed_distance(&self, x: f32, z: f32) -> f32 {
         let fx = (x - self.min.x) / CELL;
         let fz = (z - self.min.y) / CELL;

@@ -35,6 +35,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 28. **Vor jedem Build/Test freien Speicher prüfen** (Zusage frei > 3 GB). Darunter erst Ursache suchen (fremde Programme nicht ohne Rückfrage beenden).
 29. **Pfade für Prozesse/Ordner immer absolut machen** (`canonicalize`), bevor man `parent()` nimmt oder sie als Arbeitsordner übergibt. „No such file“ beim Start eines Prozesses kann auch der Arbeitsordner sein.
 30. **Nie `pkill -f <Text>`** mit Text, der in der eigenen Befehlszeile steht – erst `pgrep -af`, dann `kill <PID>`.
+31. **Fallback-Rückgabewerte** (z. B. „Originalpunkt, wenn nichts gefunden“) beim Aufrufer ausdrücklich prüfen.
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
@@ -57,6 +58,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
 | 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
 | 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 42 | 26.11. | Aufträge am Zürichsee mit Anlegern in Uster/Hinwil (weit im Landesinneren) | `snap_to_water` liefert ohne Fund den Originalpunkt; Abstandsfilter „< 800 m“ war dann 0 m | zusätzlich prüfen, dass der Punkt im Wasser liegt; Hilfsfunktionen mit „kein Ergebnis“ immer auf diesen Fall prüfen | 31 |
 | 41 | 26.11. | Sterne unsichtbar | (a) Quadrate kleiner als 1 Pixel (5–21 m in 45 km); (b) `unlit`-Material: emissive zählt nicht, Grundfarbe war schwarz | Größe 1,5–3 Pixel, Helligkeit über die Grundfarbe; neue Himmels-/Fern-Objekte immer auf Pixelgröße nachrechnen | 13 |
 | 40 | 26.11. | (Test) Boot per `goto` auf Land gesetzt → stellt sich senkrecht auf (Bug nach oben) | Grundberührungs-Kräfte sind für „knapp auf Grund“ gebaut, nicht für ein Boot mitten im Gelände | Behoben 26.11.: Eindringtiefe in der Bodenfeder auf 0,6 m begrenzt; steckt der Rumpfmittelpunkt > 1 m im Boden, wird das Boot ruhig auf den Boden gesetzt. Testpositionen weiter vorher prüfen (Regel 23) | 23 |
 | 39 | 26.11. | Zu Fuß in Küsnacht: vom Steg nicht ans Ufer gekommen (12 s „gelaufen“, gleicher Fleck) | Stufenlimit 1,3 m; Gelände am Ufer (30-m-Raster) liegt mehrere Meter über dem Steg | Eigentliche Ursache (per `MARITIM_WALK_DEBUG=1` gemessen): Uferlinie sagt noch 8 m Wasser, das 30-m-Geländenetz zeigt dort schon Land → begehbar ist jetzt, was gezeichnet ist (`rendered_height`), Waten bis 0,5 m (OSM-Stege enden oft vor dem Ufer); Stufe 3 m. Regel: erst messen, dann ändern | 13 |
