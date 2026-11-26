@@ -28,6 +28,8 @@ pub const G: f32 = 9.81;
 #[derive(Resource)]
 pub struct Ocean {
     fft: OceanFft,
+    /// Bug-/Heckwellen und Schaumspur (wake.rs)
+    pub wake: crate::wake::WakeSim,
     /// Seegang nach Douglas-Skala (0..=6)
     pub sea_state: u8,
     /// Windrichtung in Grad (woher der Wind kommt)
@@ -50,7 +52,7 @@ pub fn significant_wave_height(sea_state: u8) -> f32 {
 
 impl Ocean {
     pub fn new(sea_state: u8, wind_from_deg: f32) -> Self {
-        let mut ocean = Self { fft: OceanFft::new(), sea_state, wind_from_deg, time: 0.0 };
+        let mut ocean = Self { fft: OceanFft::new(), wake: Default::default(), sea_state, wind_from_deg, time: 0.0 };
         ocean.rebuild();
         ocean
     }
@@ -67,14 +69,27 @@ impl Ocean {
         self.fft.compute(self.time, 0.0);
     }
 
-    /// Wasserhoehe an (x, z).
+    /// Wasserhoehe an (x, z): Seegang plus Wellen fremder Schiffe.
     pub fn height(&self, x: f32, z: f32) -> f32 {
+        self.fft.height(x, z) + self.wake.others_height(x, z)
+    }
+
+    /// Nur Seegang (ohne Schiffswellen).
+    pub fn base_height(&self, x: f32, z: f32) -> f32 {
         self.fft.height(x, z)
     }
 
     /// Wasserhoehe und Steigung (dh/dx, dh/dz).
     pub fn height_and_gradient(&self, x: f32, z: f32) -> (f32, f32, f32) {
-        self.fft.height_and_gradient(x, z)
+        let (h, gx, gz) = self.fft.height_and_gradient(x, z);
+        let w = self.wake.others_height(x, z);
+        if w == 0.0 {
+            return (h, gx, gz);
+        }
+        let e = 0.5;
+        let wx = (self.wake.others_height(x + e, z) - w) / e;
+        let wz = (self.wake.others_height(x, z + e) - w) / e;
+        (h + w, gx + wx, gz + wz)
     }
 
     /// Vertikale Geschwindigkeit der Wasseroberflaeche (fuer Daempfung).
@@ -95,9 +110,8 @@ const GRID: usize = 400;
 const INNER: f32 = 120.0;
 /// Radius der Wasserflaeche in Metern
 const RADIUS: f32 = 12_000.0;
-/// Kielwasser-Textur: Aufloesung und Kantenlaenge (m)
-const WAKE_N: usize = 128;
-const WAKE_SIZE: f32 = 220.0;
+/// Kielwasser-Textur: Aufloesung = Gitter der Wellensimulation
+const WAKE_N: usize = crate::wake::WN;
 
 #[derive(Clone, Copy, Debug, Default, Reflect, ShaderType)]
 pub struct OceanParams {
@@ -423,7 +437,6 @@ pub fn update_ocean_mesh(
     mut surface: Query<(&OceanSurface, &mut Transform)>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<OceanMaterial>>,
-    wake: Option<Res<crate::wake::Wake>>,
 ) {
     let Ok((surf, mut tf)) = surface.single_mut() else {
         return;
@@ -442,37 +455,22 @@ pub fn update_ocean_mesh(
         }
     }
 
-    // Kielwasser in eine Textur um das Boot rendern (Hoehe, Schaum)
+    // Bug-/Heckwellen und Schaum aus der Simulation (wake.rs) als Textur
     let mut wake_rect = Vec4::ZERO;
-    if let Some(w) = wake.as_ref() {
-        let (center, r) = w.bounds();
-        let step = WAKE_SIZE / WAKE_N as f32;
-        let mid = Vec2::new(w.stern.x + w.bow.x, w.stern.y + w.bow.y) * 0.5;
-        let origin = ((mid - Vec2::splat(WAKE_SIZE * 0.5)) / step).round() * step;
+    let w = &ocean.wake;
+    if w.active {
         let mut bytes = vec![0u8; WAKE_N * WAKE_N * 8];
-        let mut any = false;
-        for y in 0..WAKE_N {
-            for x in 0..WAKE_N {
-                let p = origin + Vec2::new(x as f32 + 0.5, y as f32 + 0.5) * step;
-                if (p - center).length_squared() > r * r {
-                    continue;
-                }
-                let (h, foam) = w.sample(p.x, p.y, ocean.time);
-                if h == 0.0 && foam == 0.0 {
-                    continue;
-                }
-                any = true;
-                let i = (y * WAKE_N + x) * 8;
-                bytes[i..i + 2].copy_from_slice(&f16(h).to_le_bytes());
-                bytes[i + 2..i + 4].copy_from_slice(&f16(foam).to_le_bytes());
-            }
+        for (k, px) in bytes.chunks_exact_mut(8).enumerate() {
+            let (h, foam, bub) = w.texel(k);
+            px[0..2].copy_from_slice(&f16(h).to_le_bytes());
+            px[2..4].copy_from_slice(&f16(foam).to_le_bytes());
+            px[4..6].copy_from_slice(&f16(bub).to_le_bytes());
         }
         if let Some(img) = images.get_mut(&surf.wake) {
             img.data = Some(bytes);
         }
-        if any {
-            wake_rect = Vec4::new(origin.x, origin.y, WAKE_SIZE, 1.0);
-        }
+        // Texelmitte i liegt bei (origin + i) * dx
+        wake_rect = Vec4::new((w.origin.x as f32 - 0.5) * w.dx, (w.origin.y as f32 - 0.5) * w.dx, w.size(), 1.0);
     }
 
     let (hull, hull_size) = match boat.single() {

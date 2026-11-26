@@ -1039,6 +1039,11 @@ pub fn water_height(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
     coast.water_level(x, z) + ocean.height(x, z) * coast.wave_factor(x, z)
 }
 
+/// Wie `water_height`, aber ohne die Bug-/Heckwellen-Simulation (fuer Schiffe, die selbst Quelle sind).
+pub fn water_height_base(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
+    coast.water_level(x, z) + ocean.base_height(x, z) * coast.wave_factor(x, z)
+}
+
 pub fn water_vertical_velocity(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
     ocean.vertical_velocity(x, z) * coast.wave_factor(x, z)
 }

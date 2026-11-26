@@ -1,156 +1,544 @@
-//! Bug- und Heckwelle, Schaumspur (fuer das eigene Schiff).
+//! Bug- und Heckwellen, Kielwasser, Schaumspur: echte Wellensimulation statt nachgebildeter Muster.
 //!
-//! Alle 0,25 s merkt sich das Schiff Position, Fahrt und Breite (Spur der letzten 40 s). Beim Aufbau
-//! der Wasseroberflaeche (ocean.rs) ergibt das:
-//! - Schaum: weisse Spur, die mit dem Alter breiter wird und verblasst (folgt auch Kurven)
-//! - Kelvin-Wellenfeld hinter dem Heck: Querwellen (Wellenlaenge 2 pi v^2 / g) im 19,5-Grad-Keil und
-//!   divergierende Kaemme an den Keilraendern
-//! - Bugwelle: Aufstau vor und neben dem Bug
-//! Amplituden wachsen mit Fahrt und Schiffsgroesse.
-
-use std::collections::VecDeque;
+//! Verfahren (lineare Tiefwasserwellen, spektral geloest): Auf einem 512 x 512-Gitter, das mit dem
+//! eigenen Schiff mitfaehrt, werden Wasserhoehe h und Geschwindigkeitspotential phi gefuehrt. Jeder
+//! Rumpf wirkt als Druckverteilung auf die Oberflaeche (p / rho = g * Tauchtiefe). Pro Bild:
+//!   phi -= g * Tauchtiefe * dt                    (Druck der Ruempfe)
+//!   FFT -> jede Wellenkomponente dreht exakt mit omega = sqrt(g k) weiter -> inverse FFT
+//! Daraus entstehen von selbst, physikalisch richtig und abhaengig von der Geschwindigkeit:
+//! Bugwelle, Heckwelle, Quer- und Schraegwellen im Kelvin-Keil (19,5 Grad), Absenkung unter dem
+//! Rumpf, Ueberlagerung mehrerer Schiffe. Da jede Komponente exakt gedreht wird, ist das Verfahren
+//! fuer jede Bildzeit stabil.
+//!
+//! Zwei getrennte Felder: "eigen" (Wellen des eigenen Schiffs) und "fremd" (Wellen der KI-Schiffe).
+//! Die Grafik zeigt beide; die Physik des eigenen Bootes und der Tonnen spuert die fremden Wellen
+//! (das eigene Boot reitet nicht auf seiner eigenen Absenkung).
+//!
+//! Schaum: entsteht im Schraubenwasser hinter dem Heck, an steilen/brechenden Wellen und am Bug,
+//! bleibt an seiner Stelle im Wasser liegen, verlaeuft langsam und zerfaellt (Schaumspur).
 
 use bevy::prelude::*;
 
 use crate::boat::Boat;
-use crate::ocean::G;
+use crate::ocean::{Ocean, G};
+use crate::ocean_fft::{Fft, C};
+use crate::traffic::AiShip;
 
-const SAMPLE: f32 = 0.25;
-const KEEP: f32 = 40.0;
-/// Kelvin-Halbwinkel (19,47 Grad)
-const KELVIN_TAN: f32 = 0.3535;
+/// Gitterpunkte je Seite (Zweierpotenz)
+pub const WN: usize = 512;
+/// Breite des Daempfungsrands (Zellen): Wellen laufen dort aus, statt auf der Gegenseite
+/// wieder hereinzukommen
+const SPONGE: usize = 28;
 
+/// Ein Rumpf als Druckquelle.
 #[derive(Clone, Copy)]
-pub struct TrailPoint {
+pub struct Hull {
     pub pos: Vec2,
-    pub age: f32,
-    pub speed: f32,
-    pub beam: f32,
-}
-
-#[derive(Resource, Default)]
-pub struct Wake {
-    pub trail: VecDeque<TrailPoint>,
-    timer: f32,
-    /// aktuelle Lage
-    pub stern: Vec2,
-    pub bow: Vec2,
+    /// Vorausrichtung (x, z), normiert
     pub dir: Vec2,
-    pub speed: f32,
     pub length: f32,
     pub beam: f32,
+    /// wirksame Tauchtiefe (m)
+    pub draft: f32,
+    /// Fahrt voraus (m/s)
+    pub speed: f32,
 }
 
-pub fn record_wake(
+struct Field {
+    h: Vec<f32>,
+    phi: Vec<f32>,
+    buf: Vec<C>,
+}
+
+impl Field {
+    fn new() -> Self {
+        Self { h: vec![0.0; WN * WN], phi: vec![0.0; WN * WN], buf: vec![C::default(); WN * WN] }
+    }
+    fn clear(&mut self) {
+        self.h.fill(0.0);
+        self.phi.fill(0.0);
+    }
+}
+
+pub struct WakeSim {
+    /// Gitterweite (m)
+    pub dx: f32,
+    /// Weltzelle (Index) des Gitterpunkts (0, 0): Punkt (i, j) liegt bei ((origin + (i, j)) * dx)
+    pub origin: IVec2,
+    own: Field,
+    others: Field,
+    /// weisser Schaum (kurzlebig)
+    pub foam: Vec<f32>,
+    /// Luftblasen unter der Oberflaeche (tuerkis, lange sichtbar)
+    pub bubbles: Vec<f32>,
+    foam_tmp: Vec<f32>,
+    fft: Fft,
+    /// Daempfung je Gitterpunkt am Rand
+    sponge: Vec<f32>,
+    pub active: bool,
+}
+
+impl Default for WakeSim {
+    fn default() -> Self {
+        let mut sponge = vec![1.0f32; WN * WN];
+        for j in 0..WN {
+            for i in 0..WN {
+                let d = i.min(j).min(WN - 1 - i).min(WN - 1 - j);
+                if d < SPONGE {
+                    let t = (SPONGE - d) as f32 / SPONGE as f32;
+                    sponge[j * WN + i] = 1.0 - 0.12 * t * t;
+                }
+            }
+        }
+        Self {
+            dx: 0.5,
+            origin: IVec2::ZERO,
+            own: Field::new(),
+            others: Field::new(),
+            foam: vec![0.0; WN * WN],
+            bubbles: vec![0.0; WN * WN],
+            foam_tmp: vec![0.0; WN * WN],
+            fft: Fft::new(WN),
+            sponge,
+            active: false,
+        }
+    }
+}
+
+/// 2D-FFT (inverse Richtung, ohne Normierung), Zeilen parallel, Spalten per Transponieren.
+fn fft2(fft: &Fft, d: &mut [C], tmp: &mut Vec<C>) {
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 16);
+    let rows_per = WN.div_ceil(threads);
+    let run_rows = |d: &mut [C]| {
+        std::thread::scope(|sc| {
+            for chunk in d.chunks_mut(rows_per * WN) {
+                sc.spawn(move || {
+                    for row in chunk.chunks_exact_mut(WN) {
+                        fft.run(row);
+                    }
+                });
+            }
+        });
+    };
+    run_rows(d);
+    transpose(d, tmp);
+    run_rows(d);
+    transpose(d, tmp);
+}
+
+fn transpose(d: &mut [C], tmp: &mut Vec<C>) {
+    tmp.resize(WN * WN, C::default());
+    for j in 0..WN {
+        for i in 0..WN {
+            tmp[i * WN + j] = d[j * WN + i];
+        }
+    }
+    d.copy_from_slice(tmp);
+}
+
+impl WakeSim {
+    /// Weltposition des Gitterpunkts (i, j)
+    #[inline]
+    fn world(&self, i: usize, j: usize) -> Vec2 {
+        Vec2::new((self.origin.x + i as i32) as f32, (self.origin.y + j as i32) as f32) * self.dx
+    }
+
+    /// Kantenlaenge des Gitters (m)
+    pub fn size(&self) -> f32 {
+        WN as f32 * self.dx
+    }
+
+    /// Gitter auf neue Mitte verschieben (ganze Zellen), Neues mit 0 fuellen.
+    fn recenter(&mut self, center: Vec2) {
+        let c = IVec2::new((center.x / self.dx).round() as i32, (center.y / self.dx).round() as i32);
+        let new_origin = c - IVec2::splat(WN as i32 / 2);
+        let shift = new_origin - self.origin;
+        if shift == IVec2::ZERO {
+            return;
+        }
+        self.origin = new_origin;
+        if shift.x.unsigned_abs() as usize >= WN || shift.y.unsigned_abs() as usize >= WN {
+            self.own.clear();
+            self.others.clear();
+            self.foam.fill(0.0);
+            self.bubbles.fill(0.0);
+            return;
+        }
+        let mv = |v: &mut Vec<f32>, tmp: &mut Vec<f32>| {
+            tmp.clear();
+            tmp.resize(WN * WN, 0.0);
+            for j in 0..WN {
+                let sj = j as i32 + shift.y;
+                if sj < 0 || sj >= WN as i32 {
+                    continue;
+                }
+                for i in 0..WN {
+                    let si = i as i32 + shift.x;
+                    if si < 0 || si >= WN as i32 {
+                        continue;
+                    }
+                    tmp[j * WN + i] = v[sj as usize * WN + si as usize];
+                }
+            }
+            std::mem::swap(v, tmp);
+        };
+        let mut tmp = std::mem::take(&mut self.foam_tmp);
+        mv(&mut self.own.h, &mut tmp);
+        mv(&mut self.own.phi, &mut tmp);
+        mv(&mut self.others.h, &mut tmp);
+        mv(&mut self.others.phi, &mut tmp);
+        mv(&mut self.foam, &mut tmp);
+        mv(&mut self.bubbles, &mut tmp);
+        self.foam_tmp = tmp;
+    }
+
+    /// Tauchtiefen-Profil eines Rumpfs: voll im Mittelschiff, Bug spitz, weiche Raender (2 Zellen).
+    fn hull_depth(h: &Hull, p: Vec2, dx: f32) -> f32 {
+        let rel = p - h.pos;
+        let lz = rel.dot(h.dir); // voraus positiv
+        let lx = rel.perp_dot(h.dir);
+        let hl = h.length * 0.5;
+        let soft = (dx * 1.5).max(h.beam * 0.12);
+        if lz.abs() > hl + soft {
+            return 0.0;
+        }
+        // 0 = Heck, 1 = Bug
+        let t = ((lz / hl + 1.0) * 0.5).clamp(0.0, 1.0);
+        let bow = ((t - 0.55) / 0.45).max(0.0);
+        let hw = h.beam * 0.5 * (1.0 - bow * bow).max(0.02).sqrt();
+        let across = crate::ocean::smoothstep(hw + soft, hw - soft, lx.abs());
+        let along = crate::ocean::smoothstep(hl + soft, hl - soft, lz.abs());
+        // Rumpfquerschnitt: in der Mitte tief, zu den Seiten flacher
+        let section = 1.0 - (lx / (hw + soft)).powi(2) * 0.5;
+        h.draft * across * along * section.max(0.0)
+    }
+
+    fn apply_pressure(field: &mut Field, hulls: &[Hull], origin: IVec2, dx: f32, dt: f32) {
+        for h in hulls {
+            let r = h.length * 0.5 + h.beam + dx * 3.0;
+            let i0 = (((h.pos.x - r) / dx).floor() as i32 - origin.x).clamp(0, WN as i32 - 1) as usize;
+            let i1 = (((h.pos.x + r) / dx).ceil() as i32 - origin.x).clamp(0, WN as i32 - 1) as usize;
+            let j0 = (((h.pos.y - r) / dx).floor() as i32 - origin.y).clamp(0, WN as i32 - 1) as usize;
+            let j1 = (((h.pos.y + r) / dx).ceil() as i32 - origin.y).clamp(0, WN as i32 - 1) as usize;
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let p = Vec2::new((origin.x + i as i32) as f32, (origin.y + j as i32) as f32) * dx;
+                    let d = Self::hull_depth(h, p, dx);
+                    if d > 0.0 {
+                        field.phi[j * WN + i] -= G * d * dt;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Ein Zeitschritt fuer ein Feld (spektral exakt).
+    fn evolve(field: &mut Field, fft: &Fft, sponge: &[f32], dx: f32, dt: f32) {
+        let n = WN;
+        let mut tmp = Vec::new();
+        // h + i phi -> Vorwaerts-FFT ueber konjugierte Inverse
+        for k in 0..n * n {
+            field.buf[k] = C::new(field.h[k], -field.phi[k]);
+        }
+        fft2(fft, &mut field.buf, &mut tmp);
+        for c in field.buf.iter_mut() {
+            *c = c.conj();
+        }
+        // Spektren trennen (h, phi reell), drehen, wieder zusammensetzen
+        let dk = std::f32::consts::TAU / (n as f32 * dx);
+        let z = field.buf.clone();
+        // Zaehigkeit: sehr kurze Wellen verschwinden in Sekunden, lange laufen weit
+        let nu = 0.0025f32;
+        for m in 0..n {
+            let mm = if m < n / 2 { m as f32 } else { m as f32 - n as f32 };
+            let mi = (n - m) % n;
+            for l in 0..n {
+                let ll = if l < n / 2 { l as f32 } else { l as f32 - n as f32 };
+                let li = (n - l) % n;
+                let zk = z[m * n + l];
+                let zmk = z[mi * n + li].conj();
+                // H = (Z(k) + conj Z(-k)) / 2 ; P = (Z(k) - conj Z(-k)) / (2i)
+                let hk = zk.add(zmk).scale(0.5);
+                let pk = zk.sub(zmk).scale(0.5);
+                let pk = C::new(pk.im, -pk.re); // / i
+                let k = (ll * ll + mm * mm).sqrt() * dk;
+                let (h2, p2) = if k < 1e-6 {
+                    (hk, C::default())
+                } else {
+                    let w = (G * k).sqrt();
+                    let (s, c) = (w * dt).sin_cos();
+                    let damp = (-(nu * k * k + 0.01) * dt).exp();
+                    (
+                        hk.scale(c).add(pk.scale(k / w * s)).scale(damp),
+                        hk.scale(-w / k * s).add(pk.scale(c)).scale(damp),
+                    )
+                };
+                // Z' = H + i P
+                field.buf[m * n + l] = h2.add(p2.i());
+            }
+        }
+        fft2(fft, &mut field.buf, &mut tmp);
+        let norm = 1.0 / (n * n) as f32;
+        for k in 0..n * n {
+            let s = sponge[k];
+            field.h[k] = field.buf[k].re * norm * s;
+            field.phi[k] = field.buf[k].im * norm * s;
+        }
+    }
+
+    /// Schaum: Entstehung, Verlaufen, Zerfall.
+    fn update_foam(&mut self, hulls: &[Hull], dt: f32) {
+        // weisser Schaum zerfaellt in wenigen Sekunden, die Blasenspur bleibt lange
+        let decay = (-dt / 2.5).exp();
+        let n = WN;
+        let dx = self.dx;
+        // verlaufen (leichte Diffusion) und zerfallen
+        self.foam_tmp.clear();
+        self.foam_tmp.resize(n * n, 0.0);
+        let diff = (dt * 0.25 / (dx * dx)).min(0.2);
+        for j in 1..n - 1 {
+            for i in 1..n - 1 {
+                let k = j * n + i;
+                let f = self.foam[k];
+                let lap = self.foam[k - 1] + self.foam[k + 1] + self.foam[k - n] + self.foam[k + n] - 4.0 * f;
+                self.foam_tmp[k] = (f + lap * diff) * decay;
+            }
+        }
+        std::mem::swap(&mut self.foam, &mut self.foam_tmp);
+        // brechende Wellen: sehr steile Flanken erzeugen Schaum
+        for j in 1..n - 1 {
+            for i in 1..n - 1 {
+                let k = j * n + i;
+                let h = |k: usize| self.own.h[k] + self.others.h[k];
+                let gx = (h(k + 1) - h(k - 1)) / (2.0 * dx);
+                let gz = (h(k + n) - h(k - n)) / (2.0 * dx);
+                let steep = (gx * gx + gz * gz).sqrt();
+                // erst wirklich brechende Kaemme (Steigung > ~25 Grad) schaeumen
+                if steep > 0.45 {
+                    self.foam[k] = (self.foam[k] + (steep - 0.45) * 4.0 * dt).min(1.0);
+                }
+            }
+        }
+        // Schraubenwasser hinter dem Heck und Gischt am Bug
+        for hl in hulls {
+            if hl.speed < 0.6 {
+                continue;
+            }
+            let strength = (hl.speed / 7.0).min(1.0);
+            let half = hl.length * 0.5;
+            let wash_len = hl.beam * 1.5 + hl.speed * 0.35;
+            let r = half + wash_len + hl.beam;
+            let i0 = (((hl.pos.x - r) / dx).floor() as i32 - self.origin.x).clamp(0, n as i32 - 1) as usize;
+            let i1 = (((hl.pos.x + r) / dx).ceil() as i32 - self.origin.x).clamp(0, n as i32 - 1) as usize;
+            let j0 = (((hl.pos.y - r) / dx).floor() as i32 - self.origin.y).clamp(0, n as i32 - 1) as usize;
+            let j1 = (((hl.pos.y + r) / dx).ceil() as i32 - self.origin.y).clamp(0, n as i32 - 1) as usize;
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let p = self.world(i, j);
+                    let rel = p - hl.pos;
+                    let lz = rel.dot(hl.dir);
+                    let lx = rel.perp_dot(hl.dir).abs();
+                    let k = j * n + i;
+                    // hinter dem Spiegel: Breite waechst etwas nach hinten
+                    let behind = -half - lz;
+                    if behind > -hl.beam * 0.2 && behind < wash_len {
+                        let w = hl.beam * (0.42 + 0.25 * behind.max(0.0) / wash_len);
+                        if lx < w {
+                            let edge = 1.0 - (lx / w).powi(2);
+                            let along = 1.0 - (behind.max(0.0) / wash_len).powi(2);
+                            self.foam[k] = self.foam[k].max(strength * edge * along * 0.95);
+                        }
+                    }
+                    // Bug: Gischtsaum entlang der vorderen Wasserlinie (nur bei Fahrt)
+                    let t = ((lz / half + 1.0) * 0.5).clamp(0.0, 1.0);
+                    if t > 0.6 && lz < half + hl.beam * 0.3 {
+                        let bow = ((t - 0.55) / 0.45).max(0.0);
+                        let hw = hl.beam * 0.5 * (1.0 - bow * bow).max(0.02).sqrt();
+                        let d = (lx - hw).abs();
+                        if d < hl.beam * 0.25 + dx {
+                            let a = (1.0 - d / (hl.beam * 0.25 + dx)) * strength * (t - 0.6) * 2.5;
+                            self.foam[k] = self.foam[k].max(a.min(0.9));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn update_bubbles(&mut self, dt: f32) {
+        let decay_b = (-dt / 25.0).exp();
+        for (b, f) in self.bubbles.iter_mut().zip(&self.foam) {
+            *b = (*b * decay_b).max(*f);
+        }
+    }
+
+    /// Ganzer Schritt: Gitter nachfuehren, Druck, Wellen, Schaum.
+    pub fn step(&mut self, center: Vec2, dx: f32, own: &[Hull], others: &[Hull], dt: f32) {
+        if (dx - self.dx).abs() > 1e-3 || !self.active {
+            self.dx = dx;
+            self.origin = IVec2::new((center.x / dx).round() as i32, (center.y / dx).round() as i32) - IVec2::splat(WN as i32 / 2);
+            self.own.clear();
+            self.others.clear();
+            self.foam.fill(0.0);
+            self.bubbles.fill(0.0);
+            self.active = true;
+        }
+        self.recenter(center);
+        let dt = dt.clamp(0.0, 0.05);
+        if dt <= 0.0 {
+            return;
+        }
+        Self::apply_pressure(&mut self.own, own, self.origin, self.dx, dt);
+        Self::apply_pressure(&mut self.others, others, self.origin, self.dx, dt);
+        let (fft, sponge, dx) = (&self.fft, &self.sponge, self.dx);
+        let (a, b) = (&mut self.own, &mut self.others);
+        std::thread::scope(|sc| {
+            sc.spawn(|| Self::evolve(a, fft, sponge, dx, dt));
+            Self::evolve(b, fft, sponge, dx, dt);
+        });
+        let mut all: Vec<Hull> = own.to_vec();
+        all.extend_from_slice(others);
+        self.update_foam(&all, dt);
+        self.update_bubbles(dt);
+    }
+
+    fn bilinear(&self, f: &[f32], x: f32, z: f32) -> f32 {
+        if !self.active {
+            return 0.0;
+        }
+        let u = x / self.dx - self.origin.x as f32;
+        let v = z / self.dx - self.origin.y as f32;
+        if u < 0.0 || v < 0.0 || u >= (WN - 1) as f32 || v >= (WN - 1) as f32 {
+            return 0.0;
+        }
+        let (i, j) = (u as usize, v as usize);
+        let (tx, tz) = (u - i as f32, v - j as f32);
+        let k = j * WN + i;
+        let top = f[k] + (f[k + 1] - f[k]) * tx;
+        let bot = f[k + WN] + (f[k + WN + 1] - f[k + WN]) * tx;
+        top + (bot - top) * tz
+    }
+
+    pub fn own_max(&self) -> f32 {
+        self.own.h.iter().fold(0.0f32, |m, v| m.max(v.abs()))
+    }
+
+    /// Hoehe der fremden Wellen (fuer Physik des eigenen Bootes und der Tonnen).
+    pub fn others_height(&self, x: f32, z: f32) -> f32 {
+        self.bilinear(&self.others.h, x, z)
+    }
+
+    /// Fuer die Grafik: Gesamthoehe und Schaum je Gitterpunkt.
+    pub fn texel(&self, k: usize) -> (f32, f32, f32) {
+        (self.own.h[k] + self.others.h[k], self.foam[k], self.bubbles[k])
+    }
+}
+
+/// Eigene Fahrt und KI-Schiffe als Druckquellen eintragen und die Simulation weiterrechnen.
+pub fn step_wake(
     time: Res<Time>,
-    mut wake: ResMut<Wake>,
+    mut ocean: ResMut<Ocean>,
     boat: Query<(&Transform, &Boat)>,
+    ships: Query<&AiShip>,
     player: Res<crate::ships::PlayerShip>,
 ) {
     let Ok((tf, b)) = boat.single() else {
         return;
     };
     let dt = time.delta_secs();
-    let (length, beam) = player.current.as_ref().map(|t| (t.length, t.beam)).unwrap_or((6.5, 2.4));
     let f = tf.forward();
     let dir = Vec2::new(f.x, f.z).normalize_or(Vec2::NEG_Y);
-    let p = Vec2::new(tf.translation.x, tf.translation.z);
-    let v = Vec2::new(b.velocity.x, b.velocity.z);
-    // nur Fahrt voraus erzeugt Wellen (rueckwaerts kaum)
-    let speed = v.dot(dir).max(0.0);
-    wake.stern = p - dir * length * 0.5;
-    wake.bow = p + dir * length * 0.5;
-    wake.dir = dir;
-    wake.speed = speed;
-    wake.length = length;
-    wake.beam = beam;
-    for t in wake.trail.iter_mut() {
-        t.age += dt;
-    }
-    while wake.trail.front().is_some_and(|t| t.age > KEEP) {
-        wake.trail.pop_front();
-    }
-    wake.timer += dt;
-    if wake.timer >= SAMPLE {
-        wake.timer = 0.0;
-        if speed > 0.5 {
-            let stern = wake.stern;
-            wake.trail.push_back(TrailPoint { pos: stern, age: 0.0, speed, beam });
-        }
+    let pos = Vec2::new(tf.translation.x, tf.translation.z);
+    let speed = Vec2::new(b.velocity.x, b.velocity.z).dot(dir);
+    let (length, beam, draft) = player.current.as_ref().map(|t| (t.length, t.beam, t.draft)).unwrap_or((6.5, 2.4, 0.45));
+    // Gleitboot: bei Fahrt hebt sich der Rumpf heraus (weniger Verdraengung, schmaler Abdruck)
+    let planing = if length < 15.0 { crate::ocean::smoothstep(4.0, 10.0, speed) } else { 0.0 };
+    let own = [Hull {
+        pos,
+        dir,
+        length: length * (1.0 - planing * 0.25),
+        beam,
+        // Gleitboot: Druckspitze an der Spritzwurzel, wirksam tiefer als der Ruhetiefgang
+        draft: draft * (1.0 + planing * 0.6),
+        speed: speed.max(0.0),
+    }];
+    // Gitterweite nach Schiffsgroesse: das Motorboot braucht feine Zellen, ein Frachter nicht
+    let dx = (length / 13.0).clamp(0.5, 3.0);
+    let range = WN as f32 * dx * 0.5;
+    let others: Vec<Hull> = ships
+        .iter()
+        .filter(|s| (s.pos() - pos).length() < range + s.length)
+        .map(|s| Hull {
+            pos: s.pos(),
+            dir: Vec2::new(s.heading().sin(), -s.heading().cos()),
+            length: s.length,
+            beam: s.beam,
+            draft: (s.length * 0.05).clamp(0.6, 8.0) * 0.8,
+            speed: s.speed(),
+        })
+        .collect();
+    ocean.wake.step(pos, dx, &own, &others, dt);
+    if std::env::var("MARITIM_WAKE_DEBUG").is_ok() {
+        let m = ocean.wake.own_max();
+        info!("Kielwasser: v {speed:.1} m/s, max Hoehe {m:.2} m, dx {dx:.2}");
     }
 }
 
-impl Wake {
-    /// Hoehenaenderung und Schaumanteil (0..1) am Punkt (x, z).
-    pub fn sample(&self, x: f32, z: f32, time: f32) -> (f32, f32) {
-        if self.speed < 0.3 && self.trail.is_empty() {
-            return (0.0, 0.0);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Motorboot faehrt 30 s geradeaus: es muessen Wellen entstehen, die ueberwiegend im
+    /// Kelvin-Keil hinter dem Heck liegen, und die Rumpfabsenkung muss etwa der Tauchtiefe entsprechen.
+    #[test]
+    fn kelvin_keil_entsteht() {
+        keil(6.0, 6.5, 0.35, true);
+    }
+
+    #[test]
+    #[ignore]
+    fn kelvin_schnell() {
+        keil(12.0, 4.9, 0.31, false);
+    }
+
+    fn keil(speed: f32, length: f32, draft: f32, check: bool) {
+        let mut sim = WakeSim::default();
+        let dt = 1.0 / 60.0;
+        let mut pos = Vec2::ZERO;
+        let dir = Vec2::new(0.0, -1.0);
+        for _ in 0..(20.0 / dt) as usize {
+            pos += dir * speed * dt;
+            let hull = Hull { pos, dir, length, beam: 2.4, draft, speed };
+            sim.step(pos, 0.5, &[hull], &[], dt);
         }
-        let p = Vec2::new(x, z);
-        let mut h = 0.0;
-        let mut foam: f32 = 0.0;
-        let size = (self.length / 20.0).clamp(0.3, 3.0);
-        // Kelvin-Feld hinter dem Heck (gerade Fahrt angenommen)
-        let rel = p - self.stern;
-        let s = -rel.dot(self.dir); // Abstand hinter dem Heck
-        let y = rel.perp_dot(self.dir).abs();
-        if self.speed > 0.5 && s > 0.0 && s < 400.0 {
-            let lambda = (std::f32::consts::TAU * self.speed * self.speed / G).max(0.5);
-            let k = std::f32::consts::TAU / lambda;
-            let amp = (0.06 * self.speed * size.sqrt()).min(1.0);
-            let edge = s * KELVIN_TAN;
-            let decay = (-s / (25.0 * lambda + 30.0)).exp();
-            if y < edge + 3.0 {
-                // Querwellen innerhalb des Keils
-                let inside = 1.0 - (y / (edge + 1.0)).clamp(0.0, 1.0).powi(2);
-                h += amp * 0.6 * inside * decay * (k * s - time * 0.0).cos();
-                // divergierende Kaemme am Keilrand
-                let w = 2.0 + 0.08 * s;
-                let ridge = (-((y - edge) * (y - edge)) / (w * w)).exp();
-                let crest = (k * (s + y) * 0.7).cos();
-                h += amp * ridge * decay * crest;
-                // leichte Schaumkaemme auf den Keilraendern nahe am Heck
-                if crest > 0.6 {
-                    foam = foam.max(ridge * (crest - 0.6) * 2.0 * (-s / 60.0).exp() * (self.speed / 10.0).min(1.0) * 0.6);
+        let mut max_in = 0.0f32;
+        let mut max_out = 0.0f32;
+        let mut under = 0.0f32;
+        for j in 0..WN {
+            for i in 0..WN {
+                let p = sim.world(i, j);
+                let rel = p - pos;
+                let behind = -rel.dot(dir) - 3.25;
+                let side = rel.perp_dot(dir).abs();
+                let h = sim.own.h[j * WN + i];
+                if rel.length() < 0.5 {
+                    under = h;
+                }
+                if behind > 10.0 && behind < 80.0 {
+                    if side < behind * 0.36 + 2.0 {
+                        max_in = max_in.max(h.abs());
+                    } else if side > behind * 0.5 + 6.0 {
+                        max_out = max_out.max(h.abs());
+                    }
                 }
             }
         }
-        // Bugwelle: Aufstau am Bug, seitlich nach hinten auslaufend
-        if self.speed > 0.5 {
-            let rb = p - self.bow;
-            let along = rb.dot(self.dir);
-            let side = rb.perp_dot(self.dir).abs();
-            let r = self.beam * 0.6 + 1.0;
-            let d2 = along * along + (side - self.beam * 0.5).max(0.0).powi(2);
-            h += (0.04 * self.speed * size).min(1.0) * (-d2 / (r * r)).exp();
+        println!("v {speed}: Absenkung unter dem Rumpf {under:.3} m, Keil {max_in:.3} m, ausserhalb {max_out:.3} m");
+        if !check {
+            return;
         }
-        // Schaumspur
-        for t in self.trail.iter().rev() {
-            let w = t.beam * 0.5 + t.age * 0.6;
-            let d2 = p.distance_squared(t.pos);
-            if d2 > (w * 3.0) * (w * 3.0) {
-                continue;
-            }
-            // hell direkt am Heck, nach ~5 s nur noch Schlieren
-            let fade = (-t.age / 5.0).exp() * 0.85 + 0.15 * (1.0 - t.age / KEEP).max(0.0);
-            let strength = (t.speed / 8.0).min(1.0);
-            // Streifen/Schlieren statt gleichmaessiger Flaeche
-            let streak = 0.55 + 0.45 * ((x * 0.9 + z * 0.37).sin() * (x * 0.23 - z * 0.81).cos() + (x * 2.1 - z * 1.7).sin() * 0.5);
-            foam = foam.max((-d2 / (w * w)).exp() * fade * strength * streak.clamp(0.0, 1.0));
-        }
-        (h, foam.min(1.0))
-    }
-
-    /// Ausdehnung, in der sich die Berechnung lohnt (Mitte, Radius).
-    pub fn bounds(&self) -> (Vec2, f32) {
-        let r = 60.0 + self.speed * 40.0 + self.length * 3.0;
-        let mut lo = self.bow.min(self.stern);
-        let mut hi = self.bow.max(self.stern);
-        for t in &self.trail {
-            lo = lo.min(t.pos);
-            hi = hi.max(t.pos);
-        }
-        let c = (lo + hi) * 0.5;
-        (c, (hi - lo).length() * 0.5 + r)
+        assert!(max_in > 0.03, "keine Wellen im Keil: {max_in}");
+        assert!(max_in > max_out * 2.0, "Wellen nicht im Kelvin-Keil: innen {max_in} aussen {max_out}");
+        assert!(under < -0.1, "keine Absenkung unter dem Rumpf: {under}");
     }
 }

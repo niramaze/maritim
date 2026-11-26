@@ -204,9 +204,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Kielwasser: Steigung numerisch, Schaum aus der Textur
     var wake_foam = 0.0;
+    var wake_bub = 0.0;
     let wuv = wake_uv(p);
     if in_wake(wuv) {
-        let e = 1.0 / 128.0;
+        let e = 1.0 / 512.0;
         let w = textureSample(wake_tex, wake_samp, wuv);
         let wx = textureSample(wake_tex, wake_samp, wuv + vec2<f32>(e, 0.0)).x;
         let wz = textureSample(wake_tex, wake_samp, wuv + vec2<f32>(0.0, e)).x;
@@ -214,6 +215,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         n.x -= (wx - w.x) / step;
         n.z -= (wz - w.x) / step;
         wake_foam = w.y;
+        wake_bub = w.z;
     }
     n = normalize(n);
 
@@ -244,7 +246,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let foam = clamp(max(coverage, wake_cov), 0.0, 1.0) * 0.92;
     density = max(density, wf_c);
     // Blasen unter der Oberflaeche: tuerkis aufgehellt, wo Schaum ist oder war
-    let bubbles = clamp(density * 1.4, 0.0, 1.0);
+    let bubbles = clamp(max(density * 1.4, wake_bub * 0.9), 0.0, 1.0);
 
     // Wasserfarbe: tief dunkel, flach heller/gruenlicher
     var col = mix(ocean.shallow.rgb, ocean.deep.rgb, smoothstep(0.5, 14.0, g.x));

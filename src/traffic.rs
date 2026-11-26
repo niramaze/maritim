@@ -11,7 +11,7 @@ use bevy::sprite::Anchor;
 use crate::boat::Boat;
 use crate::chart::nav::ChartGizmos;
 use crate::chart::{layer, to_chart, ChartView};
-use crate::coast::{water_height, Coast};
+use crate::coast::{water_height_base, Coast};
 use crate::geo;
 use crate::missions::snap_to_water;
 use crate::ocean::Ocean;
@@ -36,6 +36,18 @@ pub struct AiShip {
     pos: Vec2,
     wait: f32,
     dwell: f32,
+}
+
+impl AiShip {
+    pub fn pos(&self) -> Vec2 {
+        self.pos
+    }
+    pub fn heading(&self) -> f32 {
+        self.heading
+    }
+    pub fn speed(&self) -> f32 {
+        self.speed
+    }
 }
 
 #[derive(Component)]
@@ -314,7 +326,8 @@ pub fn move_traffic(
         let step = fwd * s.speed * dt;
         s.pos += step;
         // auf der Welle liegen (kleine Schiffe bewegen sich mehr)
-        let h = water_height(&ocean, &coast, s.pos.x, s.pos.y);
+        // ohne Wellen der Simulation: dort liegt die eigene Rumpfabsenkung (Schiff saenke sonst ein)
+        let h = water_height_base(&ocean, &coast, s.pos.x, s.pos.y);
         let bob = (6.0 / s.length.max(6.0)).min(1.0);
         tf.translation = Vec3::new(s.pos.x, h * bob, s.pos.y);
         tf.rotation = Quat::from_rotation_y(-s.heading);

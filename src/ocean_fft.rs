@@ -24,51 +24,51 @@ const G: f32 = 9.81;
 const FETCH: f32 = 50_000.0;
 
 #[derive(Clone, Copy, Default)]
-struct C {
-    re: f32,
-    im: f32,
+pub(crate) struct C {
+    pub re: f32,
+    pub im: f32,
 }
 
 impl C {
     #[inline]
-    fn new(re: f32, im: f32) -> Self {
+    pub fn new(re: f32, im: f32) -> Self {
         Self { re, im }
     }
     #[inline]
-    fn mul(self, o: C) -> C {
+    pub fn mul(self, o: C) -> C {
         C::new(self.re * o.re - self.im * o.im, self.re * o.im + self.im * o.re)
     }
     #[inline]
-    fn add(self, o: C) -> C {
+    pub fn add(self, o: C) -> C {
         C::new(self.re + o.re, self.im + o.im)
     }
     #[inline]
-    fn sub(self, o: C) -> C {
+    pub fn sub(self, o: C) -> C {
         C::new(self.re - o.re, self.im - o.im)
     }
     #[inline]
-    fn conj(self) -> C {
+    pub fn conj(self) -> C {
         C::new(self.re, -self.im)
     }
     #[inline]
-    fn scale(self, s: f32) -> C {
+    pub fn scale(self, s: f32) -> C {
         C::new(self.re * s, self.im * s)
     }
     /// Multiplikation mit i
     #[inline]
-    fn i(self) -> C {
+    pub fn i(self) -> C {
         C::new(-self.im, self.re)
     }
 }
 
 /// Radix-2-FFT (inverse Richtung, ohne Normierung: f(x) = Summe F(k) e^{+ikx}).
-struct Fft {
+pub(crate) struct Fft {
     rev: Vec<usize>,
     tw: Vec<C>,
 }
 
 impl Fft {
-    fn new(n: usize) -> Self {
+    pub fn new(n: usize) -> Self {
         let bits = n.trailing_zeros();
         let rev = (0..n).map(|i| i.reverse_bits() >> (usize::BITS - bits)).collect();
         let tw = (0..n / 2)
@@ -80,7 +80,7 @@ impl Fft {
         Self { rev, tw }
     }
 
-    fn run(&self, d: &mut [C]) {
+    pub fn run(&self, d: &mut [C]) {
         let n = d.len();
         for i in 0..n {
             let j = self.rev[i];
