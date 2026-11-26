@@ -35,3 +35,4 @@ steg = 2:goto:54.338274,10.169076,322;2.5:cam:120,0.2,14;5:shot:s1_steg;6:quit
 leuchtturm = 2:goto:54.4985,10.2725,45;2.5:cam:0,0.15,25;3:shot:lt1_tag;3.5:N;3.6:N;3.7:N;4:shot:lt2;5.5:shot:lt3;7:shot:lt4;8:quit
 bruecke = 2:goto:54.3190,10.1375,200;2.5:cam:0,0.12,25;5:shot:b1_hoern;6:quit
 himmel = 2:goto:54.4600,10.2400,95;2.5:cam:0,0.0,12;3:shot:h0_tag;3.2:N;3.3:N;5:shot:h1_mond_sterne;5.5:V;6:look:0,0.7;8:shot:h2_sterne;9:quit
+welle = 1:W+20;8:cam:20,0.35,35;10:shot:w1_heck;10.5:cam:150,0.25,30;12:shot:w2_seite;12.5:cam:25,0.3,350;14:shot:w3_weit;15:quit

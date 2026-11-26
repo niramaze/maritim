@@ -30,7 +30,7 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **Feineres Gelände** an Land (Copernicus DEM, 30 m) statt EMODnet (~100 m)
 - [x] **Gebäude aus OSM** (Grundriss + Höhe) – Kiel, Laboe, Friedrichsort, Holtenau, Leuchttürme in echter Form
 - [x] **Kaimauern, Molen und Brücken in 3D** (Stege mit Planken/Pfählen, Molen, Kais; Brücken noch offen) (die Linien haben wir schon)
-- [ ] **Realistischer Ozean:** FFT-Wellen (Tessendorf), Schaumkronen, Gischt, Heckwelle, Bugwelle
+- [x] **Realistischer Ozean:** Heckwelle (Kelvin-Keil), Bugwelle, Schaumspur (FFT-Wellen, Gischt noch offen)
 - [x] **Himmel:** physikalische Atmosphäre, Sterne (drehen mit der Sternzeit), Mond mit Phase und Mondlicht (Wolken noch offen)
 - [x] **Echter Sonnenstand** nach Datum und Position
 - [ ] **Wetter:** Regen, Nebel (mit eingeschränkter Sicht), Wind

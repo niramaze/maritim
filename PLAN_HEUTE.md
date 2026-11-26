@@ -42,7 +42,7 @@ Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → 
 **Rest bis 15:00 (Plan 10:50):**
 | Zeit | Punkt | Risiken |
 |---|---|---|
-| 10:50 | O1 Ozean: Bug- und Heckwelle, Schaumspur hinter dem Schiff | Shader/Mesh-Kosten; nur nahe Kamera |
+| 10:50 ✔ 10:53 | O1 Ozean: Bug- und Heckwelle, Schaumspur hinter dem Schiff | Shader/Mesh-Kosten; nur nahe Kamera |
 | 11:40 | V1 Verkehr + Aufträge in allen Regionen (OSM-Fährlinien, Anleger/Orte als Ziele) | Routen über Land → nur Stücke im Wasser |
 | 12:30 | F1 Fernglas (Taste Z, Zoom am Steuerstand und zu Fuß) | – |
 | 12:45 | W1 Wetter: Nebel (Sichtweite) und Regen | Partikelzahl/VRAM |

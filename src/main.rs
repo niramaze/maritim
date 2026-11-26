@@ -38,6 +38,7 @@ mod sky;
 mod sound;
 mod traffic;
 mod vegetation;
+mod wake;
 mod walk;
 
 use bevy::prelude::*;
@@ -128,6 +129,8 @@ fn main() {
         .add_systems(Startup, savegame::spawn_toast)
         .add_systems(Startup, traffic::spawn_traffic)
         .init_resource::<ships::PlayerShip>()
+        .init_resource::<wake::Wake>()
+        .add_systems(Update, wake::record_wake.after(boat::boat_physics).before(ocean::update_ocean_mesh))
         .add_systems(Update, ships::switch_ship.before(boat::boat_physics))
         .add_systems(
             Update,

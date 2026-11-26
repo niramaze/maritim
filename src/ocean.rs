@@ -256,7 +256,9 @@ pub fn update_ocean_mesh(
     boat: Query<&Transform, (With<Boat>, Without<OceanSurface>)>,
     mut surface: Query<(&OceanSurface, &mut Transform)>,
     mut meshes: ResMut<Assets<Mesh>>,
+    wake: Option<Res<crate::wake::Wake>>,
 ) {
+    let wake_bounds = wake.as_ref().map(|w| w.bounds());
     let Ok((surf, mut tf)) = surface.single_mut() else {
         return;
     };
@@ -274,17 +276,38 @@ pub fn update_ocean_mesh(
     for p in &surf.local_xz {
         let (wx, wz) = (cx + p.x, cz + p.y);
         let depth = coast.depth(wx, wz);
-        colors.push(water_color(depth));
+        // Bug-/Heckwelle und Schaum (wake.rs), nur im Bereich der Spur
+        let (wake_h, foam) = match (&wake, wake_bounds) {
+            (Some(w), Some((c, r))) if (Vec2::new(wx, wz) - c).length_squared() < r * r => w.sample(wx, wz, ocean.time),
+            _ => (0.0, 0.0),
+        };
+        let mut col = water_color(depth);
+        if foam > 0.01 {
+            for k in 0..3 {
+                col[k] += (0.85 - col[k]) * foam * 0.85;
+            }
+        }
+        colors.push(col);
         // Gleiche Daempfung wie in der Physik (coast::water_height)
         let fade = (1.0 - smoothstep(FADE_START, FADE_END, p.length())) * coast.wave_factor(wx, wz);
-        if fade <= 0.0 {
+        if fade <= 0.0 && wake_h == 0.0 {
             positions.push([p.x, 0.0, p.y]);
             normals.push([0.0, 1.0, 0.0]);
             continue;
         }
         let (h, gx, gz) = ocean.height_and_gradient(wx, wz);
-        positions.push([p.x, h * fade, p.y]);
-        let n = Vec3::new(-gx * fade, 1.0, -gz * fade).normalize();
+        // Steigung der Spurwellen numerisch (nur wo sie wirken)
+        let (wgx, wgz) = match (&wake, wake_h != 0.0) {
+            (Some(w), true) => {
+                let e = 0.5;
+                let hx = w.sample(wx + e, wz, ocean.time).0;
+                let hz = w.sample(wx, wz + e, ocean.time).0;
+                ((hx - wake_h) / e, (hz - wake_h) / e)
+            }
+            _ => (0.0, 0.0),
+        };
+        positions.push([p.x, h * fade + wake_h, p.y]);
+        let n = Vec3::new(-gx * fade - wgx, 1.0, -gz * fade - wgz).normalize();
         normals.push(n.to_array());
     }
 
