@@ -12,6 +12,7 @@
 
 pub mod base;
 pub mod declutter;
+mod destinations;
 mod europe;
 mod features;
 pub mod lines;
@@ -129,6 +130,7 @@ impl Plugin for ChartPlugin {
         app.init_resource::<overlay::TrackHistory>()
             .add_plugins(nav::NavPlugin)
             .add_plugins(night::NightPlugin)
+            .add_plugins(destinations::DestinationsPlugin)
             .insert_resource(sectors::load())
             .add_systems(Update, sectors::draw_sectors.after(display))
             .add_systems(Startup, setup_chart)

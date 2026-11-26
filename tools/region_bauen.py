@@ -440,6 +440,26 @@ def main():
         print(r.stdout[-2000:])
         if r.returncode != 0:
             failed.append(tool)
+    if name == "auto":
+        # Name aus OSM: Hauptgewaesser, sonst naechster Ort aus der Seekarte
+        name = (main_poly or {}).get("name") or ""
+        chart = ROOT / f"{prefix}.chart"
+        if not name and chart.exists():
+            best = None
+            for ln in chart.read_text(encoding="utf-8").splitlines():
+                f = ln.split("|")
+                if len(f) >= 5 and f[0] == "P" and f[4]:  # P|art|breite|laenge|name
+                    try:
+                        d = math.dist((float(f[2]), float(f[3])), start)
+                    except ValueError:
+                        continue
+                    if best is None or d < best[0]:
+                        best = (d, f[4])
+            name = best[1] if best else ""
+        name = name or ("Küste" if sea else "See")
+        txt = (rdir / "region.txt").read_text(encoding="utf-8").replace("name = auto", f"name = {name}")
+        (rdir / "region.txt").write_text(txt, encoding="utf-8")
+        print(f"  Name: {name}")
     print("5/5 fertig" + (f" - fehlgeschlagen: {', '.join(failed)} (neu starten setzt fort)" if failed else ""))
     print(f"Starten:  MARITIM_REGION={rid} target/debug/maritim")
 

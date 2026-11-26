@@ -33,6 +33,8 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 26. **Stabilität** nach Speicher-Änderungen mit mindestens 3 Läufen hintereinander prüfen (ein Erfolg beweist nichts).
 27. **Größenskalierung:** Wird eine Formel auf andere Schiffsgrößen übertragen, jeden Summanden/Beiwert einzeln prüfen (nicht nur den offensichtlichen).
 28. **Vor jedem Build/Test freien Speicher prüfen** (Zusage frei > 3 GB). Darunter erst Ursache suchen (fremde Programme nicht ohne Rückfrage beenden).
+29. **Pfade für Prozesse/Ordner immer absolut machen** (`canonicalize`), bevor man `parent()` nimmt oder sie als Arbeitsordner übergibt. „No such file“ beim Start eines Prozesses kann auch der Arbeitsordner sein.
+30. **Nie `pkill -f <Text>`** mit Text, der in der eigenen Befehlszeile steht – erst `pgrep -af`, dann `kill <PID>`.
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
@@ -55,6 +57,9 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 | 14 | 25.11. | PowerShell-Ersetzung tat nichts („Invoke-History“) | Hilfsfunktion hieß `R` = eingebauter Alias | Edit-Werkzeug verwenden | 4 |
 | 15 | 25.11. | `fetch_sectors.py`: KeyError 'lat' | Overpass `out tags` gibt keine Koordinaten aus | `out body` | 15 |
 | 16 | 25.11. | Sitzung brach ab: Build und Download liefen weiter, ihre Ausgabe war verloren | Ausgabe ging nur an die Sitzung, nicht in eine Datei | Wartejob übernimmt den alten Build; Download neu mit `-u` | 16 |
+| 37 | 26.11. | `pkill -f "region_bauen.py zuerichsee"` beendete die eigene Shell (Exit 144) | `-f` vergleicht die ganze Befehlszeile – auch die der Shell, die pkill aufruft | Prozesse per `pgrep -af` auflisten und gezielt mit `kill <PID>` beenden | 30 |
+| 36 | 26.11. | Gebäude für Türlersee nach 15 min abgebrochen; Hauptserver „502 at capacity“, private.coffee/kumi hängen 2 min ohne Antwort | Serverliste veraltet, Werkzeuge hatten eigene Listen | eine Liste in `region_env.py` (mail.ru, Hauptserver; Schweiz: overpass.osm.ch zuerst); Server vorher mit kleiner Abfrage testen | 7 |
+| 35 | 26.11. | Regionsaufbau aus dem Spiel: „python3 nicht startbar: No such file or directory“ | Projektordner aus relativem Pfad `tools/region_bauen.py` abgeleitet → Großvater = leerer Pfad → `current_dir("")` scheitert (Meldung klingt nach fehlendem Programm) | Pfad erst `canonicalize`n | 29 |
 | 33 | 26.11. | Overpass antwortet mit HTTP 406 „Not Acceptable“ | Anfragen ohne aussagekräftigen User-Agent werden inzwischen abgelehnt (curl/Python-Standard) | `tools/region_env.py`: gemeinsamer `USER_AGENT` + `overpass()` mit Wiederholung, Pause und Ersatz-Servern für alle Werkzeuge | 7 |
 | 34 | 26.11. | Gebäude-Download (Türlersee) hing >10 min an einem Overpass-Server (Verbindung halb geschlossen, Zeitlimit 900 s je Server) | Zeitlimit pro Server viel zu lang für kleine Ausschnitte | Zeitlimit nach Ausschnittgröße; Werkzeug-Ausgabe immer zusätzlich in `assets/regions/<id>/bauen.log` (Regel 16) | 7, 16 |
 | 32 | 26.11. | (beim Umzug vorab erkannt) Linux-PC: `alsa`, `libudev`, `wayland`, `x11` fehlen für den Build; Git zeigte 6 Dateien als geändert | Bazzite ist schreibgeschützt (keine `-devel`-Pakete); ZIP vom Laptop hatte CRLF-Zeilenenden | Bauen in Distrobox `devbox` (Fedora, Pakete dort installiert), Spiel läuft auf dem Host; `git checkout -- .` (nur Zeilenenden). Luftbilder auf 1024 px gestellt, gemessen ~1,5 GB von 8 GB | 28 |

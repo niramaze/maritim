@@ -112,6 +112,17 @@ fn land_tint(h: f32) -> Vec3 {
     }
 }
 
+/// Europa-Hoehenraster fuer die Zielwahl (destinations.rs): Wasser oder Land an einer Stelle?
+#[derive(Resource)]
+pub struct EuropeGrid(Grid);
+
+impl EuropeGrid {
+    /// Wassertiefe in Metern (positiv) oder None an Land / ausserhalb.
+    pub fn water_depth(&self, lat: f64, lon: f64) -> Option<f32> {
+        self.0.sample(lat, lon).filter(|h| *h < 0.0).map(|h| -h)
+    }
+}
+
 pub fn spawn_europe(commands: &mut Commands, a: &mut Assets2d) {
     let started = std::time::Instant::now();
     let Some(grid) = Grid::load() else {
@@ -187,6 +198,7 @@ pub fn spawn_europe(commands: &mut Commands, a: &mut Assets2d) {
         layer(),
     ));
 
+    commands.insert_resource(EuropeGrid(grid));
     spawn_sea_names(commands);
     let cities = spawn_cities(commands, a);
     println!(

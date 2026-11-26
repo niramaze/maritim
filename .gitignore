@@ -10,3 +10,6 @@ __pycache__/
 /fotos/
 /*.log
 /assets/dop/*.png
+/assets/regions/*/bauen.log
+/assets/regions/*/*_sat.jpg
+/region_aktiv.txt

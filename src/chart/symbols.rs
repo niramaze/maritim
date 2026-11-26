@@ -429,6 +429,14 @@ pub fn dot_image() -> Image {
     cv.image()
 }
 
+/// Gefuellter Punkt mit dunklem Rand; die Fuellung (weiss) wird per Sprite-Farbe eingefaerbt.
+pub fn fill_dot_image() -> Image {
+    let mut cv = Canvas::new();
+    cv.paint(|p| (p.distance(Vec2::splat(0.5)) < 0.46).then_some([0.15, 0.15, 0.15, 1.0]));
+    cv.paint(|p| (p.distance(Vec2::splat(0.5)) < 0.34).then_some([1.0, 1.0, 1.0, 1.0]));
+    cv.image()
+}
+
 /// Eigenes Schiff: Umriss mit Bug nach oben.
 pub fn ship_image() -> Image {
     let hull = Shape::Poly(vec![

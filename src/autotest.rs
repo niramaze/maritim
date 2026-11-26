@@ -99,6 +99,7 @@ fn key(name: &str) -> Option<KeyCode> {
         "PGUP" => KeyCode::PageUp,
         "PGDN" => KeyCode::PageDown,
         "SPACE" => KeyCode::Space,
+        "ENTER" => KeyCode::Enter,
         _ => return None,
     })
 }

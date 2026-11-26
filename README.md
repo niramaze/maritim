@@ -56,6 +56,9 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | I | Peillinie + Messring zum Mauszeiger an/aus |
 | U | Kurs oben ↔ Norden oben |
 | , / . | Flachwasser-Alarm tiefer / höher stellen |
+| **Europa** | |
+| Klick in die Übersicht (Vollbild-Karte, herausgezoomt) | Ziel wählen: blauer Seepunkt (37 579 Seen ab 0,4 km²), grüne Region oder eine Stelle im Meer |
+| Enter | zum Ziel fahren – fehlt die Region, wird sie aus offenen Daten erzeugt (einige Minuten), dann Neustart dort |
 
 ## Seekarte
 
@@ -76,6 +79,17 @@ $env:MARITIM_SHOT_DIR = "fotos"; $env:MARITIM_SCRIPT = "2:K;3:cursor:0.5,0.5;3.5
 ```
 
 Befehle: Tasten (`W`, `K`, `ESC` …), `W+3` (halten), `shot:name`, `cursor:x,y`, `wheel:n`, `click:x,y`, `rclick:x,y`, `drag:x0,y0,x1,y1,dauer`, `goto:breite,länge,kurs`, `quit`.
+
+## Regionen
+
+Jedes Fahrgebiet liegt in `assets/regions/<id>/` (`region.txt` + Daten). Start in einer Region: `MARITIM_REGION=zuerichsee ./starten.sh`
+oder im Spiel auf der Europa-Karte wählen (merkt sich `region_aktiv.txt`). Neue Region von Hand:
+
+```bash
+python3 tools/region_bauen.py tuerlersee "Türlersee" 47.250 8.470 47.300 8.530
+```
+
+Seenkatalog: `tools/europa_katalog.py` (HydroLAKES). Alle `fetch_*`-Werkzeuge arbeiten mit `MARITIM_REGION=<id>`.
 
 ## Daten holen (nur nötig, wenn die Dateien in `assets/` fehlen)
 
@@ -103,4 +117,6 @@ Befehle: Tasten (`W`, `K`, `ESC` …), `W+3` (halten), `shot:name`, `cursor:x,y`
 - **Satellitenbild:** „Sentinel-2 cloudless 2016“ von EOX IT Services GmbH (enthält modifizierte Copernicus-Sentinel-Daten 2016), CC BY 4.0 – https://s2maps.eu
 - **Luftbilder (DOP20) Küstenkacheln Kieler Förde:** © GeoBasis-DE/LVermGeo SH/CC BY 4.0 (`tools/fetch_dop.py`).
 - **Schrift Noto Sans:** © The Noto Project Authors, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+- **Seenkatalog:** HydroLAKES v1.0 (Messager et al. 2016), CC BY 4.0.
+- **Seetiefen Zürichsee:** swissBATHY3D © swisstopo.
 - **Echte Schiffe:** Typen und Abmessungen sind frei; Logos und Farben von Reedereien sind Marken – dafür eigene Fantasie-Reedereien.

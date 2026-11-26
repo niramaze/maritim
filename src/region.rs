@@ -126,7 +126,6 @@ pub fn region() -> &'static Region {
     })
 }
 
-#[allow(dead_code)] // wird von der Regionsauswahl (E5) benutzt
 /// Alle vorhandenen Regionen (id, Name, Ursprung) - für die Auswahl auf der Europa-Karte.
 pub fn list() -> Vec<(String, String, f64, f64)> {
     let mut out = Vec::new();

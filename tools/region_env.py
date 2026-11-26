@@ -18,11 +18,6 @@ ID = os.environ.get("MARITIM_REGION", "kiel").strip() or "kiel"
 REGION_FILE = ROOT / "assets" / "regions" / ID / "region.txt"
 # Overpass lehnt Anfragen ohne Programmnamen ab (HTTP 406, FEHLER.md Nr. 33)
 USER_AGENT = "maritim-datenwerkzeug/0.2 (Schiffssimulator, Einzelnutzer)"
-OVERPASS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-]
 
 
 def _read() -> dict:
@@ -45,6 +40,16 @@ WATER_LEVEL = float(_V.get("wasserspiegel", "0") or 0)
 PREFIX = ROOT / _V.get("praefix", f"assets/regions/{ID}/{ID}")
 RAW = ROOT / "assets" / "raw" / ID
 NAME = _V.get("name", ID)
+
+# Overpass-Server (26.11. getestet): Hauptserver oft ueberlastet (502), private.coffee/kumi haengen;
+# maps.mail.ru weltweit und schnell (Zertifikat inzwischen gueltig, Pruefung bleibt an),
+# overpass.osm.ch nur Schweiz, sehr schnell (FEHLER.md Nr. 36)
+OVERPASS = [
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+]
+if 45.8 <= BBOX[0] and BBOX[2] <= 47.85 and 5.9 <= BBOX[1] and BBOX[3] <= 10.55:
+    OVERPASS.insert(0, "https://overpass.osm.ch/api/interpreter")
 
 
 def out(suffix: str) -> pathlib.Path:

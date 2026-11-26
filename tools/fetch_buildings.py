@@ -15,13 +15,8 @@ import time
 import urllib.parse
 import urllib.request
 
-from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
-SERVERS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-    # maps.mail.ru: ungueltiges Zertifikat - nicht verwenden (Pruefung nie abschalten)
-]
+from region_env import BBOX, OVERPASS, RAW, USER_AGENT, out  # Region: MARITIM_REGION
+SERVERS = OVERPASS
 OUT = out(".world")
 
 LANDUSE = {

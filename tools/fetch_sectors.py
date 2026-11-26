@@ -13,11 +13,8 @@ import time
 import urllib.parse
 import urllib.request
 
-from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
-SERVERS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-]
+from region_env import BBOX, OVERPASS, RAW, USER_AGENT, out  # Region: MARITIM_REGION
+SERVERS = OVERPASS
 OUT = out(".sectors")
 
 
