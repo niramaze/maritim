@@ -107,6 +107,7 @@ fn key(name: &str) -> Option<KeyCode> {
         "SPACE" => KeyCode::Space,
         "ENTER" => KeyCode::Enter,
         "G" => KeyCode::KeyG,
+        "Z" => KeyCode::KeyZ,
         "SHIFT" => KeyCode::ShiftLeft,
         _ => return None,
     })

@@ -44,7 +44,7 @@ Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → 
 |---|---|---|
 | 10:50 ✔ 10:53 | O1 Ozean: Bug- und Heckwelle, Schaumspur hinter dem Schiff | Shader/Mesh-Kosten; nur nahe Kamera |
 | 11:40 ✔ 11:05 | V1 Verkehr + Aufträge in allen Regionen (OSM-Fährlinien, Anleger/Orte als Ziele) | Routen über Land → nur Stücke im Wasser |
-| 12:30 | F1 Fernglas (Taste Z, Zoom am Steuerstand und zu Fuß) | – |
+| 12:30 ✔ 11:00 | F1 Fernglas (Taste Z, Zoom am Steuerstand und zu Fuß) | – |
 | 12:45 | W1 Wetter: Nebel (Sichtweite) und Regen | Partikelzahl/VRAM |
 | 13:45 | puffer / Fehler aus den Tests |  |
 | 14:30 | R1 Release-Build + Startskript `starten.sh` ohne Distrobox-Wissen | Release-Build dauert (nicht parallel zu Debug-Build) |

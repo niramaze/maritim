@@ -103,6 +103,9 @@ fn main() {
         .insert_resource(settings::Settings::load())
         .init_resource::<settings::SettingsOpen>()
         .init_resource::<camera::CameraMode>()
+        .init_resource::<camera::Binocular>()
+        .add_systems(Startup, camera::spawn_binocular)
+        .add_systems(Update, camera::binocular_input.after(camera::camera_follow))
         .init_resource::<hud::HudMode>()
         // Seegang 2 ("schwach bewegt"), Wind aus Suedwest
         .insert_resource(ocean::Ocean::new(2, 240.0))

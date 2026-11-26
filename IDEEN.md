@@ -43,7 +43,7 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **Schiffsmodelle nach echten Vorbildern:** Segelboot, Fähre, Lotsenboot, Seenotrettungskreuzer, Schlepper, Frachter, Binnenschiff
 - [x] **Bessere Rumpfphysik:** Gleitfahrt, Krängung in Kurven, Schiffsgröße beeinflusst Wellenverhalten
 - [ ] **Anlegen:** Fender, Leinen festmachen, Bugstrahlruder
-- [ ] **Sitzende/stehende Ego-Ansicht** mit Kopfbewegung, Fernglas (Zoom)
+- [x] **Sitzende/stehende Ego-Ansicht** mit Fernglas (Z, 7-fach); Kopfbewegung noch offen
 - [x] **Sound:** Motor, Wellen, Wind, Nebelhorn, Funk
 - [ ] **Gamepad-/Lenkrad-Unterstützung**
 
