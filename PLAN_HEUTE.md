@@ -168,6 +168,31 @@ und in Git; die letzte kleine, nicht mehr testbare Änderung habe ich zurückgen
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.
 
 
+## Stand 15:00 (26.11.2026) – für Nico
+
+**Alles getestet und in Git** (git status sauber): `cargo test` 5/5 grün, `tools/autotest.sh` 25/25 Szenarien
+ohne Fehler, alle mit Fotos (welt, europa, route, nacht, alarm, kueste, auftrag, schiffe, einsatz, kollision, radar,
+bugstrahl, spielstand, plotter, ziel, laufen, modelle, steg, leuchtturm, bruecke, himmel, welle, fernglas, wetter, rhein).
+Grafik: ~2,2 GB von 8 GB, 60 Bilder/s (Kiel und Zürichsee).
+
+**Starten:** `./starten.sh` (schnelle Version, baut bei Bedarf selbst in der Distrobox), Region wählen auf der
+Europa-Karte (K, herauszoomen, Ziel anklicken, Enter) oder `MARITIM_REGION=zuerichsee ./starten.sh`.
+
+**Neu heute (Tasten):**
+- Ganz Europa befahrbar: 37 579 Seen ab Türlersee-Größe, jede Küstenstelle, Flüsse/Kanäle (mit Gefälle und Strömung);
+  fehlende Regionen werden aus offenen Daten gebaut (einige Minuten). Fertig gebaut: Kiel, Türlersee, Zürichsee,
+  Plöner See, Mittelrhein (Loreley). Rundherum 20 km Landschaft bis zum Horizont.
+- Zu Fuß (G): aussteigen, auf Stegen/Molen/Kais/Brücken/Land laufen, Häuser sind fest. Fernglas (Z). Wetter (Y).
+- Genauere 3D-Modelle: Schiffe (glatte Rümpfe, Fenster, Reling, Container), Motorboot, Häuser (Fenster, Satteldächer),
+  Kräne, Holzstege mit Pfählen, Leuchttürme, Brücken, Bäume; neue Typen Raddampfer, Kursschiff, Motoryacht, Fischkutter.
+- Himmel: physikalische Atmosphäre, Sterne, Mond mit Phase; nachts leuchten Fenster in Häusern und auf Schiffen.
+- Bug-/Heckwelle mit Schaumspur; Plotter am Steuerstand mit der Maus bedienbar.
+- Verkehr und Aufträge in jeder Region (passend zum Gewässer).
+
+**Offen / nächste Schritte:** Schleusen und Staustufen (Pegelsprünge); Gezeiten; Wolken; Brücken mit Bögen/Hängeseilen;
+Gebäudeformen über Satteldach hinaus (Walm-, Flachdach mit Aufbauten, Kirchtürme); Kopfbewegung in der Ego-Ansicht;
+UKW-Funk; Ausbildungsmodus. Fehlerprotokoll: FEHLER.md Nr. 33–43 heute (alle behoben).
+
 ## Stand 11:15 (26.11.) – Nutzungslimit erreicht, Arbeit hier unterbrochen
 Fertig und getestet (alles committet): Umzug Linux, Plotter-Menü, Grafik ausgereizt, Atmosphäre, E1–E7 (Regionen,
 region_bauen.py, Europa-Katalog 37 579 Seen, Zielwahl auf der Karte, Ferne, begehbar), 3D-Modelle (Schiffe, Motorboot,

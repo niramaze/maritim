@@ -20,3 +20,4 @@ __pycache__/
 !/assets/regions/zuerichsee/zuerichsee.depth
 /assets/coast/kiel.fern
 /assets/coast/kiel_fern.png
+/release.log

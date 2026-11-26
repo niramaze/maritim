@@ -10,7 +10,8 @@ elektronische Seekarte mit **Europa-Übersicht**, Route, Peillinie und Flachwass
 .\starten.ps1          # Windows
 ```
 ```bash
-./starten.sh            # Linux (einmalig vorher: bash tools/linux_einrichten.sh)
+./starten.sh            # Linux: schnelle Version, baut bei Bedarf selbst (Distrobox devbox)
+./starten.sh --entwickler   # Entwickler-Version
 ```
 
 Der erste Build dauert auf diesem PC sehr lange (ganze Engine, 30–60 Minuten). Danach wird nur noch der eigene Code neu übersetzt.
