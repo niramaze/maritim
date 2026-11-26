@@ -33,10 +33,6 @@ struct MeshData {
 }
 
 impl MeshData {
-    fn vertex(&mut self, p: Vec3, n: Vec3, c: [f32; 4]) -> u32 {
-        self.vertex_uv(p, n, c, PLAIN_UV)
-    }
-
     fn vertex_uv(&mut self, p: Vec3, n: Vec3, c: [f32; 4], uv: [f32; 2]) -> u32 {
         self.pos.push(p.to_array());
         self.normal.push(n.to_array());
@@ -97,81 +93,9 @@ impl Footprints {
 
 /// Stockwerkshoehe = Kachelgroesse der Fenstertextur (m)
 const STOREY: f32 = 3.0;
-/// UV-Punkt in der fensterlosen Ecke der Textur (Hallen, Giebel)
-const PLAIN_UV: [f32; 2] = [0.03, 0.03];
-
-/// Fenster je Texturkachel (4 x 4 = 12 x 12 m), damit beleuchtete Fenster nachts abwechseln
-const TILE_WINDOWS: u32 = 4;
-const TILE_M: f32 = STOREY * TILE_WINDOWS as f32;
-
-fn lit_window(cx: u32, cy: u32) -> bool {
-    let h = (cx.wrapping_mul(73_856_093) ^ cy.wrapping_mul(19_349_663)).wrapping_mul(0x5bd1_e995);
-    (h >> 24) % 10 < 4
-}
-
-/// Fenstertextur (Tag) und Leuchtmaske (Nacht): 4 x 4 Fenster, je 3 x 3 m; Wand weiss
-/// (per Vertex-Farbe getoent), Fenster 1,3 x 1,5 m mit hellem Rahmen.
-fn window_textures() -> (Image, Image) {
-    use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    const C: u32 = 64; // Pixel je Fenster
-    const N: u32 = C * TILE_WINDOWS;
-    let mut day = Vec::with_capacity((N * N * 4) as usize);
-    let mut night = Vec::with_capacity((N * N * 4) as usize);
-    for y in 0..N {
-        for x in 0..N {
-            let (cx, cy) = (x / C, y / C);
-            let (fx, fy) = (((x % C) as f32 + 0.5) / C as f32, ((y % C) as f32 + 0.5) / C as f32);
-            let win = (0.28..0.72).contains(&fx) && (0.22..0.72).contains(&fy);
-            let frame = !win && (0.25..0.75).contains(&fx) && (0.19..0.76).contains(&fy);
-            let sill = !win && !frame && (0.23..0.77).contains(&fx) && (0.76..0.8).contains(&fy);
-            let cross = (fx - 0.5).abs() < 0.012 || (fy - 0.4).abs() < 0.012;
-            let px = if win && !cross {
-                let r = 1.0 - (fy - 0.22) / 0.5;
-                [(28.0 + 45.0 * r) as u8, (36.0 + 50.0 * r) as u8, (46.0 + 55.0 * r) as u8, 255]
-            } else if win || frame {
-                [232, 232, 226, 255]
-            } else if sill {
-                [190, 190, 185, 255]
-            } else {
-                [255, 255, 255, 255]
-            };
-            day.extend_from_slice(&px);
-            let glow = if win && !cross && lit_window(cx, cy) {
-                // warmes Licht, je Fenster leicht anders
-                let t = ((cx * 7 + cy * 13) % 5) as f32 / 5.0;
-                [255, (190.0 + 40.0 * t) as u8, (110.0 + 60.0 * t) as u8, 255]
-            } else {
-                [0, 0, 0, 255]
-            };
-            night.extend_from_slice(&glow);
-        }
-    }
-    let make = |data: Vec<u8>| {
-        let mut img = Image::new(
-            Extent3d { width: N, height: N, depth_or_array_layers: 1 },
-            TextureDimension::D2,
-            data,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::RENDER_WORLD,
-        );
-        img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-            address_mode_u: ImageAddressMode::Repeat,
-            address_mode_v: ImageAddressMode::Repeat,
-            mag_filter: ImageFilterMode::Linear,
-            min_filter: ImageFilterMode::Linear,
-            mipmap_filter: ImageFilterMode::Linear,
-            ..default()
-        });
-        crate::coast::add_mipmaps(&mut img);
-        img
-    };
-    (make(day), make(night))
-}
-
 /// Material der Hauswaende (fuer das Licht in den Fenstern nachts)
 #[derive(Resource)]
-pub struct WindowLights(Handle<StandardMaterial>);
+pub struct WindowLights(Vec<Handle<StandardMaterial>>);
 
 /// Nachts leuchten die Fenster (Emission ueber die Leuchtmaske), tagsueber nicht.
 pub fn window_lights(
@@ -185,9 +109,11 @@ pub fn window_lights(
     let el = daytime.sun_elevation_deg();
     let k = crate::ocean::smoothstep(4.0, -6.0, el);
     let want = LinearRgba::rgb(1.0, 0.85, 0.6) * (4.0 * k);
-    if materials.get(&l.0).is_some_and(|m| m.emissive != want) {
-        if let Some(m) = materials.get_mut(&l.0) {
-            m.emissive = want;
+    for h in &l.0 {
+        if materials.get(h).is_some_and(|m| m.emissive != want) {
+            if let Some(m) = materials.get_mut(h) {
+                m.emissive = want;
+            }
         }
     }
 }
@@ -293,7 +219,7 @@ fn srgb(r: f32, g: f32, b: f32) -> [f32; 4] {
 }
 
 /// Wand- und Dachfarbe nach Gebaeudeart, leicht zufaellig variiert
-fn colours(kind: &str, height: f32, seed: u32) -> ([f32; 4], [f32; 4]) {
+fn colours(kind: &str, height: f32, seed: u32) -> ([f32; 4], [f32; 4], bool) {
     let v = ((seed.wrapping_mul(2_654_435_761) >> 24) as f32 / 255.0 - 0.5) * 0.12;
     let (wall, roof) = match kind {
         "industrial" | "warehouse" | "hangar" | "roof" => ((0.62, 0.63, 0.62), (0.45, 0.46, 0.47)),
@@ -317,10 +243,10 @@ fn colours(kind: &str, height: f32, seed: u32) -> ([f32; 4], [f32; 4]) {
         }
         _ => ((0.80, 0.78, 0.74), (0.38, 0.38, 0.40)),
     };
-    (
-        srgb(wall.0 + v, wall.1 + v, wall.2 + v),
-        srgb(roof.0 + v * 0.5, roof.1 + v * 0.5, roof.2 + v * 0.5),
-    )
+    // Klinker: Farbe steckt in der Textur (Steine/Fugen), Vertex-Farbe nur leichte Toenung
+    let brick = wall.0 > wall.1 * 1.5 && wall.0 < 0.7;
+    let wall_c = if brick { srgb(1.0 + v, 0.97 + v, 0.95 + v) } else { srgb(wall.0 + v, wall.1 + v, wall.2 + v) };
+    (wall_c, srgb(roof.0 + v * 0.5, roof.1 + v * 0.5, roof.2 + v * 0.5), brick)
 }
 
 pub fn spawn_buildings(
@@ -342,7 +268,8 @@ pub fn spawn_buildings(
         return;
     };
     let started = std::time::Instant::now();
-    let mut chunks: HashMap<(i32, i32), (MeshData, MeshData)> = HashMap::new();
+    // je Kachel: Putzwaende, Klinkerwaende, Hallenwaende (Blech), Ziegeldaecher, Flachdaecher
+    let mut chunks: HashMap<(i32, i32), [MeshData; 5]> = HashMap::new();
     let mut footprints = Footprints::default();
     let (mut count, mut skipped) = (0u32, 0u32);
 
@@ -397,14 +324,16 @@ pub fn spawn_buildings(
 
         footprints.add(&pts);
         let key = ((centre.x / CHUNK).floor() as i32, (centre.y / CHUNK).floor() as i32);
-        let (m, r) = chunks.entry(key).or_default();
-        let (wall_c, roof_c) = colours(kind, height, count);
+        let set = chunks.entry(key).or_default();
+        let (wall_c, roof_c, brick) = colours(kind, height, count);
         let gable = pitched(kind, height, area.abs(), pts.len());
+        let plain = windowless(kind);
+        let [plaster_m, brick_m, clad_m, tiles_m, flat_m] = set;
+        let m = if plain { clad_m } else if brick { brick_m } else { plaster_m };
         let obb = oriented_box(&pts);
         // Dachhoehe: ~38 Grad ueber die kurze Seite, hoechstens 45 % der Gebaeudehoehe
         let roof_h = if gable { (obb.3 * 0.78).min(height * 0.45).max(1.0) } else { 0.0 };
         let eave = top - roof_h;
-        let plain = windowless(kind);
         let mut run = 0.0f32;
 
         // Waende
@@ -421,8 +350,15 @@ pub fn spawn_buildings(
             // UV in Stockwerken ab Gebaeudesockel: Fensterreihen stehen auf jedem Geschoss
             let len = d.length();
             // je Gebaeude anderer Versatz: Muster der beleuchteten Fenster wiederholt sich nicht sichtbar
-            let off = (count % 4) as f32 * STOREY + ((count / 4) % 4) as f32 * TILE_M;
-            let uv = |u: f32, y: f32| if plain { PLAIN_UV } else { [(u + off) / TILE_M, (eave - y) / TILE_M] };
+            let off = (count % 4) as f32 * STOREY;
+            // Blech: u, v in Metern; Fassade: Kachel 12 x 6 m ab Traufe (Fensterraster passt zu den Geschossen)
+            let uv = |u: f32, y: f32| {
+                if plain {
+                    [u, top - y]
+                } else {
+                    [(u + off) / crate::facades::FACADE_W, (eave - y) / crate::facades::FACADE_H]
+                }
+            };
             let wall_top = if gable { eave } else { top };
             let i0 = m.vertex_uv(Vec3::new(a.x, bottom, a.y), nrm, wall_c, uv(run, bottom));
             let i1 = m.vertex_uv(Vec3::new(b.x, bottom, b.y), nrm, wall_c, uv(run + len, bottom));
@@ -449,60 +385,86 @@ pub fn spawn_buildings(
             for side in [-1.0f32, 1.0] {
                 let n = slope_n(side);
                 let q = [at(-hu, side * hv, e), at(hu, side * hv, e), at(hu, 0.0, rr), at(-hu, 0.0, rr)];
-                let ids: Vec<u32> = q.iter().map(|p| r.vertex(*p, n, roof_c)).collect();
-                r.index.extend_from_slice(&[ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]]);
+                // UV in Metern: u entlang First, v von der Traufe zum First (Ziegelreihen)
+                let slope = (hv * hv + (rr - e) * (rr - e)).sqrt();
+                let uvs = [[0.0, slope], [2.0 * hu, slope], [2.0 * hu, 0.0], [0.0, 0.0]];
+                let ids: Vec<u32> = q.iter().zip(uvs).map(|(p, uv)| tiles_m.vertex_uv(*p, n, roof_c, uv)).collect();
+                // Umlaufsinn so, dass die Vorderseite nach aussen zeigt (doppelseitig: sonst falsches Licht)
+                if (q[1] - q[0]).cross(q[2] - q[0]).dot(n) > 0.0 {
+                    tiles_m.index.extend_from_slice(&[ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]]);
+                } else {
+                    tiles_m.index.extend_from_slice(&[ids[0], ids[2], ids[1], ids[0], ids[3], ids[2]]);
+                }
             }
             // Giebeldreiecke in Wandfarbe
             for end in [-1.0f32, 1.0] {
                 let n3 = Vec3::new(du.x * end, 0.0, du.y * end);
                 let tri = [at(end * (hu - 0.4), -hv + 0.4, eave), at(end * (hu - 0.4), hv - 0.4, eave), at(end * (hu - 0.4), 0.0, rr)];
-                let ids: Vec<u32> = tri.iter().map(|p| m.vertex(*p, n3, wall_c)).collect();
+                let ids: Vec<u32> = tri
+                    .iter()
+                    .map(|p| {
+                        let u = Vec2::new(p.x, p.z).dot(dv);
+                        let uv = if plain { [u, top - p.y] } else { [u / crate::facades::FACADE_W, (eave - p.y) / crate::facades::FACADE_H] };
+                        m.vertex_uv(*p, n3, wall_c, uv)
+                    })
+                    .collect();
                 m.index.extend_from_slice(&[ids[0], ids[1], ids[2]]);
             }
         } else {
             // Flachdach
-            let first = r.pos.len() as u32;
+            let first = flat_m.pos.len() as u32;
             for p in &pts {
-                r.vertex(Vec3::new(p.x, top, p.y), Vec3::Y, roof_c);
+                flat_m.vertex_uv(Vec3::new(p.x, top, p.y), Vec3::Y, roof_c, [p.x, p.y]);
             }
             for t in triangulate(&pts) {
-                r.index.extend_from_slice(&[first + t[0] as u32, first + t[1] as u32, first + t[2] as u32]);
+                flat_m.index.extend_from_slice(&[first + t[0] as u32, first + t[1] as u32, first + t[2] as u32]);
             }
         }
         count += 1;
     }
 
-    let (day_tex, night_tex) = window_textures();
-    let wall_mat = materials.add(StandardMaterial {
+    let fac = crate::facades::facades(&mut images);
+    let facade_mat = |t: &crate::textures::TexSet| StandardMaterial {
         base_color: Color::WHITE,
-        base_color_texture: Some(images.add(day_tex)),
-        emissive_texture: Some(images.add(night_tex)),
+        base_color_texture: Some(t.color.clone()),
+        normal_map_texture: Some(t.normal.clone()),
+        emissive_texture: Some(fac.glow.clone()),
         emissive: LinearRgba::BLACK,
-        perceptual_roughness: 0.85,
+        metallic_roughness_texture: Some(fac.mr.clone()),
+        metallic: 1.0,
+        perceptual_roughness: 1.0,
         cull_mode: None,
         double_sided: true,
         ..default()
-    });
-    let roof_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        perceptual_roughness: 0.8,
-        cull_mode: None,
-        double_sided: true,
-        ..default()
-    });
+    };
+    let plaster_mat = materials.add(facade_mat(&fac.plaster));
+    let brick_mat = materials.add(facade_mat(&fac.brick));
+    let clad_tex = crate::facades::cladding(&mut images);
+    let tiles_tex = crate::facades::roof_tiles(&mut images);
+    let flat_tex = crate::facades::flat_roof(&mut images);
+    let mut double = |t: &crate::textures::TexSet, rough: f32| {
+        let mut m = t.material(rough);
+        m.double_sided = true;
+        materials.add(m)
+    };
+    let clad_mat = double(&clad_tex, 0.5);
+    let tiles_mat = double(&tiles_tex, 0.75);
+    let flat_mat = double(&flat_tex, 0.9);
     let mut verts = 0;
-    let parts = chunks.into_values().flat_map(|(w, r)| [(w, wall_mat.clone()), (r, roof_mat.clone())]);
+    let mats = [plaster_mat.clone(), brick_mat.clone(), clad_mat, tiles_mat, flat_mat];
+    let parts = chunks.into_values().flat_map(|set| set.into_iter().zip(mats.clone()));
     for (m, material) in parts {
         if m.index.is_empty() {
             continue;
         }
         verts += m.pos.len();
-        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, m.pos)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, m.normal)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, m.colour)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, m.uv)
             .with_inserted_indices(Indices::U32(m.index));
+        crate::textures::fast_tangents(&mut mesh);
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material),
@@ -515,7 +477,7 @@ pub fn spawn_buildings(
         ));
     }
     commands.insert_resource(footprints);
-    commands.insert_resource(WindowLights(wall_mat.clone()));
+    commands.insert_resource(WindowLights(vec![plaster_mat, brick_mat]));
     println!(
         "{count} Gebaeude ({skipped} ausgelassen), {verts} Eckpunkte, in {:.2} s",
         started.elapsed().as_secs_f32()

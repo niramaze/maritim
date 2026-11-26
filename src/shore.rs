@@ -247,7 +247,7 @@ pub fn spawn_shore(
         // Oberseite: Wasserkante a-b, innen bi-ai; Normale nach oben (Reihenfolge wie Builder::quad)
         let up = (q.b - q.a).cross(q.ai - q.a).y > 0.0;
         let quad = if up { [q.a, q.b, q.bi, q.ai] } else { [q.b, q.a, q.ai, q.bi] };
-        tgt.quad([quad[3], quad[2], quad[1], quad[0]], [w2(quad[3]), w2(quad[2]), w2(quad[1]), w2(quad[0])]);
+        tgt.quad(quad, [w2(quad[0]), w2(quad[1]), w2(quad[2]), w2(quad[3])]);
         // Mauer zur Wasserseite (senkrecht bis unter Wasser); u laeuft entlang der Kueste
         let len = q.a.distance(q.b);
         let (fa, fb) = (Vec3::new(q.a.x, q.foot, q.a.z), Vec3::new(q.b.x, q.foot, q.b.z));

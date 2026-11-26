@@ -21,6 +21,7 @@ mod coast;
 mod cockpit;
 mod daynight;
 mod envmap;
+mod facades;
 mod geo;
 mod harbour;
 mod hud;

@@ -53,21 +53,52 @@ fn sampler() -> ImageSampler {
     })
 }
 
-/// Bild aus Farbfunktion (u, v in 0..1) -> RGB 0..1 (sRGB), mit Mipmaps.
-pub fn color_image(n: u32, f: impl Fn(f32, f32) -> [f32; 3]) -> Image {
-    let mut data = Vec::with_capacity((n * n * 4) as usize);
-    for y in 0..n {
-        for x in 0..n {
-            let c = f((x as f32 + 0.5) / n as f32, (y as f32 + 0.5) / n as f32);
-            data.extend(c.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
-            data.push(255);
+/// Pixel parallel berechnen (alle Kerne): Zeilenbloecke je Thread.
+pub fn par_rows<T: Send + Clone + Default>(w: u32, h: u32, f: &(dyn Fn(u32, u32) -> T + Sync)) -> Vec<T> {
+    let mut out = vec![T::default(); (w * h) as usize];
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
+    let rows_per = (h as usize).div_ceil(threads);
+    std::thread::scope(|sc| {
+        for (k, chunk) in out.chunks_mut(rows_per * w as usize).enumerate() {
+            sc.spawn(move || {
+                for (i, px) in chunk.iter_mut().enumerate() {
+                    let idx = k * rows_per * w as usize + i;
+                    *px = f(idx as u32 % w, idx as u32 / w);
+                }
+            });
         }
-    }
+    });
+    out
+}
+
+/// Bild aus Farbfunktion (u, v in 0..1) -> RGB 0..1 (sRGB), mit Mipmaps.
+pub fn color_image(n: u32, f: impl Fn(f32, f32) -> [f32; 3] + Sync) -> Image {
+    color_image_wh(n, n, f)
+}
+
+pub fn color_image_wh(w: u32, h: u32, f: impl Fn(f32, f32) -> [f32; 3] + Sync) -> Image {
+    let px = par_rows(w, h, &|x, y| {
+        let c = f((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
+        [(c[0].clamp(0.0, 1.0) * 255.0) as u8, (c[1].clamp(0.0, 1.0) * 255.0) as u8, (c[2].clamp(0.0, 1.0) * 255.0) as u8, 255u8]
+    });
+    image_from(w, h, px.concat(), TextureFormat::Rgba8UnormSrgb)
+}
+
+/// Lineares Bild (Rauheit/Metall, Masken): Werte 0..1 je Kanal (R, G, B).
+pub fn linear_image_wh(w: u32, h: u32, f: impl Fn(f32, f32) -> [f32; 3] + Sync) -> Image {
+    let px = par_rows(w, h, &|x, y| {
+        let c = f((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
+        [(c[0].clamp(0.0, 1.0) * 255.0) as u8, (c[1].clamp(0.0, 1.0) * 255.0) as u8, (c[2].clamp(0.0, 1.0) * 255.0) as u8, 255u8]
+    });
+    image_from(w, h, px.concat(), TextureFormat::Rgba8Unorm)
+}
+
+fn image_from(w: u32, h: u32, data: Vec<u8>, format: TextureFormat) -> Image {
     let mut img = Image::new(
-        Extent3d { width: n, height: n, depth_or_array_layers: 1 },
+        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         TextureDimension::D2,
         data,
-        TextureFormat::Rgba8UnormSrgb,
+        format,
         RenderAssetUsages::RENDER_WORLD,
     );
     img.sampler = sampler();
@@ -76,38 +107,21 @@ pub fn color_image(n: u32, f: impl Fn(f32, f32) -> [f32; 3]) -> Image {
 }
 
 /// Normalenkarte aus Hoehenfunktion (u, v in 0..1, Hoehe in "Pixeln"), kachelbar.
-pub fn normal_image(n: u32, strength: f32, h: impl Fn(f32, f32) -> f32) -> Image {
-    let mut height = vec![0.0f32; (n * n) as usize];
-    for y in 0..n {
-        for x in 0..n {
-            height[(y * n + x) as usize] = h((x as f32 + 0.5) / n as f32, (y as f32 + 0.5) / n as f32);
-        }
-    }
-    let at = |x: i32, y: i32| height[(y.rem_euclid(n as i32) * n as i32 + x.rem_euclid(n as i32)) as usize];
-    let mut data = Vec::with_capacity((n * n * 4) as usize);
-    for y in 0..n as i32 {
-        for x in 0..n as i32 {
-            let dx = (at(x + 1, y) - at(x - 1, y)) * strength;
-            let dy = (at(x, y + 1) - at(x, y - 1)) * strength;
-            let nv = Vec3::new(-dx, -dy, 1.0).normalize();
-            data.extend_from_slice(&[
-                ((nv.x * 0.5 + 0.5) * 255.0) as u8,
-                ((nv.y * 0.5 + 0.5) * 255.0) as u8,
-                ((nv.z * 0.5 + 0.5) * 255.0) as u8,
-                255,
-            ]);
-        }
-    }
-    let mut img = Image::new(
-        Extent3d { width: n, height: n, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8Unorm,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    img.sampler = sampler();
-    crate::coast::add_mipmaps(&mut img);
-    img
+pub fn normal_image(n: u32, strength: f32, h: impl Fn(f32, f32) -> f32 + Sync) -> Image {
+    normal_image_wh(n, n, strength, h)
+}
+
+pub fn normal_image_wh(w: u32, hgt: u32, strength: f32, h: impl Fn(f32, f32) -> f32 + Sync) -> Image {
+    let height = par_rows(w, hgt, &|x, y| h((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / hgt as f32));
+    let at = |x: i32, y: i32| height[(y.rem_euclid(hgt as i32) * w as i32 + x.rem_euclid(w as i32)) as usize];
+    let px = par_rows(w, hgt, &|x, y| {
+        let (x, y) = (x as i32, y as i32);
+        let dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+        let dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+        let nv = Vec3::new(-dx, -dy, 1.0).normalize();
+        [((nv.x * 0.5 + 0.5) * 255.0) as u8, ((nv.y * 0.5 + 0.5) * 255.0) as u8, ((nv.z * 0.5 + 0.5) * 255.0) as u8, 255u8]
+    });
+    image_from(w, hgt, px.concat(), TextureFormat::Rgba8Unorm)
 }
 
 fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
