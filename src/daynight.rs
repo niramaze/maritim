@@ -311,7 +311,15 @@ pub fn update_lighting(
             let c = Vec3::new(1.0, 0.62, 0.38).lerp(Vec3::new(1.0, 0.97, 0.92), warm);
             (el.max(2.0), az, 6_000.0 * smoothstep(-3.0, 15.0, el) + 60.0, c)
         } else {
-            (25.0, az + std::f32::consts::PI, 140.0, Vec3::new(0.62, 0.72, 1.0))
+            // Mondlicht aus der echten Mondrichtung, Staerke nach Phase (sky.rs); Mond unter dem
+            // Horizont: schwaches Himmelslicht von oben
+            let (mel, maz) = crate::sky::moon_position(&dt);
+            let lit = crate::sky::moon_illumination(&dt);
+            if mel > 2.0 {
+                (mel.max(8.0), maz.to_radians(), 40.0 + 160.0 * lit, Vec3::new(0.62, 0.72, 1.0))
+            } else {
+                (60.0, az + std::f32::consts::PI, 40.0, Vec3::new(0.55, 0.62, 0.9))
+            }
         };
         let e = dir_el.to_radians();
         let to_light = Vec3::new(e.cos() * dir_az.sin(), e.sin(), -e.cos() * dir_az.cos());

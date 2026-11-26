@@ -30,7 +30,7 @@ pub struct ChaseCam {
     pub pitch: f32,
     pub distance: f32,
     back: Vec3,
-    helm_yaw: f32,
+    pub helm_yaw: f32,
     pub helm_pitch: f32,
 }
 

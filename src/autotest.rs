@@ -8,6 +8,7 @@
 //!   4:wheel:-3                Mausrad drehen (positiv = hinein)
 //!   4:drag:0.5,0.5,0.3,0.5,1  mit linker Maustaste von A nach B ziehen (Dauer in s)
 //!   4:cam:90,0.2,40           Verfolgerkamera: Winkel um das Schiff (Grad), Neigung, Abstand
+//!   4:look:0,0.6              Blick am Steuerstand (nach V): Drehung Grad, Neigung rad
 //!   4:click:0.5,0.9           Linksklick (z. B. Plotter-Tasten), rclick:x,y = Rechtsklick
 //!   9:quit       Spiel beenden
 //! Beispiel: MARITIM_SCRIPT="1:W+5;3:M;3.3:M;7:shot:karte;8:quit"
@@ -36,6 +37,8 @@ enum Action {
     Goto(f64, f64, f32),
     /// Verfolgerkamera: Drehung um das Schiff (Grad), Neigung (rad), Abstand (m)
     Cam(f32, f32, f32),
+    /// Blick am Steuerstand: Drehung (Grad), Neigung (rad, positiv = nach oben)
+    Look(f32, f32),
     /// Boot 80 m suedlich vor das aktuelle Auftragsziel setzen (Blick nach Norden)
     GotoTarget,
     Quit,
@@ -147,6 +150,11 @@ impl Plugin for AutoTestPlugin {
             } else if let Some(v) = cmd.strip_prefix("rclick:") {
                 match floats(v)[..] {
                     [x, y] => Action::RightClick(Vec2::new(x, y)),
+                    _ => continue,
+                }
+            } else if let Some(v) = cmd.strip_prefix("look:") {
+                match floats(v)[..] {
+                    [y, p] => Action::Look(y, p),
                     _ => continue,
                 }
             } else if let Some(v) = cmd.strip_prefix("cam:") {
@@ -339,6 +347,13 @@ fn run_script(
                     c.yaw_offset = yaw.to_radians();
                     c.pitch = pitch;
                     c.distance = dist;
+                }
+            }
+            Action::Look(yaw, pitch) => {
+                let (yaw, pitch) = (*yaw, *pitch);
+                for mut c in &mut cams {
+                    c.helm_yaw = -yaw.to_radians();
+                    c.helm_pitch = pitch;
                 }
             }
             Action::Quit => {

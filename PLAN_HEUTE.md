@@ -37,7 +37,7 @@ Das wird der Hauptblock für den Rest des Tages (wichtiger als Stadtlicht/Kaimau
 Stockwerke), Hafenkräne, Schiffe (Rumpfform aus Spanten, Aufbauten, Details), Tonnen, Leuchttürme, Stege mit Pfählen.
 Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → Rest.
 ✔ 10:12 Schiffe · ✔ 10:15 Motorboot · ✔ 10:23 Häuser (Fenster, Satteldächer, Kollision zu Fuß) · ✔ 10:32 Kräne (OSM man_made=crane)
-Offen: Ferne am Rand etwas dunkler als das Hauptgelände; Stege mit Planken/Pfählen; Tonnen/Leuchttürme genauer; Bäume.
+✔ 10:27 Stege (Planken/Pfähle) · ✔ 10:30 Leuchttürme · ✔ 10:31 Bäume · ✔ 10:35 Nachtlichter (Häuser/Schiffe) · ✔ 10:38 Helligkeitsnaht · ✔ 10:40 FEHLER 40 · ✔ 10:43 Brücken · ✔ 10:48 Sterne + Mond
 
 Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
 

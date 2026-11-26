@@ -34,6 +34,7 @@ mod seamarks;
 mod settings;
 mod shipmodels;
 mod ships;
+mod sky;
 mod sound;
 mod traffic;
 mod vegetation;
@@ -115,6 +116,7 @@ fn main() {
         .add_plugins(chart::ChartPlugin)
         .add_plugins(plotter_menu::PlotterMenuPlugin)
         .add_plugins(walk::WalkPlugin)
+        .add_plugins(sky::SkyPlugin)
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)
