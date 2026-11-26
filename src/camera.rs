@@ -4,6 +4,9 @@
 //! P schaut auf den Kartenplotter und wieder nach vorn.
 
 use bevy::core_pipeline::bloom::Bloom;
+use bevy::core_pipeline::smaa::{Smaa, SmaaPreset};
+use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel};
 use bevy::input::mouse::{MouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::pbr::{Atmosphere, AtmosphereSettings, DistanceFog, FogFalloff};
 use bevy::prelude::*;
@@ -50,6 +53,12 @@ pub fn spawn_camera(mut commands: Commands) {
             ..default()
         },
         Bloom::NATURAL,
+        // Fotolook: filmische Kennlinie, Kantenglaettung ohne Bewegungsvektoren (Wasser-Mesh wird
+        // auf der CPU bewegt), Umgebungsverdeckung in Ecken/Fugen/unter Rumpf und Stegen
+        Tonemapping::TonyMcMapface,
+        Msaa::Off,
+        Smaa { preset: SmaaPreset::High },
+        ScreenSpaceAmbientOcclusion { quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High, constant_object_thickness: 0.5 },
         // Gamma kommt aus den Einstellungen (settings.rs)
         ColorGrading::default(),
         IsDefaultUiCamera,

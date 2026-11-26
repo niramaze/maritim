@@ -206,7 +206,7 @@ pub fn spawn_ocean(
         base_color: Color::WHITE,
         perceptual_roughness: 0.12,
         metallic: 0.0,
-        reflectance: 0.6,
+        reflectance: 0.4,
         ..default()
     });
 

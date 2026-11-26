@@ -54,13 +54,13 @@ pub struct Weather {
     /// sanfter Uebergang 0..1 je Groesse
     fog_start: f32,
     fog_end: f32,
-    overcast: f32,
+    pub overcast: f32,
 }
 
 #[derive(Component)]
-struct CloudDome(Handle<StandardMaterial>);
+pub struct CloudDome(Handle<StandardMaterial>);
 #[derive(Component)]
-struct Rain;
+pub struct Rain;
 
 const RAIN_BOX: f32 = 40.0;
 const RAIN_H: f32 = 30.0;
@@ -156,7 +156,7 @@ fn weather_input(keys: Res<ButtonInput<KeyCode>>, mut w: ResMut<Weather>, mut to
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn apply_weather(
+pub fn apply_weather(
     time: Res<Time>,
     dt: Res<DayTime>,
     mut w: ResMut<Weather>,

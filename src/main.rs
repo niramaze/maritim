@@ -20,6 +20,7 @@ mod chart;
 mod coast;
 mod cockpit;
 mod daynight;
+mod envmap;
 mod geo;
 mod harbour;
 mod hud;
@@ -125,6 +126,7 @@ fn main() {
         .add_plugins(walk::WalkPlugin)
         .add_plugins(sky::SkyPlugin)
         .add_plugins(weather::WeatherPlugin)
+        .add_plugins(envmap::EnvMapPlugin)
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)
