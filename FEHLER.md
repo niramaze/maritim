@@ -38,12 +38,15 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 31. **Fallback-Rückgabewerte** (z. B. „Originalpunkt, wenn nichts gefunden“) beim Aufrufer ausdrücklich prüfen.
 32. **Keine `Mesh::generate_tangents()` (mikktspace) für große zusammengefasste Meshes** – `textures::fast_tangents` nehmen. Nach jeder neuen Startup-Arbeit die Startzeit messen (`time`, Ziel < 10 s Debug).
 33. **Rasterauflösung gegen Objektgröße prüfen:** Was schmaler als 2 Rasterzellen ist (Molen, Kaizungen), geht im Raster verloren – dann vektoriell nachbilden (shore.rs).
+34. **Lichtwerte im Shader nie absolut addieren:** `light.color` ist schon mit Beleuchtungsstärke und Belichtung multipliziert. Zusätzliche Lichteffekte (Streuung, Glanz) als Albedo/Material einbringen oder auf eine vorhandene Größe beziehen. Neue Spektren/Statistik immer per Test gegen die Sollgröße prüfen (z. B. Hs = 4σ).
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
 
 | # | Datum | Symptom | Ursache | Behebung | Regel |
 |---|-------|---------|---------|----------|-------|
+| 48 | 26.11. | Neues FFT-Wasser leuchtete grell türkis | Streulicht im Shader mit `light.color` addiert – das ist schon Lux × Belichtung (≈ 100-fach) | Streulicht als Albedo-Anteil, der normal beleuchtet wird | 34 |
+| 47 | 26.11. | (durch Test gefunden) FFT-Wellen 2,7 m statt Hs 1,9 m | Amplitude des Anfangsspektrums: zwei Gauß-Anteile *und* Gegenkomponente −k nicht berücksichtigt (Faktor √2) | `amp = sqrt(P/4)`; Test `wellenhoehe_stimmt` | 34 |
 | 46 | 26.11. | Spielstart hing > 100 s (1 Kern voll), Autotest „hängt“ | `generate_tangents()` (mikktspace) auf großen Schiffs-/Ufer-Meshes ist extrem langsam | eigene Tangenten aus UV-Ableitungen (`textures::fast_tangents`), Start wieder 4 s | 32 |
 | 45 | 26.11. | Gebäude und Stege bei Friedrichsort stehen im Wasser | die Mole ist ~15 m breit, Abstandsfeld 25 m / Geländenetz 30 m → Land verschwindet | Uferstreifen entlang der echten OSM-Küstenlinie bis zur Gegenküste, mit Kaimauer, begehbar, Hindernis für Boote (`shore.rs`) | 33 |
 | 44 | 26.11. | Nico: „Steg steht mitten im Wasser ohne Verbindung zum Land“ | (a) Flächen-Stege (geschlossene OSM-Wege) wurden nur als Rand gezeichnet → Rahmen im Wasser; (b) Stege, deren Landende im groben Raster im Wasser liegt | Flächen füllen (Ohrenschneiden); Steggruppen ohne Landkontakt bekommen einen Zugangssteg zum nächsten Ufer (bis 250 m), sonst ausgeblendet | 33 |

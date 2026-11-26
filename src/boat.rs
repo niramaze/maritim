@@ -63,6 +63,8 @@ pub struct Boat {
     pub bow_thrust: f32,
     pub bow: f32,
     bow_point: Vec3,
+    /// Laenge und Breite an der Wasserlinie (fuer die Bootsmaske im Wasser-Shader)
+    pub size: Vec2,
 }
 
 /// Rumpfumriss an der Wasserlinie: 9 Stationen je Seite, Bug zugespitzt, plus Bug- und Heckmitte.
@@ -130,6 +132,7 @@ impl Boat {
             ground_f: GROUND_FRICTION,
             yaw_damp: 1.0,
             outline: outline_points(length, beam),
+            size: Vec2::new(length, beam),
             bow_thrust: 0.0, // Aussenborder-Boot: kein Bugstrahlruder
             bow: 0.0,
             bow_point: Vec3::new(0.0, -0.3, -2.8),
@@ -195,6 +198,7 @@ impl Boat {
             ground_f: GROUND_FRICTION * mass_ratio,
             yaw_damp: (6.5 / l).min(1.0),
             outline: outline_points(l, b),
+            size: Vec2::new(l, b),
             // Bugstrahlruder ~20 % des Hauptschubs (Segelyacht: keins)
             bow_thrust: if t.role == Role::Segelboot {
                 0.0

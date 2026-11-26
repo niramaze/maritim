@@ -28,6 +28,7 @@ mod hud;
 mod instruments;
 mod missions;
 mod ocean;
+mod ocean_fft;
 mod plotter_menu;
 mod radar;
 mod region;
@@ -129,6 +130,7 @@ fn main() {
         .add_plugins(sky::SkyPlugin)
         .add_plugins(weather::WeatherPlugin)
         .add_plugins(envmap::EnvMapPlugin)
+        .add_plugins(ocean::OceanPlugin)
         .add_plugins(trees::TreesPlugin)
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)

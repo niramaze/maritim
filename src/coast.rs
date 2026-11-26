@@ -1024,6 +1024,11 @@ impl Coast {
         smoothstep(0.3, 6.0, self.depth(x, z))
     }
 
+    /// Raster fuer den Wasser-Shader: Ursprung, Breite, Hoehe, Zellgroesse.
+    pub fn grid_info(&self) -> (Vec2, usize, usize, f32) {
+        (self.min, self.w, self.h, CELL)
+    }
+
     pub fn extent(&self) -> Vec2 {
         Vec2::new((self.w - 1) as f32 * CELL, (self.h - 1) as f32 * CELL)
     }
@@ -1036,14 +1041,6 @@ pub fn water_height(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
 
 pub fn water_vertical_velocity(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
     ocean.vertical_velocity(x, z) * coast.wave_factor(x, z)
-}
-
-/// Farbe fuer Wasser je nach Tiefe (linear RGBA fuer Vertex-Farben).
-pub fn water_color(depth: f32) -> [f32; 4] {
-    let shallow = Vec3::new(0.10, 0.34, 0.34);
-    let deep = Vec3::new(0.03, 0.15, 0.23);
-    let c = shallow.lerp(deep, smoothstep(0.0, 10.0, depth));
-    Color::srgb(c.x, c.y, c.z).to_linear().to_f32_array()
 }
 
 fn land_color(h: f32) -> [f32; 4] {

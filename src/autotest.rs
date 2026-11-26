@@ -110,6 +110,13 @@ fn key(name: &str) -> Option<KeyCode> {
         "Z" => KeyCode::KeyZ,
         "Y" => KeyCode::KeyY,
         "SHIFT" => KeyCode::ShiftLeft,
+        "0" => KeyCode::Digit0,
+        "1" => KeyCode::Digit1,
+        "2" => KeyCode::Digit2,
+        "3" => KeyCode::Digit3,
+        "4" => KeyCode::Digit4,
+        "5" => KeyCode::Digit5,
+        "6" => KeyCode::Digit6,
         _ => return None,
     })
 }
