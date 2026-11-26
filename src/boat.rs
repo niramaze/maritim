@@ -516,11 +516,16 @@ fn hull_mesh() -> Mesh {
 pub fn boat_input(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
+    walk: Option<Res<crate::walk::Walk>>,
     mut q: Query<(&mut Boat, &mut Transform)>,
 ) {
     let Ok((mut boat, mut tf)) = q.single_mut() else {
         return;
     };
+    // zu Fuss unterwegs (walk.rs): W/A/S/D gehoeren dem Laufen
+    if walk.is_some_and(|w| w.active) {
+        return;
+    }
     let dt = time.delta_secs();
 
     if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {

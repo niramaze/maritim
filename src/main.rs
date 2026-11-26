@@ -35,6 +35,7 @@ mod ships;
 mod sound;
 mod traffic;
 mod vegetation;
+mod walk;
 
 use bevy::prelude::*;
 
@@ -111,6 +112,7 @@ fn main() {
         .add_plugins(fps_log())
         .add_plugins(chart::ChartPlugin)
         .add_plugins(plotter_menu::PlotterMenuPlugin)
+        .add_plugins(walk::WalkPlugin)
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)

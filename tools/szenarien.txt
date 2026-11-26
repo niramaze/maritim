@@ -29,3 +29,4 @@ bugstrahl = 2:B;2.3:B;2.6:B;2.9:B;3.2:B;3.5:B;3.8:B;5:shot:b1_vorher;6:E+45;52:s
 spielstand = 2:B;2.5:B;3:W+4;8:F5;9:shot:s1_gespeichert;10:B;10.5:W+6;17:shot:s2_weg;18:F9;19.5:shot:s3_geladen;20:quit
 plotter = 2:V;3:P;5:shot:p1_menue;6:click:0.39,0.754;6.5:click:0.39,0.754;7:click:0.498,0.706;8:rclick:0.56,0.42;9:drag:0.47,0.52,0.40,0.56,1;11:shot:p2_zoom_kursoben_wegpunkt;12:click:0.545,0.683;12.3:click:0.66,0.648;14:shot:p3_folgen_route_weg;15:quit
 ziel = 2:K;3:cursor:0.5,0.5;3.5:wheel:-30;5:click:0.522,0.565;6:shot:z1_ploener_see_gewaehlt;7:quit
+laufen = 2:goto:54.338274,10.169076,322;4:shot:l1_boot_am_steg;5:G;6:shot:l2_ausgestiegen;6.5:W+6;13:shot:l3_auf_dem_steg;13.5:SHIFT+4;13.5:W+4;18:shot:l4_gerannt;19:G;20:shot:l5_zu_weit;21:quit

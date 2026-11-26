@@ -129,6 +129,18 @@ pub struct Coast {
     /// Strecken a-b mit Radius (Punkt: a == b), Weltkoordinaten (x, z)
     obstacles: Vec<(Vec2, Vec2, f32)>,
     obstacle_buckets: HashMap<(i32, i32), Vec<u32>>,
+    /// Begehbare Flaechen ueber Wasser (Stege, Molen, Buhnen, Kaimauern) - 3D und zu Fuss (walk.rs)
+    pub walkways: Vec<Walkway>,
+    walkway_buckets: HashMap<(i32, i32), Vec<u32>>,
+}
+
+/// Steg/Mole als Band entlang einer OSM-Linie: Breite 2 * half, Oberkante deck (m ueber dem Wasser).
+pub struct Walkway {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub half: f32,
+    pub deck: f32,
+    pub kind: &'static str,
 }
 
 /// Gefahrenstelle unter Wasser. Die OSM-Daten enthalten meist keine Tiefe,
@@ -369,6 +381,8 @@ impl Coast {
             hazards: Vec::new(),
             hazard_buckets: HashMap::new(),
             obstacles: Vec::new(),
+            walkways: Vec::new(),
+            walkway_buckets: HashMap::new(),
             obstacle_buckets: HashMap::new(),
         })
     }
@@ -408,8 +422,16 @@ impl Coast {
                     })
                     .collect();
                 let r = if f[1] == "breakwater" { 3.0 } else { 1.5 };
+                // Begehbar: Holzsteg 3 m breit, 1 m ueber Wasser; Mole 6 m, 2 m; Buhne 2 m, 0,6 m; Kai 4 m, 1,2 m
+                let (kind, half, deck) = match f[1] {
+                    "breakwater" => ("breakwater", 3.0, 2.0),
+                    "groyne" => ("groyne", 1.0, 0.6),
+                    "quay" => ("quay", 2.0, 1.2),
+                    _ => ("pier", 1.5, 1.0),
+                };
                 for w in pts.windows(2) {
                     self.add_obstacle(w[0], w[1], r);
+                    self.add_walkway(Walkway { a: w[0], b: w[1], half, deck, kind });
                     segs += 1;
                 }
             }
@@ -432,6 +454,48 @@ impl Coast {
     }
 
     /// Eindringen in ein Hindernis: (Richtung nach aussen, Tiefe in m) - das tiefste.
+    fn add_walkway(&mut self, w: Walkway) {
+        let idx = self.walkways.len() as u32;
+        let (lo, hi) = (w.a.min(w.b) - Vec2::splat(w.half), w.a.max(w.b) + Vec2::splat(w.half));
+        let (i0, j0) = Self::hazard_key(lo.x, lo.y);
+        let (i1, j1) = Self::hazard_key(hi.x, hi.y);
+        self.walkways.push(w);
+        if (i1 - i0 + 1) * (j1 - j0 + 1) > 4000 {
+            return;
+        }
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                self.walkway_buckets.entry((i, j)).or_default().push(idx);
+            }
+        }
+    }
+
+    /// Oberkante eines Stegs/einer Mole an der Stelle (x, z), falls dort einer ist.
+    pub fn deck_height(&self, x: f32, z: f32) -> Option<f32> {
+        let p = Vec2::new(x, z);
+        let list = self.walkway_buckets.get(&Self::hazard_key(x, z))?;
+        let mut best: Option<f32> = None;
+        for &i in list {
+            let w = &self.walkways[i as usize];
+            let ab = w.b - w.a;
+            let t = if ab.length_squared() > 1e-6 { ((p - w.a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+            if p.distance(w.a + ab * t) <= w.half {
+                best = Some(best.map_or(w.deck, |b| b.max(w.deck)));
+            }
+        }
+        best
+    }
+
+    /// Hoehe, auf der man zu Fuss steht (Steg oder Land), None = Wasser.
+    pub fn walk_height(&self, x: f32, z: f32) -> Option<f32> {
+        let deck = self.deck_height(x, z);
+        let ground = (self.signed_distance(x, z) > 0.0).then(|| self.ground_height(x, z).max(0.05));
+        match (deck, ground) {
+            (Some(d), Some(g)) => Some(d.max(g)),
+            (d, g) => d.or(g),
+        }
+    }
+
     pub fn obstacle_push(&self, p: Vec2) -> Option<(Vec2, f32)> {
         let (ki, kj) = Self::hazard_key(p.x, p.y);
         let mut best: Option<(Vec2, f32)> = None;

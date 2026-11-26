@@ -37,6 +37,8 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | V | Verfolgerkamera ↔ Steuerstand (Ego-Ansicht mit Kartenplotter, Kompass und Echolot) |
 | L | Ton (Motor, Wasser) an/aus |
 | P | Am Steuerstand: Blick auf den Plotter |
+| G | Aussteigen (Boot steht, Ufer/Steg höchstens 15 m entfernt) bzw. wieder einsteigen |
+| Zu Fuß | W/S/A/D laufen, Shift rennen, Maus ziehen = umsehen; Stege, Molen, Kais und Land sind begehbar |
 | Maus am Plotter | Tastenleiste klicken (Zoom +/−, Nord/Kurs oben, Folgen, Peillinie, Route löschen); aufs Kartenbild: Rechtsklick = Wegpunkt, ziehen = verschieben, Mausrad = Zoom |
 | Maus ziehen / Mausrad / C | Kamera drehen / zoomen / zurücksetzen |
 | H | Anzeige: kompakt → ausführlich mit Hilfe → aus |

@@ -100,6 +100,8 @@ fn key(name: &str) -> Option<KeyCode> {
         "PGDN" => KeyCode::PageDown,
         "SPACE" => KeyCode::Space,
         "ENTER" => KeyCode::Enter,
+        "G" => KeyCode::KeyG,
+        "SHIFT" => KeyCode::ShiftLeft,
         _ => return None,
     })
 }
