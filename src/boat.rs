@@ -207,6 +207,16 @@ impl Boat {
     }
 
     fn step(&mut self, tf: &mut Transform, ocean: &Ocean, coast: &Coast, dt: f32) {
+        // Tief im Gelaende (z. B. versetzt): ruhig auf den Boden heben statt riesiger Federkraefte,
+        // die das Boot aufstellen (FEHLER.md Nr. 40)
+        let centre_ground = coast.hard_height(tf.translation.x, tf.translation.z);
+        if tf.translation.y < centre_ground - 1.0 {
+            tf.translation.y = centre_ground + 0.3;
+            self.velocity = Vec3::ZERO;
+            self.ang_vel = Vec3::ZERO;
+            let f = tf.forward();
+            tf.rotation = Quat::from_rotation_y(-f.x.atan2(-f.z));
+        }
         let rot = tf.rotation;
         let pos = tf.translation;
         let ang_world = rot * self.ang_vel;
@@ -224,7 +234,8 @@ impl Boat {
             // Meeresgrund oder Stein/Wrack, je nachdem was hoeher ist
             let ground = coast.hard_height(wp.x, wp.z);
             if wp.y < ground {
-                let pen = ground - wp.y;
+                // Eindringtiefe begrenzen: an Steilufern sonst Kraefte, die das Boot aufstellen
+                let pen = (ground - wp.y).min(0.6);
                 let up = (self.ground_k * pen - self.ground_c * point_vel.y).max(0.0);
                 let friction = -Vec3::new(point_vel.x, 0.0, point_vel.z) * self.ground_f;
                 let f = Vec3::Y * up + friction;
