@@ -129,10 +129,17 @@ pub fn update_hud(
         format!("{:.0} % zurück", -boat.throttle * 100.0)
     };
 
+    // Stroemung (nur in Fluessen): Staerke und Richtung, wohin sie setzt
+    let cur = coast.current(tf.translation.x, tf.translation.z);
+    let current_text = if cur.length() > 0.1 {
+        format!("   Strom {:.1} kn nach {:03.0}", cur.length() * 1.943_844, compass(cur.x, cur.y))
+    } else {
+        String::new()
+    };
     if *mode == HudMode::Compact {
         let s = format!(
             "{knots:4.1} kn   Kurs {heading:03.0}   Gas {throttle}   Ruder {:.0} {rudder_side}\n\
-             Tiefe {}   {} {}\n\
+             Tiefe {}   {} {}{current_text}\n\
              H Hilfe & Steuerung",
             rudder_deg.abs(),
             if depth > 0.0 { format!("{depth:.1} m") } else { "AUF GRUND".into() },

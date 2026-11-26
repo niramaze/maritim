@@ -54,7 +54,7 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **AIS-Anzeige** auf dem Plotter (andere Schiffe mit Name, Kurs, Geschwindigkeit)
 - [x] **Radar** am Steuerstand (berechnet aus Küste, Schiffen, Tonnen)
 - [ ] **UKW-Funk** (Kanal 16, Hafenfunk, Schleusenanmeldung Kiel-Holtenau)
-- [ ] **Gezeiten und Strömung** (Nordsee wichtig, Ostsee kaum)
+- [x] **Gezeiten und Strömung** – Flussströmung aus dem Pegelgefälle (Gezeiten noch offen)
 
 ## Stufe 5 – Missionen und Spielinhalt (eigene, nichts übernommen)
 
@@ -68,7 +68,7 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **Kachelsystem** (als Regionen je Fahrgebiet, Ursprung je Region) mit „Floating Origin“ (große Welt ohne Rechenungenauigkeit)
 - [x] **Automatischer Daten-Import** für jede Region (`tools/region_bauen.py`, aus dem Spiel heraus) (die Werkzeuge in `tools/` gibt es schon, sie müssen nur kachelweise laufen)
 - [x] **Regionen:** ganz Europa wählbar (37 579 Seen, jede Küstenstelle)
-- [ ] **Binnenschifffahrt:** Nord-Ostsee-Kanal (direkt bei Kiel!), Elbe, Rhein, Schleusen, Brücken, Pegel
+- [x] **Binnenschifffahrt:** Flüsse mit Pegel und Strömung (Rhein getestet), Brücken; Schleusen noch offen
 - [ ] **Hintergrund-Laden** beim Fahren (keine Ladebildschirme)
 
 ## Technik und Komfort

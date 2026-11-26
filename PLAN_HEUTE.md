@@ -49,7 +49,7 @@ Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → 
 | 13:45 | puffer / Fehler aus den Tests |  |
 | 14:30 | R1 Release-Build + Startskript `starten.sh` ohne Distrobox-Wissen | Release-Build dauert (nicht parallel zu Debug-Build) |
 | 14:45 | Aufräumen, alle Tests, „Stand 15:00“ | – |
-✔ 11:25 **Flüsse mit Gefälle** (Pegelraster je Region, `--pegel`, Test Mittelrhein/Loreley). Offen dabei: Schleusen/Staustufen (Pegelsprünge), Strömung, Flüsse auf der Europa-Karte anwählbar. Früher: (Rhein, Elbe, NOK mit Schleusen) – braucht Wasserspiegel je Abschnitt statt einem pro Region.
+✔ 11:25 **Flüsse mit Gefälle** (Pegelraster je Region, `--pegel`, Test Mittelrhein/Loreley). ✔ Strömung (aus dem Pegelgefälle, im HUD), ✔ Flüsse auf der Europa-Karte anwählbar. Offen: Schleusen/Staustufen (Pegelsprünge). Früher: (Rhein, Elbe, NOK mit Schleusen) – braucht Wasserspiegel je Abschnitt statt einem pro Region.
 
 Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
 

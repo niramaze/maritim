@@ -275,7 +275,9 @@ impl Boat {
         }
 
         // Hydrodynamischer Widerstand (im Koerpersystem)
-        let v_body = rot.inverse() * self.velocity;
+        // Widerstand gegen das Wasser: im Fluss bewegt sich das Wasser selbst (coast.current)
+        let cur = coast.current(pos.x, pos.z);
+        let v_body = rot.inverse() * (self.velocity - Vec3::new(cur.x, 0.0, cur.y));
         let drag_body = Vec3::new(
             -self.drag_lat * v_body.x * v_body.x.abs(),
             0.0,

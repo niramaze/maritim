@@ -718,6 +718,28 @@ impl Coast {
         self.level.as_ref().and_then(|g| g.sample(x, z)).unwrap_or(0.0)
     }
 
+    /// Stroemung (m/s, Welt x/z): im Fluss bergab entlang des Pegelgefaelles, Staerke nach Neigung
+    /// (Faktor 3500: 0,5 m/km -> 1,75 m/s, hoechstens 2,5 m/s), zum Ufer hin schwaecher. Ohne Pegel keine.
+    pub fn current(&self, x: f32, z: f32) -> Vec2 {
+        if self.level.is_none() {
+            return Vec2::ZERO;
+        }
+        let d = self.signed_distance(x, z);
+        if d >= 0.0 {
+            return Vec2::ZERO;
+        }
+        let e = 60.0;
+        let gx = (self.water_level(x + e, z) - self.water_level(x - e, z)) / (2.0 * e);
+        let gz = (self.water_level(x, z + e) - self.water_level(x, z - e)) / (2.0 * e);
+        let g = Vec2::new(gx, gz);
+        let slope = g.length();
+        if slope < 1e-6 {
+            return Vec2::ZERO;
+        }
+        let speed = (slope * 3500.0).min(2.5) * smoothstep(0.0, 40.0, -d);
+        -g / slope * speed
+    }
+
     pub fn ground_height(&self, x: f32, z: f32) -> f32 {
         let d = self.signed_distance(x, z);
         // Tiefen und Uferprofil gelten relativ zum oertlichen Wasserspiegel (Fluss mit Gefaelle)
