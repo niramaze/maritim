@@ -153,17 +153,35 @@ pub fn spawn_traffic(
             }
         }
     }
-    // echte Faehrlinien aus OSM (jede Region)
-    if let Some(ff) = types.iter().find(|t| t.type_name == "Fördefähre") {
-        for (k, (name, pts)) in osm_ferry_lines(&coast).into_iter().enumerate() {
+    // echte Faehrlinien aus OSM (jede Region); Schiffstyp passend zum Gewaesser:
+    // Kiel Foerdefaehre, Seen abwechselnd Kursschiff/Raddampfer, Fluesse Binnenschiff/Kursschiff
+    let kind = crate::region::region().kind.clone();
+    let pick = |k: usize| -> Option<ships::ShipType> {
+        let name = match (kiel, kind.as_str(), k % 3) {
+            (true, _, _) => "Fördefähre",
+            (false, "fluss", 0) => "Binnenschiff (Europaschiff)",
+            (false, "fluss", _) => "Kursschiff (Motorschiff)",
+            (false, "see", 1) => "Raddampfer",
+            (false, "see", _) => "Kursschiff (Motorschiff)",
+            _ => "Fördefähre",
+        };
+        types.iter().find(|t| t.type_name == name).cloned()
+    };
+    for (k, (name, pts)) in osm_ferry_lines(&coast).into_iter().enumerate() {
+        if let Some(t) = pick(k) {
             let label = if kiel || name.is_empty() { format!("Fähre {}", k + 1) } else { name };
-            all.push((label, ff.clone(), pts, 90.0));
+            all.push((label, t, pts, 90.0));
         }
     }
     // ueberall: ein paar Segelyachten auf Rundkursen im freien Wasser
     if !kiel {
-        if let Some(sail) = types.iter().find(|t| t.role == Role::Segelboot) {
+        let leisure: Vec<ships::ShipType> = [Role::Segelboot, Role::Motoryacht, Role::Segelboot, Role::Fischkutter]
+            .iter()
+            .filter_map(|r| types.iter().find(|t| t.role == *r).cloned())
+            .collect();
+        if !leisure.is_empty() {
             for k in 0..4u32 {
+                let sail = &leisure[k as usize % leisure.len()];
                 let mut loop_pts = Vec::new();
                 for j in 0..5u32 {
                     let a = (k as f32 * 1.7 + j as f32 * 1.256) % std::f32::consts::TAU;
@@ -172,7 +190,7 @@ pub fn spawn_traffic(
                     loop_pts.push(geo::local_to_latlon(p.x, p.y));
                 }
                 loop_pts.push(loop_pts[0]);
-                all.push((format!("Segelyacht {}", k + 1), sail.clone(), loop_pts, 20.0));
+                all.push((format!("{} {}", sail.type_name, k + 1), sail.clone(), loop_pts, 20.0));
             }
         }
     }
