@@ -79,13 +79,15 @@ fn shade(c: [f32; 4], f: f32) -> [f32; 4] {
     [c[0] * f, c[1] * f, c[2] * f, 1.0]
 }
 
-fn tree(m: &mut MeshData, at: Vec3, height: f32, seed: u32) {
+fn tree(m: &mut MeshData, at: Vec3, height: f32, seed: u32, leaves: f32, leaf_col: Vec3) {
     let conifer = seed % 3 == 0;
     let trunk_h = height * if conifer { 0.18 } else { 0.32 };
     let tw = (height * 0.03).max(0.2);
     let bark = srgb(0.28, 0.2, 0.13);
     let v = ((seed >> 8) % 100) as f32 / 100.0 * 0.12;
-    let leaf = if conifer { srgb(0.08 + v * 0.3, 0.2 + v, 0.1) } else { srgb(0.18 + v, 0.32 + v, 0.1 + v * 0.5) };
+    // Laubfarbe nach Jahreszeit (trees.rs); kahl: graubraune, lichte Krone
+    let lc = if leaves < 0.35 { Vec3::new(0.36, 0.3, 0.25) } else { leaf_col * 0.6 };
+    let leaf = if conifer { srgb(0.08 + v * 0.3, 0.2 + v, 0.1) } else { srgb(lc.x + v, lc.y + v, lc.z + v * 0.5) };
     let rot = ((seed >> 4) % 90) as f32 * std::f32::consts::PI / 180.0;
     let ring = |k: usize, r: f32, n: usize| {
         let a = rot + k as f32 * std::f32::consts::TAU / n as f32;
@@ -157,6 +159,8 @@ fn tree(m: &mut MeshData, at: Vec3, height: f32, seed: u32) {
 pub fn spawn_vegetation(
     mut commands: Commands,
     coast: Res<Coast>,
+    mut near: ResMut<crate::trees::TreeChunks>,
+    daytime: Option<Res<crate::daynight::DayTime>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -164,6 +168,8 @@ pub fn spawn_vegetation(
         return;
     };
     let started = std::time::Instant::now();
+    let (leaves, leaf_col) = crate::trees::season(daytime.map_or(172, |d| d.day_of_year));
+    near.chunk = CHUNK;
     let mut chunks: HashMap<(i32, i32), MeshData> = HashMap::new();
     let mut count = 0usize;
     let max_trees: usize = std::env::var("MARITIM_BAEUME")
@@ -218,7 +224,8 @@ pub fn spawn_vegetation(
                 }
                 let height = 12.0 + (h % 13) as f32;
                 let key = ((p.x / CHUNK).floor() as i32, (p.y / CHUNK).floor() as i32);
-                tree(chunks.entry(key).or_default(), Vec3::new(p.x, ground - 0.3, p.y), height, h);
+                tree(chunks.entry(key).or_default(), Vec3::new(p.x, ground - 0.3, p.y), height, h, leaves, leaf_col);
+                near.trees.entry(key).or_default().push(crate::trees::TreeInst { pos: Vec3::new(p.x, ground, p.y), height, seed: h });
                 count += 1;
                 if count >= max_trees {
                     break 'areas;
@@ -233,7 +240,7 @@ pub fn spawn_vegetation(
         double_sided: true,
         ..default()
     });
-    for (_, m) in chunks {
+    for (key, m) in chunks {
         if m.idx.is_empty() {
             continue;
         }
@@ -242,7 +249,7 @@ pub fn spawn_vegetation(
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, m.nrm)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, m.col)
             .with_inserted_indices(Indices::U32(m.idx));
-        commands.spawn((
+        let e = commands.spawn((
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.clone()),
             Transform::default(),
@@ -251,7 +258,8 @@ pub fn spawn_vegetation(
                 end_margin: VIEW_DISTANCE..VIEW_DISTANCE + 500.0,
                 use_aabb: true,
             },
-        ));
+        )).id();
+        near.far.insert(key, e);
     }
     println!("{count} Baeume in {:.2} s", started.elapsed().as_secs_f32());
 }

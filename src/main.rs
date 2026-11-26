@@ -41,6 +41,7 @@ mod sky;
 mod sound;
 mod textures;
 mod traffic;
+mod trees;
 mod vegetation;
 mod wake;
 mod walk;
@@ -128,6 +129,7 @@ fn main() {
         .add_plugins(sky::SkyPlugin)
         .add_plugins(weather::WeatherPlugin)
         .add_plugins(envmap::EnvMapPlugin)
+        .add_plugins(trees::TreesPlugin)
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)
