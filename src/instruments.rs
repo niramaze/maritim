@@ -56,9 +56,9 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                // oben in den Himmel: verdeckt weder Plotter noch Steuerrad
-                // (getestet; 78 px waere besser - morgen bei mehr freiem Speicher pruefen)
-                top: Val::Px(140.0),
+                // oben in den Himmel, unter der Geldanzeige: verdeckt weder Plotter,
+                // Steuerrad noch Horizont (getestet 26.11. auf 1280 x 720)
+                top: Val::Px(78.0),
                 left: Val::Percent(50.0),
                 margin: UiRect::left(Val::Px(-(W as f32) / 2.0)),
                 width: Val::Px(W as f32),
