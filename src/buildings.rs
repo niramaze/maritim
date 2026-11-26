@@ -100,51 +100,95 @@ const STOREY: f32 = 3.0;
 /// UV-Punkt in der fensterlosen Ecke der Textur (Hallen, Giebel)
 const PLAIN_UV: [f32; 2] = [0.03, 0.03];
 
-/// Fenster-Kachel 3 x 3 m: Wand weiss (per Vertex-Farbe getoent), Fenster 1,3 x 1,5 m mit hellem Rahmen.
-fn window_texture() -> Image {
+/// Fenster je Texturkachel (4 x 4 = 12 x 12 m), damit beleuchtete Fenster nachts abwechseln
+const TILE_WINDOWS: u32 = 4;
+const TILE_M: f32 = STOREY * TILE_WINDOWS as f32;
+
+fn lit_window(cx: u32, cy: u32) -> bool {
+    let h = (cx.wrapping_mul(73_856_093) ^ cy.wrapping_mul(19_349_663)).wrapping_mul(0x5bd1_e995);
+    (h >> 24) % 10 < 4
+}
+
+/// Fenstertextur (Tag) und Leuchtmaske (Nacht): 4 x 4 Fenster, je 3 x 3 m; Wand weiss
+/// (per Vertex-Farbe getoent), Fenster 1,3 x 1,5 m mit hellem Rahmen.
+fn window_textures() -> (Image, Image) {
     use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    const N: u32 = 64;
-    let mut data = Vec::with_capacity((N * N * 4) as usize);
+    const C: u32 = 64; // Pixel je Fenster
+    const N: u32 = C * TILE_WINDOWS;
+    let mut day = Vec::with_capacity((N * N * 4) as usize);
+    let mut night = Vec::with_capacity((N * N * 4) as usize);
     for y in 0..N {
         for x in 0..N {
-            let (fx, fy) = ((x as f32 + 0.5) / N as f32, (y as f32 + 0.5) / N as f32);
+            let (cx, cy) = (x / C, y / C);
+            let (fx, fy) = (((x % C) as f32 + 0.5) / C as f32, ((y % C) as f32 + 0.5) / C as f32);
             let win = (0.28..0.72).contains(&fx) && (0.22..0.72).contains(&fy);
             let frame = !win && (0.25..0.75).contains(&fx) && (0.19..0.76).contains(&fy);
             let sill = !win && !frame && (0.23..0.77).contains(&fx) && (0.76..0.8).contains(&fy);
-            let px = if win {
+            let cross = (fx - 0.5).abs() < 0.012 || (fy - 0.4).abs() < 0.012;
+            let px = if win && !cross {
                 let r = 1.0 - (fy - 0.22) / 0.5;
-                let cross = (fx - 0.5).abs() < 0.012 || (fy - 0.4).abs() < 0.012;
-                if cross {
-                    [225, 225, 220, 255]
-                } else {
-                    [(28.0 + 45.0 * r) as u8, (36.0 + 50.0 * r) as u8, (46.0 + 55.0 * r) as u8, 255]
-                }
-            } else if frame {
-                [235, 235, 230, 255]
+                [(28.0 + 45.0 * r) as u8, (36.0 + 50.0 * r) as u8, (46.0 + 55.0 * r) as u8, 255]
+            } else if win || frame {
+                [232, 232, 226, 255]
             } else if sill {
                 [190, 190, 185, 255]
             } else {
                 [255, 255, 255, 255]
             };
-            data.extend_from_slice(&px);
+            day.extend_from_slice(&px);
+            let glow = if win && !cross && lit_window(cx, cy) {
+                // warmes Licht, je Fenster leicht anders
+                let t = ((cx * 7 + cy * 13) % 5) as f32 / 5.0;
+                [255, (190.0 + 40.0 * t) as u8, (110.0 + 60.0 * t) as u8, 255]
+            } else {
+                [0, 0, 0, 255]
+            };
+            night.extend_from_slice(&glow);
         }
     }
-    let mut img = Image::new(
-        Extent3d { width: N, height: N, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
-        ..default()
-    });
-    img
+    let make = |data: Vec<u8>| {
+        let mut img = Image::new(
+            Extent3d { width: N, height: N, depth_or_array_layers: 1 },
+            TextureDimension::D2,
+            data,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+            address_mode_u: ImageAddressMode::Repeat,
+            address_mode_v: ImageAddressMode::Repeat,
+            mag_filter: ImageFilterMode::Linear,
+            min_filter: ImageFilterMode::Linear,
+            mipmap_filter: ImageFilterMode::Linear,
+            ..default()
+        });
+        img
+    };
+    (make(day), make(night))
+}
+
+/// Material der Hauswaende (fuer das Licht in den Fenstern nachts)
+#[derive(Resource)]
+pub struct WindowLights(Handle<StandardMaterial>);
+
+/// Nachts leuchten die Fenster (Emission ueber die Leuchtmaske), tagsueber nicht.
+pub fn window_lights(
+    daytime: Res<crate::daynight::DayTime>,
+    lights: Option<Res<WindowLights>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(l) = lights else {
+        return;
+    };
+    let el = daytime.sun_elevation_deg();
+    let k = crate::ocean::smoothstep(4.0, -6.0, el);
+    let want = LinearRgba::rgb(1.0, 0.85, 0.6) * (4.0 * k);
+    if materials.get(&l.0).is_some_and(|m| m.emissive != want) {
+        if let Some(m) = materials.get_mut(&l.0) {
+            m.emissive = want;
+        }
+    }
 }
 
 /// Kleinstes umschliessendes Rechteck (Kantenrichtungen probieren): (Mitte, Achse lang, halbe Laenge, halbe Breite)
@@ -375,7 +419,9 @@ pub fn spawn_buildings(
             let nrm = Vec3::new(out.x, 0.0, out.y);
             // UV in Stockwerken ab Gebaeudesockel: Fensterreihen stehen auf jedem Geschoss
             let len = d.length();
-            let uv = |u: f32, y: f32| if plain { PLAIN_UV } else { [u / STOREY, (eave - y) / STOREY] };
+            // je Gebaeude anderer Versatz: Muster der beleuchteten Fenster wiederholt sich nicht sichtbar
+            let off = (count % 4) as f32 * STOREY + ((count / 4) % 4) as f32 * TILE_M;
+            let uv = |u: f32, y: f32| if plain { PLAIN_UV } else { [(u + off) / TILE_M, (eave - y) / TILE_M] };
             let wall_top = if gable { eave } else { top };
             let i0 = m.vertex_uv(Vec3::new(a.x, bottom, a.y), nrm, wall_c, uv(run, bottom));
             let i1 = m.vertex_uv(Vec3::new(b.x, bottom, b.y), nrm, wall_c, uv(run + len, bottom));
@@ -425,9 +471,12 @@ pub fn spawn_buildings(
         count += 1;
     }
 
+    let (day_tex, night_tex) = window_textures();
     let wall_mat = materials.add(StandardMaterial {
         base_color: Color::WHITE,
-        base_color_texture: Some(images.add(window_texture())),
+        base_color_texture: Some(images.add(day_tex)),
+        emissive_texture: Some(images.add(night_tex)),
+        emissive: LinearRgba::BLACK,
         perceptual_roughness: 0.85,
         cull_mode: None,
         double_sided: true,
@@ -465,6 +514,7 @@ pub fn spawn_buildings(
         ));
     }
     commands.insert_resource(footprints);
+    commands.insert_resource(WindowLights(wall_mat.clone()));
     println!(
         "{count} Gebaeude ({skipped} ausgelassen), {verts} Eckpunkte, in {:.2} s",
         started.elapsed().as_secs_f32()

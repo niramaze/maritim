@@ -178,6 +178,8 @@ fn main() {
                 camera::camera_follow,
                 seamarks::scale_lamps,
                 daynight::update_lighting,
+                buildings::window_lights,
+                shipmodels::ship_window_lights,
                 hud::update_hud,
             )
                 .chain(),

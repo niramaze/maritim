@@ -161,15 +161,38 @@ fn rgba8(c: Color) -> [u8; 4] {
 
 /// Fenster-Textur: 1 Kachel = 2,4 m breit x 2,8 m hoch (ein Deck), weisse Wand (per Vertex-Farbe
 /// eingefaerbt) mit dunklem Fenster. UV in Metern / Kachelgroesse -> im Mesh wird UV skaliert.
-pub fn window_texture() -> Image {
+/// Fenster leuchten nachts (Leuchtmaske passend zu window_texture).
+#[derive(Component)]
+pub struct LitWindows(pub Handle<StandardMaterial>);
+
+pub fn ship_window_lights(
+    daytime: Res<crate::daynight::DayTime>,
+    q: Query<&LitWindows>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let k = crate::ocean::smoothstep(4.0, -6.0, daytime.sun_elevation_deg());
+    let want = LinearRgba::rgb(1.0, 0.88, 0.65) * (3.0 * k);
+    for l in &q {
+        if materials.get(&l.0).is_some_and(|m| m.emissive != want) {
+            if let Some(m) = materials.get_mut(&l.0) {
+                m.emissive = want;
+            }
+        }
+    }
+}
+
+/// (Tag-Textur, Leuchtmaske) fuer Schiffsfenster.
+pub fn window_textures() -> (Image, Image) {
     const W: u32 = 48;
     const H: u32 = 56;
     let mut data = Vec::with_capacity((W * H * 4) as usize);
+    let mut glow = Vec::with_capacity((W * H * 4) as usize);
     for y in 0..H {
         for x in 0..W {
             let fx = x as f32 / W as f32;
             let fy = y as f32 / H as f32;
             let win = (0.12..0.88).contains(&fx) && (0.25..0.62).contains(&fy);
+            glow.extend_from_slice(&if win { [255u8, 215, 150, 255] } else { [0, 0, 0, 255] });
             let frame = !win && (0.09..0.91).contains(&fx) && (0.21..0.66).contains(&fy);
             let px = if win {
                 // leichter Himmelsreflex oben im Fenster
@@ -183,15 +206,18 @@ pub fn window_texture() -> Image {
             data.extend_from_slice(&px);
         }
     }
-    let mut img = Image::new(
-        Extent3d { width: W, height: H, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    img.sampler = sampler_repeat();
-    img
+    let make = |d: Vec<u8>| {
+        let mut img = Image::new(
+            Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+            TextureDimension::D2,
+            d,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        img.sampler = sampler_repeat();
+        img
+    };
+    (make(data), make(glow))
 }
 
 /// Rumpf-Farbbaender ueber die Hoehe (v = 0 oben/Deck, 1 = Kiel).

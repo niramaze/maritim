@@ -188,7 +188,9 @@ pub fn attach_model(
     let parts = crate::shipmodels::build(t, seed);
     let mut children = Vec::new();
     let bands = images.add(parts.hull_bands);
-    let window_tex = images.add(crate::shipmodels::window_texture());
+    let (win_day, win_glow) = crate::shipmodels::window_textures();
+    let window_tex = images.add(win_day);
+    let window_glow = images.add(win_glow);
     let mats = [
         (parts.hull, StandardMaterial {
             base_color: Color::WHITE,
@@ -202,16 +204,23 @@ pub fn attach_model(
         (parts.windows, StandardMaterial {
             base_color: Color::WHITE,
             base_color_texture: Some(window_tex),
+            emissive_texture: Some(window_glow),
+            emissive: LinearRgba::BLACK,
             perceptual_roughness: 0.35,
             ..default()
         }),
         (parts.metal, StandardMaterial { base_color: Color::WHITE, metallic: 0.7, perceptual_roughness: 0.3, ..default() }),
     ];
-    for (builder, mat) in mats {
+    for (k, (builder, mat)) in mats.into_iter().enumerate() {
         if builder.is_empty() {
             continue;
         }
-        children.push(commands.spawn((Mesh3d(meshes.add(builder.mesh())), MeshMaterial3d(materials.add(mat)))).id());
+        let handle = materials.add(mat);
+        let mut e = commands.spawn((Mesh3d(meshes.add(builder.mesh())), MeshMaterial3d(handle.clone())));
+        if k == 2 {
+            e.insert(crate::shipmodels::LitWindows(handle));
+        }
+        children.push(e.id());
     }
     let lamp = meshes.add(Sphere::new((t.length * 0.006).clamp(0.08, 0.5)));
     for (pos, colour) in nav_lights(t) {

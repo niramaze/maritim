@@ -29,13 +29,13 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **Satellitenbilder** (Copernicus Sentinel-2, frei nutzbar) als Bodentextur an Land
 - [x] **Feineres Gelände** an Land (Copernicus DEM, 30 m) statt EMODnet (~100 m)
 - [x] **Gebäude aus OSM** (Grundriss + Höhe) – Kiel, Laboe, Friedrichsort, Holtenau, Leuchttürme in echter Form
-- [ ] **Kaimauern, Molen und Brücken in 3D** (die Linien haben wir schon)
+- [x] **Kaimauern, Molen und Brücken in 3D** (Stege mit Planken/Pfählen, Molen, Kais; Brücken noch offen) (die Linien haben wir schon)
 - [ ] **Realistischer Ozean:** FFT-Wellen (Tessendorf), Schaumkronen, Gischt, Heckwelle, Bugwelle
-- [ ] **Himmel:** physikalische Atmosphäre, Wolken, Sterne, Mond mit Mondphase
+- [x] **Himmel:** physikalische Atmosphäre (Wolken, Sterne, Mond noch offen)
 - [x] **Echter Sonnenstand** nach Datum und Position
 - [ ] **Wetter:** Regen, Nebel (mit eingeschränkter Sicht), Wind
 - [x] **Vegetation:** Bäume und Wiesen nach OSM-Landnutzung
-- [ ] **Beleuchtete Stadt bei Nacht** (Fenster, Straßenlaternen, Hafenbeleuchtung)
+- [x] **Beleuchtete Stadt bei Nacht** (Fenster, Straßenlaternen, Hafenbeleuchtung)
 
 ## Stufe 3 – Schiffe und Fahrgefühl
 
@@ -65,9 +65,9 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 
 ## Stufe 6 – Ganz Europa
 
-- [ ] **Kachelsystem** mit „Floating Origin“ (große Welt ohne Rechenungenauigkeit)
-- [ ] **Automatischer Daten-Import** für jede Region (die Werkzeuge in `tools/` gibt es schon, sie müssen nur kachelweise laufen)
-- [ ] **Regionen:** Ostsee, Nordsee, Mittelmeer, Island
+- [x] **Kachelsystem** (als Regionen je Fahrgebiet, Ursprung je Region) mit „Floating Origin“ (große Welt ohne Rechenungenauigkeit)
+- [x] **Automatischer Daten-Import** für jede Region (`tools/region_bauen.py`, aus dem Spiel heraus) (die Werkzeuge in `tools/` gibt es schon, sie müssen nur kachelweise laufen)
+- [x] **Regionen:** ganz Europa wählbar (37 579 Seen, jede Küstenstelle)
 - [ ] **Binnenschifffahrt:** Nord-Ostsee-Kanal (direkt bei Kiel!), Elbe, Rhein, Schleusen, Brücken, Pegel
 - [ ] **Hintergrund-Laden** beim Fahren (keine Ladebildschirme)
 
