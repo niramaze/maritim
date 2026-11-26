@@ -16,8 +16,8 @@ import pathlib
 import urllib.parse
 import urllib.request
 
-BBOX = (54.30, 10.02, 54.56, 10.42)  # Sued, West, Nord, Ost (wie fetch_coast.py)
-OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "coast" / "kiel.seamarks"
+from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
+OUT = out(".seamarks")
 URL = "https://overpass-api.de/api/interpreter"
 
 query = f"""
@@ -31,7 +31,7 @@ out body;
 req = urllib.request.Request(
     URL,
     data=urllib.parse.urlencode({"data": query}).encode(),
-    headers={"User-Agent": "maritim-prototype/0.1 (seamark import)"},
+    headers={"User-Agent": USER_AGENT},
 )
 with urllib.request.urlopen(req, timeout=240) as resp:
     data = json.load(resp)

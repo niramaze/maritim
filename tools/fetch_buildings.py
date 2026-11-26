@@ -15,14 +15,14 @@ import time
 import urllib.parse
 import urllib.request
 
-BBOX = (54.30, 10.02, 54.56, 10.42)  # Sued, West, Nord, Ost (wie fetch_coast.py)
+from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
 SERVERS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
     # maps.mail.ru: ungueltiges Zertifikat - nicht verwenden (Pruefung nie abschalten)
 ]
-OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "coast" / "kiel.world"
+OUT = out(".world")
 
 LANDUSE = {
     ("landuse", "forest"): "wald",
@@ -70,8 +70,8 @@ out tags geom qt;
         url = SERVERS[attempt % len(SERVERS)]
         try:
             print("frage", url, "...")
-            req = urllib.request.Request(url, data=data, headers={"User-Agent": "maritim-sim-datatool/0.1"})
-            with urllib.request.urlopen(req, timeout=900) as r:
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
                 return json.loads(r.read())
         except Exception as ex:  # naechsten Server versuchen
             print("  fehlgeschlagen:", ex)
@@ -103,7 +103,10 @@ def clean(s: str) -> str:
     return s.replace("|", "/").replace("\n", " ")
 
 
-N_TILES = 4
+# Kacheln von hoechstens ~0,065 Grad (Kiel: 4 x 4), damit Overpass nicht ablehnt
+# Zeitlimit je Server: klein fuer kleine Ausschnitte (FEHLER.md Nr. 34)
+TIMEOUT = 240
+N_TILES = max(1, int(max(BBOX[2] - BBOX[0], BBOX[3] - BBOX[1]) / 0.065 + 0.999))
 
 
 def main() -> None:
@@ -118,7 +121,8 @@ def main() -> None:
             te = w + (e - w) * (ix + 1) / N_TILES
             k = iy * N_TILES + ix + 1
             # Zwischenspeicher je Kachel: ein neuer Versuch holt nur die fehlenden
-            cache = OUT.parent.parent / "raw" / f"overpass_kiel_{k:02d}.json"
+            cache = RAW / f"overpass_{k:02d}.json"
+            cache.parent.mkdir(parents=True, exist_ok=True)
             if cache.exists():
                 res = json.loads(cache.read_text(encoding="utf-8"))
                 print(f"Kachel {k}/{N_TILES * N_TILES} (Zwischenspeicher)")

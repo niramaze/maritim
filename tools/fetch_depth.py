@@ -20,9 +20,9 @@ import urllib.parse
 import urllib.request
 import zlib
 
-BBOX = (54.30, 10.02, 54.56, 10.42)  # Sued, West, Nord, Ost (wie fetch_coast.py)
+from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
 RES = 1.0 / 960.0  # 1/16 Bogenminute = native Aufloesung
-OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "coast" / "kiel.depth"
+OUT = out(".depth")
 URL = "https://ows.emodnet-bathymetry.eu/wcs"
 
 TYPE_SIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 11: 4, 12: 8, 16: 8}
@@ -101,7 +101,7 @@ def main():
     }
     req = urllib.request.Request(
         URL + "?" + urllib.parse.urlencode(params),
-        headers={"User-Agent": "maritim-prototype/0.1 (bathymetry import)"},
+        headers={"User-Agent": USER_AGENT},
     )
     with urllib.request.urlopen(req, timeout=240) as resp:
         data = resp.read()

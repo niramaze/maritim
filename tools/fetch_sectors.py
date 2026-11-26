@@ -13,12 +13,12 @@ import time
 import urllib.parse
 import urllib.request
 
-BBOX = (54.30, 10.02, 54.56, 10.42)  # Sued, West, Nord, Ost
+from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
 SERVERS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 ]
-OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "coast" / "kiel.sectors"
+OUT = out(".sectors")
 
 
 def query() -> dict:
@@ -33,7 +33,7 @@ out body;
     for attempt in range(6):
         url = SERVERS[attempt % len(SERVERS)]
         try:
-            req = urllib.request.Request(url, data=data, headers={"User-Agent": "maritim-sim-datatool/0.1"})
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=300) as r:
                 return json.loads(r.read())
         except Exception as ex:

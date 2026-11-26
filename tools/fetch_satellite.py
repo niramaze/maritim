@@ -14,13 +14,18 @@ import sys
 import urllib.parse
 import urllib.request
 
-BBOX = (54.30, 10.02, 54.56, 10.42)  # Sued, West, Nord, Ost (wie fetch_coast.py)
+from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
 # ~10 m pro Pixel (Sentinel-2-Aufloesung)
-WIDTH = 2600
-HEIGHT = 2900
+# ~10 m je Pixel (Sentinel-2), hoechstens 4096 (Kiel: 2600 x 2900)
+import math as _m
+_H_M = (BBOX[2] - BBOX[0]) * 111_320
+_W_M = (BBOX[3] - BBOX[1]) * 111_320 * _m.cos(_m.radians((BBOX[0] + BBOX[2]) / 2))
+_F = min(1.0, 4096 / max(_H_M / 10, _W_M / 10))
+WIDTH = max(64, int(_W_M / 10 * _F))
+HEIGHT = max(64, int(_H_M / 10 * _F))
 URL = "https://tiles.maps.eox.at/wms"
 
-OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "coast" / "kiel_sat.png"
+OUT = out("_sat.png")
 
 
 def main() -> None:
@@ -37,16 +42,23 @@ def main() -> None:
         "format": "image/png",
     }
     url = URL + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"User-Agent": "maritim-sim-datatool/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     print("lade", url)
     with urllib.request.urlopen(req, timeout=300) as r:
         data = r.read()
         ctype = r.headers.get("Content-Type", "")
     if data.startswith(b"\xff\xd8"):
-        # Server liefert JPEG; als .jpg speichern, Umwandlung in PNG: tools/jpg_to_png.ps1
+        # Server liefert JPEG; als .jpg speichern und in PNG umwandeln (Linux: ImageMagick,
+        # Windows: tools/jpg_to_png.ps1)
         jpg = OUT.with_suffix(".jpg")
         jpg.write_bytes(data)
         print(f"gespeichert: {jpg} ({len(data) / 1e6:.1f} MB, JPEG)")
+        import shutil
+        import subprocess
+        tool = shutil.which("magick") or shutil.which("convert")
+        if tool:
+            subprocess.run([tool, str(jpg), str(OUT)], check=True)
+            print(f"umgewandelt: {OUT}")
         return
     if not data.startswith(b"\x89PNG"):
         print("Antwort ist kein PNG:", ctype, data[:400], file=sys.stderr)

@@ -15,8 +15,8 @@ import pathlib
 import urllib.parse
 import urllib.request
 
-BBOX = (54.30, 10.02, 54.56, 10.42)  # wie fetch_coast.py
-OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "coast" / "kiel.chart"
+from region_env import BBOX, RAW, USER_AGENT, out  # Region: MARITIM_REGION
+OUT = out(".chart")
 URL = "https://overpass-api.de/api/interpreter"
 B = f"({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]})"
 
@@ -33,7 +33,7 @@ out geom;
 req = urllib.request.Request(
     URL,
     data=urllib.parse.urlencode({"data": query}).encode(),
-    headers={"User-Agent": "maritim-prototype/0.1 (chart import)"},
+    headers={"User-Agent": USER_AGENT},
 )
 with urllib.request.urlopen(req, timeout=240) as resp:
     data = json.load(resp)
