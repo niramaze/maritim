@@ -137,6 +137,7 @@ fn main() {
             (
                 daynight::spawn_sun,
                 coast::spawn_terrain,
+                coast::spawn_far_terrain,
                 buildings::spawn_buildings,
                 vegetation::spawn_vegetation,
                 seamarks::spawn_seamarks,

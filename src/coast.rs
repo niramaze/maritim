@@ -898,3 +898,80 @@ pub fn spawn_terrain(
         Transform::default(),
     ));
 }
+
+/// Ferne rund um die Region (Copernicus ~90 m + Satellitenbild, tools/region_bauen.py): grobes Gelaende
+/// bis 20 km hinter den Rand, damit die Welt nicht am Ausschnitt aufhoert. Quadrate, die ganz im
+/// Hauptgelaende liegen, werden weggelassen; am Rand ueberlappen beide (Ferne 1 m tiefer, kein Spalt).
+pub fn spawn_far_terrain(
+    mut commands: Commands,
+    coast: Res<Coast>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let r = region();
+    let Some(grid) = r.find("fern").and_then(|p| ElevationGrid::load(&p).map_err(|e| eprintln!("Ferne: {e}")).ok())
+    else {
+        return;
+    };
+    let started = std::time::Instant::now();
+    let image = r.find("fern_sat").and_then(|p| load_png_mipmapped(&p, 4096)).map(|i| images.add(i));
+    let (w, h) = (grid.w, grid.h);
+    // Hauptgelaende (etwas verkleinert): dort keine Ferne
+    let inner_min = coast.min + Vec2::splat(grid.dx.abs().max(grid.dz.abs()));
+    let inner_max = coast.min + coast.extent() - Vec2::splat(grid.dx.abs().max(grid.dz.abs()));
+    let at = |i: usize, j: usize| -> Vec3 {
+        let v = grid.vals[j * w + i];
+        let y = if v.is_finite() { v.max(-3.0) } else { -3.0 } - 1.0;
+        Vec3::new(grid.x0 + i as f32 * grid.dx, y, grid.z0 + j as f32 * grid.dz)
+    };
+    let mut pos = Vec::with_capacity(w * h);
+    let mut nrm = Vec::with_capacity(w * h);
+    let mut uv = Vec::with_capacity(w * h);
+    for j in 0..h {
+        for i in 0..w {
+            let p = at(i, j);
+            let l = at(i.saturating_sub(1), j);
+            let rr = at((i + 1).min(w - 1), j);
+            let u = at(i, j.saturating_sub(1));
+            let d = at(i, (j + 1).min(h - 1));
+            let n = (d - u).cross(rr - l).normalize_or(Vec3::Y);
+            pos.push(p.to_array());
+            nrm.push(if n.y < 0.0 { (-n).to_array() } else { n.to_array() });
+            uv.push([(i as f32 + 0.5) / w as f32, (j as f32 + 0.5) / h as f32]);
+        }
+    }
+    let mut idx = Vec::with_capacity(w * h * 6);
+    for j in 0..h - 1 {
+        for i in 0..w - 1 {
+            let a = at(i, j);
+            let d = at(i + 1, j + 1);
+            let (lo, hi) = (a.xz().min(d.xz()), a.xz().max(d.xz()));
+            if lo.x >= inner_min.x && hi.x <= inner_max.x && lo.y >= inner_min.y && hi.y <= inner_max.y {
+                continue;
+            }
+            let a = (j * w + i) as u32;
+            let b = a + 1;
+            let c = a + w as u32;
+            let d = c + 1;
+            idx.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+    let n_tris = idx.len() / 3;
+    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nrm)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(idx));
+    commands.spawn((
+        Mesh3d(meshes.add(mesh)),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: if image.is_some() { Color::srgb(1.35, 1.35, 1.3) } else { Color::srgb(0.45, 0.55, 0.35) },
+            base_color_texture: image,
+            perceptual_roughness: 0.95,
+            ..default()
+        })),
+        Transform::default(),
+    ));
+    println!("Ferne {w} x {h}, {n_tris} Dreiecke in {:.2} s", started.elapsed().as_secs_f32());
+}

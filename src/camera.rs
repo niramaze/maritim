@@ -54,16 +54,18 @@ pub fn spawn_camera(mut commands: Commands) {
         ColorGrading::default(),
         IsDefaultUiCamera,
         Projection::Perspective(PerspectiveProjection {
-            far: 20_000.0,
+            // Ferne reicht 20 km ueber die Region hinaus (coast::spawn_far_terrain)
+            far: 60_000.0,
             near: 0.05,
             ..default()
         }),
         Transform::from_xyz(0.0, 5.0, 15.0).looking_at(Vec3::ZERO, Vec3::Y),
         DistanceFog {
             color: SKY,
+            // Dunst statt Wand: weit sichtbar, die Atmosphaere faerbt die Ferne zusaetzlich
             falloff: FogFalloff::Linear {
-                start: 800.0,
-                end: 7_500.0,
+                start: 3_000.0,
+                end: 40_000.0,
             },
             ..default()
         },

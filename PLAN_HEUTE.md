@@ -25,12 +25,12 @@ Das wird der Hauptblock für den Rest des Tages (wichtiger als Stadtlicht/Kaimau
 
 | Schritt | Inhalt | Risiken |
 |---|---|---|
-| E1 | **Regionen im Spiel:** `src/region.rs`, `assets/regions/<name>/region.txt` (Ausschnitt, Ursprung, Wasserspiegel, Dateien); `MARITIM_REGION=...`; Kiel läuft unverändert weiter | überall feste `kiel.*`-Pfade → per Grep alle finden; Autotest Kiel komplett |
-| E2 | **Ein Werkzeug baut jede Region:** `tools/region_bauen.py <name> <süd> <west> <nord> <ost>` – Ufer (OSM Küste + Seeflächen inkl. Multipolygone, richtig orientiert), Gelände (Copernicus 30 m, mehrere Kacheln, relativ zum Seespiegel), Häfen/Stege/Molen/Marinas, Seezeichen, Gebäude/Landnutzung, Satellitenbild (PNG direkt) | Overpass braucht User-Agent (sonst 406); Multipolygone zusammensetzen; COG mit mehreren Kacheln; nur Standardbibliothek (kein numpy) |
-| E3 | **Test Türlersee** (kleinste Größe, 643 m ü. M.), dann **Zürichsee** (echte Tiefen vorhanden) | Wasserspiegel ≠ 0; Seetiefe ohne Daten → Schätzung aus Uferabstand |
-| E4 | **Europa-Katalog:** alle Seen ≥ 0,5 km² (HydroLAKES, CC BY 4.0) + Häfen/Marinas (OSM) als Liste und auf der Europa-Karte | große Dateien → vorher Größe prüfen, nur Europa ausschneiden |
-| E5 | **Region wählen im Spiel:** auf der Europa-Karte anklicken → Region wird (falls nötig) erzeugt und geladen | Neuaufbau der Welt → einfachster sicherer Weg: Spiel startet sich mit neuer Region neu |
-| E6 | **„Es geht weiter“:** Gelände-Rand größer als das Fahrgebiet, grobe Ferne bis zum Horizont, Atmosphäre/Dunst | Grafikspeicher (messen) |
+| E1 ✔ 09:10 | **Regionen im Spiel:** `src/region.rs`, `assets/regions/<name>/region.txt` (Ausschnitt, Ursprung, Wasserspiegel, Dateien); `MARITIM_REGION=...`; Kiel läuft unverändert weiter | überall feste `kiel.*`-Pfade → per Grep alle finden; Autotest Kiel komplett |
+| E2 ✔ 09:35 | **Ein Werkzeug baut jede Region:** `tools/region_bauen.py <name> <süd> <west> <nord> <ost>` – Ufer (OSM Küste + Seeflächen inkl. Multipolygone, richtig orientiert), Gelände (Copernicus 30 m, mehrere Kacheln, relativ zum Seespiegel), Häfen/Stege/Molen/Marinas, Seezeichen, Gebäude/Landnutzung, Satellitenbild (PNG direkt) | Overpass braucht User-Agent (sonst 406); Multipolygone zusammensetzen; COG mit mehreren Kacheln; nur Standardbibliothek (kein numpy) |
+| E3 ✔ 10:05 | **Test Türlersee** (kleinste Größe, 643 m ü. M.), dann **Zürichsee** (echte Tiefen vorhanden) | Wasserspiegel ≠ 0; Seetiefe ohne Daten → Schätzung aus Uferabstand |
+| E4 ✔ 09:33 (Seen; Küste = beliebiger Klick ins Meer) | **Europa-Katalog:** alle Seen ≥ 0,5 km² (HydroLAKES, CC BY 4.0) + Häfen/Marinas (OSM) als Liste und auf der Europa-Karte | große Dateien → vorher Größe prüfen, nur Europa ausschneiden |
+| E5 ✔ 09:54 | **Region wählen im Spiel:** auf der Europa-Karte anklicken → Region wird (falls nötig) erzeugt und geladen | Neuaufbau der Welt → einfachster sicherer Weg: Spiel startet sich mit neuer Region neu |
+| E6 ✔ 10:15 | **„Es geht weiter“:** Gelände-Rand größer als das Fahrgebiet, grobe Ferne bis zum Horizont, Atmosphäre/Dunst | Grafikspeicher (messen) |
 | E7 | **Begehbar (Nico, 09:15):** zu Fuß aussteigen (Taste G), auf Stegen/Piers/Kais/Land laufen (Ego-Ansicht, WASD + Maus), wieder einsteigen | Bodenhöhe = Gelände bzw. Stegfläche; Kollision mit Gebäuden; Kamera-/Steuerungsumschaltung |
 
 **Danach (Nico, 09:15): genaue 3D-Modelle** statt Klötzen – Häuser (Dachformen aus OSM `roof:shape`, Fenster,

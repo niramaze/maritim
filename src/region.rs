@@ -92,6 +92,7 @@ impl Region {
     pub fn file(&self, kind: &str) -> String {
         match kind {
             "sat" => format!("{}_sat.png", self.prefix),
+            "fern_sat" => format!("{}_fern.png", self.prefix),
             "dop" => self.dop_index.clone().unwrap_or_default(),
             k => format!("{}.{k}", self.prefix),
         }

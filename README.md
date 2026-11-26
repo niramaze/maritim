@@ -89,6 +89,7 @@ oder im Spiel auf der Europa-Karte wählen (merkt sich `region_aktiv.txt`). Neue
 python3 tools/region_bauen.py tuerlersee "Türlersee" 47.250 8.470 47.300 8.530
 ```
 
+Erzeugte Regionen und die Ferne (`--nur-fern`) liegen nur lokal (nicht im Git, jederzeit neu erzeugbar).
 Seenkatalog: `tools/europa_katalog.py` (HydroLAKES). Alle `fetch_*`-Werkzeuge arbeiten mit `MARITIM_REGION=<id>`.
 
 ## Daten holen (nur nötig, wenn die Dateien in `assets/` fehlen)

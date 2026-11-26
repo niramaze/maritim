@@ -91,7 +91,8 @@ def height_of(tags: dict) -> float:
 
 
 def coords(el: dict) -> str:
-    return " ".join(f"{p['lat']:.6f} {p['lon']:.6f}" for p in el.get("geometry", []))
+    # Overpass liefert bei Wegen ueber den Kachelrand Luecken als null (FEHLER.md Nr. 38)
+    return " ".join(f"{p['lat']:.6f} {p['lon']:.6f}" for p in el.get("geometry", []) if p)
 
 
 def clean(s: str) -> str:

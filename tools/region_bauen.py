@@ -9,7 +9,9 @@ Schritte (jeder Schritt speichert sofort, ein neuer Aufruf setzt fort - Regel 20
   1. Ufer: OSM natural=coastline + Wasserflaechen (natural=water, waterway=riverbank, inkl. Multipolygone)
      -> <id>.coast. Seeflaechen werden so gedreht, dass wie bei der Kuestenlinie Land links liegt
      (Aussenring im Uhrzeigersinn, Inseln gegen den Uhrzeigersinn).
-  2. Gelaende: Copernicus DEM GLO-30 (alle noetigen 1-Grad-Kacheln) -> <id>.land, relativ zum Wasserspiegel.
+  2. Gelaende: Copernicus DEM GLO-30 (alle noetigen 1-Grad-Kacheln) -> <id>.land, relativ zum Wasserspiegel;
+     dazu die Ferne (20 km Rand, ~90 m) -> <id>.fern + <id>_fern.png (Satellit), damit es weitergeht.
+     Nur Ferne nachruesten:  python3 tools/region_bauen.py kiel --nur-fern
   3. Wasserspiegel: Meer = 0; See = OSM 'ele' oder Uferhoehe aus dem Gelaende. Gewaesser auf anderer Hoehe
      (Teiche am Hang) werden weggelassen, sonst entstuenden Loecher im Gelaende.
   4. Startpunkt: Stelle im Hauptgewaesser mit dem groessten Uferabstand (oder --start).
@@ -295,11 +297,82 @@ def build_land(dem, bbox):
 
 
 # ---------------------------------------------------------------------------
+# Ferne: grobes Gelaende + Satellitenbild rund um die Region ("es geht weiter")
+# ---------------------------------------------------------------------------
+
+FERN_KM = 20.0  # so weit reicht die Ferne ueber den Ausschnitt hinaus
+FERN_STEP = 3 / 3600  # ~90 m
+
+
+def build_far(bbox, level, prefix, dem):
+    s, w, n, e = bbox
+    lat_c = (s + n) / 2
+    dlat = FERN_KM / 111.32
+    dlon = FERN_KM / (111.32 * math.cos(math.radians(lat_c)))
+    fs, fw, fn, fe = s - dlat, w - dlon, n + dlat, e + dlon
+    sx = FERN_STEP / max(0.2, math.cos(math.radians(lat_c)))  # Zellen ungefaehr quadratisch
+    sy = FERN_STEP
+    gw, gh = int((fe - fw) / sx) + 1, int((fn - fs) / sy) + 1
+    print(f"  Ferne {gw} x {gh} Zellen ({FERN_KM:.0f} km Rand)")
+    out = ROOT / f"{prefix}.fern"
+    with open(out, "w", encoding="ascii") as f:
+        f.write("# Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 / Airbus DS 2014-2018, Copernicus / EU / ESA\n")
+        f.write(f"# Ferne, relativ zum Wasserspiegel {level:.1f} m ue. NN\n")
+        f.write(f"# grid {gw} {gh} {fw + 0.5 * sx:.10f} {fn - 0.5 * sy:.10f} {sx:.12f} {-sy:.12f}\n")
+        for r in range(gh):
+            row = []
+            for c in range(gw):
+                v = dem.value(fn - (r + 0.5) * sy, fw + (c + 0.5) * sx)
+                row.append("nan" if v != v else f"{v - level:.0f}")
+            f.write(" ".join(row) + "\n")
+    print(f"  -> {prefix}.fern")
+    # Satellitenbild der Ferne (EOX Sentinel-2 cloudless 2016, CC BY 4.0)
+    import urllib.parse
+    h_m = (fn - fs) * 111_320
+    w_m = (fe - fw) * 111_320 * math.cos(math.radians(lat_c))
+    k = min(1.0, 4096 / max(h_m / 10, w_m / 10))
+    params = {
+        "service": "WMS", "request": "GetMap", "version": "1.1.1", "layers": "s2cloudless", "styles": "",
+        "srs": "EPSG:4326", "bbox": f"{fw},{fs},{fe},{fn}", "width": str(max(64, int(w_m / 10 * k))),
+        "height": str(max(64, int(h_m / 10 * k))), "format": "image/png",
+    }
+    url = "https://tiles.maps.eox.at/wms?" + urllib.parse.urlencode(params)
+    png = ROOT / f"{prefix}_fern.png"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            data = r.read()
+        if data.startswith(b"\x89PNG"):
+            png.write_bytes(data)
+        elif data.startswith(b"\xff\xd8"):
+            import shutil
+            jpg = png.with_suffix(".jpg")
+            jpg.write_bytes(data)
+            tool = shutil.which("magick") or shutil.which("convert")
+            if tool:
+                subprocess.run([tool, str(jpg), str(png)], check=True)
+                jpg.unlink()
+        print(f"  -> {png.name} ({params['width']} x {params['height']})")
+    except Exception as ex:
+        print("  Satellitenbild Ferne fehlgeschlagen:", ex)
+    return fs, fw, fn, fe
+
+
+# ---------------------------------------------------------------------------
 # Hauptablauf
 # ---------------------------------------------------------------------------
 
 def main():
     a = sys.argv[1:]
+    if len(a) == 2 and a[1] == "--nur-fern":
+        # nur die Ferne fuer eine vorhandene Region (z. B. kiel) nachruesten
+        os.environ["MARITIM_REGION"] = a[0]
+        sys.path.insert(0, str(TOOLS))
+        import region_env as re_
+        pre = str(re_.PREFIX.relative_to(ROOT))
+        far = build_far(re_.BBOX, re_.WATER_LEVEL, pre, Dem(ROOT / "assets" / "raw"))
+        print("Ferne:", far)
+        return
     if len(a) < 6:
         print(__doc__)
         sys.exit(1)
@@ -388,6 +461,7 @@ def main():
         for row in grid:
             f.write(" ".join("nan" if v != v else f"{v - level:.1f}" for v in row) + "\n")
     print(f"  -> {prefix}.land")
+    build_far(bbox, level, prefix, dem)
 
     print("3/5 Startpunkt")
     if not start:
