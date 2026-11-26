@@ -109,8 +109,9 @@ und in Git; die letzte kleine, nicht mehr testbare Änderung habe ich zurückgen
 - Zürichsee: Seetiefen sind fertig umgerechnet, der Umbau auf mehrere Regionen ist in [REGIONEN.md](REGIONEN.md)
   geplant (Ufer als Seeflächen, Wasserspiegel 406 m, Binnensee-Wellen).
 - Plotter-Menü (mit der Maus am Bildschirm im Steuerstand bedienbar).
-- Bugstrahlruder großer Schiffe evtl. etwas stärker; Luftbilder volle Schärfe nur mit `MARITIM_LUFTBILD=1024`
-  (dieser PC hat zu wenig Grafikspeicher dafür).
+- Bugstrahlruder großer Schiffe evtl. etwas stärker.
+- **26.11. Umzug auf Linux erledigt:** Build in Distrobox `devbox` (Bazzite ohne Dev-Header), 4 Tests grün,
+  Autotest 13/13 ohne Fehler auf RTX 5060 (Vulkan). Luftbilder jetzt standardmäßig 1024 px (~1,5 GB Grafikspeicher).
 - Fehlerprotokoll: 29 Einträge, 27 Regeln ([FEHLER.md](FEHLER.md)).
 
 **Starten:** `.\starten.ps1` im Ordner `maritim` (der Build ist aktuell, startet in Sekunden).

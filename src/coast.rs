@@ -703,12 +703,12 @@ fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
     };
     let dir = index.parent().map(Path::to_path_buf).unwrap_or_default();
     let started = std::time::Instant::now();
-    // Grafikspeicher (FEHLER.md Nr. 28): 512 px je 2-km-Kachel (~4 m/Pixel) als Standard,
-    // MARITIM_LUFTBILD=1024 fuer volle Schaerfe auf Rechnern mit eigener Grafikkarte
+    // Grafikspeicher (FEHLER.md Nr. 28/32): Standard 1024 px je 2-km-Kachel (~2 m/Pixel, Linux-PC
+    // mit RTX 5060: ~1,5 GB Grafikspeicher gesamt); MARITIM_LUFTBILD=512 fuer schwache Rechner
     let max_px: u32 = std::env::var("MARITIM_LUFTBILD")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(512)
+        .unwrap_or(1024)
         .clamp(128, 1024);
     let mut tiles = Vec::new();
     for line in text.lines().filter(|l| !l.starts_with('#')) {
