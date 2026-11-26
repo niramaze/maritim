@@ -373,13 +373,19 @@ pub fn spawn_boat(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let white = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.92, 0.93, 0.95),
+        // Farbe kommt aus den Vertex-Farben (Rumpf, Ausstattung)
+        base_color: Color::WHITE,
         perceptual_roughness: 0.35,
         double_sided: true,
         cull_mode: None,
         ..default()
     });
-    let stripe = materials.add(Color::srgb(0.05, 0.2, 0.45));
+    let chrome = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        metallic: 0.8,
+        perceptual_roughness: 0.25,
+        ..default()
+    });
     let glass = materials.add(StandardMaterial {
         // fast klar, damit man aus dem Steuerstand gut hindurchsieht
         base_color: Color::srgba(0.75, 0.85, 0.9, 0.12),
@@ -387,7 +393,6 @@ pub fn spawn_boat(
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
-    let dark = materials.add(Color::srgb(0.12, 0.12, 0.13));
 
     commands
         .spawn((
@@ -399,36 +404,11 @@ pub fn spawn_boat(
             root.spawn((Transform::default(), Visibility::default(), MotorboatModel))
                 .with_children(|b| {
             b.spawn((Mesh3d(meshes.add(hull_mesh())), MeshMaterial3d(white.clone())));
-            // Zierstreifen
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.42, 0.08, 4.0))),
-                MeshMaterial3d(stripe),
-                Transform::from_xyz(0.0, 0.3, 0.9),
-            ));
-            // Steuerstand / Kajuete
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.7, 0.7, 1.6))),
-                MeshMaterial3d(white),
-                Transform::from_xyz(0.0, 0.8, 0.4),
-            ));
-            // Windschutzscheibe
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.8, 0.55, 0.04))),
-                MeshMaterial3d(glass),
-                Transform::from_xyz(0.0, 1.35, -0.25).with_rotation(Quat::from_rotation_x(-0.5)),
-            ));
-            // Aussenborder
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.45, 1.1, 0.5))),
-                MeshMaterial3d(dark.clone()),
-                Transform::from_xyz(0.0, 0.15, 3.45),
-            ));
-            // Lichtmast am Heck (nicht im Blickfeld des Steuermanns)
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.06, 1.6, 0.06))),
-                MeshMaterial3d(dark),
-                Transform::from_xyz(0.0, 1.25, 2.95),
-            ));
+            // Ausstattung (shipmodels.rs): Scheuerleiste, Konsole, Scheibe, Sitze, Reling, Aussenborder
+            let (paint, metal, glass_parts) = crate::shipmodels::motorboat_details();
+            b.spawn((Mesh3d(meshes.add(paint.mesh())), MeshMaterial3d(white.clone())));
+            b.spawn((Mesh3d(meshes.add(metal.mesh())), MeshMaterial3d(chrome.clone())));
+            b.spawn((Mesh3d(meshes.add(glass_parts.mesh())), MeshMaterial3d(glass.clone())));
 
             // Lichterfuehrung Maschinenfahrzeug < 12 m (KVR Regel 23 d):
             // Seitenlichter rot (Backbord) / gruen (Steuerbord) + weisses Rundumlicht

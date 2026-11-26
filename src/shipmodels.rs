@@ -637,3 +637,91 @@ pub fn motorboat_hull() -> Mesh {
     smooth_normals(&mut b);
     b.mesh()
 }
+
+/// Ausstattung des eigenen Motorboots: (Lack, Metall, Glas). Konsole bleibt 1,7 x 0,7 x 1,6 m bei
+/// (0, 0,8, 0,4) - darauf bauen Plotter und Steuerrad (cockpit.rs) auf.
+pub fn motorboat_details() -> (Builder, Builder, Builder) {
+    let mut paint = Builder::default();
+    let mut metal = Builder::default();
+    let mut glass = Builder::default();
+    let white = Color::srgb(0.93, 0.94, 0.95);
+    let navy = Color::srgb(0.05, 0.16, 0.38);
+    let grey = Color::srgb(0.32, 0.34, 0.37);
+    let steel = Color::srgb(0.85, 0.86, 0.88);
+    // Bordkante wie im Rumpf (motorboat_hull)
+    let edge = |t: f32| {
+        let z = 3.25 - t * 6.5;
+        let bow = ((t - 0.45) / 0.55).max(0.0);
+        let hw = 1.2 * (1.0 - bow.powf(1.8)).max(0.0).sqrt().max(0.02);
+        (z, hw, 0.45 + 0.3 * bow * bow)
+    };
+    // Scheuerleiste
+    let n = 28;
+    for k in 0..n {
+        let (z0, h0, y0) = edge(k as f32 / n as f32);
+        let (z1, h1, y1) = edge((k + 1) as f32 / n as f32);
+        for sd in [-1.0, 1.0] {
+            paint.rod(Vec3::new(sd * h0, y0 - 0.04, z0), Vec3::new(sd * h1, y1 - 0.04, z1), 0.045, navy);
+        }
+    }
+    // Konsole mit dunklem Armaturenbrett
+    paint.cuboid(Vec3::new(0.0, 0.8, 0.4), Vec3::new(1.7, 0.7, 1.6), white);
+    paint.cuboid(Vec3::new(0.0, 1.16, 0.55), Vec3::new(1.5, 0.03, 1.2), Color::srgb(0.12, 0.12, 0.13));
+    // Windschutzscheibe dreiteilig mit Rahmen
+    let tilt = |p: Vec3| p;
+    let y0 = 1.15;
+    let pts = [
+        Vec3::new(-0.92, y0, -0.15),
+        Vec3::new(-0.55, y0, -0.38),
+        Vec3::new(0.55, y0, -0.38),
+        Vec3::new(0.92, y0, -0.15),
+    ];
+    for w in pts.windows(2) {
+        let (a, b) = (tilt(w[0]), tilt(w[1]));
+        let up = Vec3::new(0.0, 0.48, 0.26);
+        glass.quad([a, b, b + up, a + up], Color::WHITE);
+        glass.quad([b, a, a + up, b + up], Color::WHITE);
+        metal.rod(a + up, b + up, 0.018, steel);
+        metal.rod(a, a + up, 0.015, steel);
+    }
+    metal.rod(pts[3], pts[3] + Vec3::new(0.0, 0.48, 0.26), 0.015, steel);
+    // Zwei Schalensitze hinter der Konsole
+    for x in [-0.42f32, 0.42] {
+        paint.cuboid(Vec3::new(x, 0.62, 1.55), Vec3::new(0.08, 0.5, 0.08), grey);
+        paint.cuboid(Vec3::new(x, 0.92, 1.55), Vec3::new(0.55, 0.12, 0.5), navy);
+        paint.cuboid(Vec3::new(x, 1.25, 1.82), Vec3::new(0.55, 0.55, 0.1), navy);
+    }
+    // Heckbank
+    paint.cuboid(Vec3::new(0.0, 0.62, 2.75), Vec3::new(2.0, 0.35, 0.5), white);
+    paint.cuboid(Vec3::new(0.0, 0.84, 2.75), Vec3::new(1.9, 0.1, 0.45), navy);
+    // Bugreling
+    let mut last: Option<(Vec3, Vec3)> = None;
+    for k in 14..=27 {
+        let (z, hw, y) = edge(k as f32 / 28.0);
+        let l = Vec3::new(-hw * 0.9, y, z);
+        let r = Vec3::new(hw * 0.9, y, z);
+        if k % 3 == 2 {
+            metal.rod(l, l + Vec3::Y * 0.45, 0.012, steel);
+            metal.rod(r, r + Vec3::Y * 0.45, 0.012, steel);
+        }
+        if let Some((pl, pr)) = last {
+            metal.rod(pl + Vec3::Y * 0.45, l + Vec3::Y * 0.45, 0.015, steel);
+            metal.rod(pr + Vec3::Y * 0.45, r + Vec3::Y * 0.45, 0.015, steel);
+        }
+        last = Some((l, r));
+    }
+    // Aussenborder: Haube, Schaft, Antiventilationsplatte, Propeller
+    let motor = Color::srgb(0.12, 0.12, 0.13);
+    paint.cuboid(Vec3::new(0.0, 0.95, 3.5), Vec3::new(0.48, 0.5, 0.62), motor);
+    paint.frustum(Vec3::new(0.0, 1.2, 3.5), 0.3, 0.18, 0.18, 12, motor);
+    paint.cuboid(Vec3::new(0.0, 0.3, 3.55), Vec3::new(0.16, 0.85, 0.3), grey);
+    paint.cuboid(Vec3::new(0.0, -0.1, 3.5), Vec3::new(0.34, 0.03, 0.45), grey);
+    paint.cuboid(Vec3::new(0.0, -0.32, 3.52), Vec3::new(0.14, 0.14, 0.42), grey);
+    for a in [0.0f32, 2.09, 4.19] {
+        let d = Vec3::new(a.cos(), a.sin(), 0.0) * 0.18;
+        paint.cuboid(Vec3::new(0.0, -0.32, 3.78) + d, Vec3::new(0.12 + d.x.abs() * 0.5, 0.12 + d.y.abs() * 0.5, 0.02), Color::srgb(0.6, 0.6, 0.62));
+    }
+    // Lichtmast am Heck
+    metal.rod(Vec3::new(0.0, 0.5, 2.95), Vec3::new(0.0, 2.05, 2.95), 0.03, steel);
+    (paint, metal, glass)
+}
