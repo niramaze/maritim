@@ -20,7 +20,8 @@ const RUN_SPEED: f32 = 4.5;
 /// So weit darf der Ausstiegsort vom Boot entfernt sein (m)
 const REACH: f32 = 15.0;
 /// Hoechste Stufe, die man in einem Schritt nimmt (Steg <-> Ufer, Bordstein)
-const STEP_UP: f32 = 1.3;
+// 3 m: vom Steg (1 m ueber Wasser) aufs Ufer, das im 30-m-Gelaende oft hoeher liegt (FEHLER.md Nr. 39)
+const STEP_UP: f32 = 3.0;
 
 #[derive(Resource, Default)]
 pub struct Walk {
@@ -221,6 +222,7 @@ fn walk_move(
     mouse: Res<ButtonInput<MouseButton>>,
     mut motion: EventReader<MouseMotion>,
     coast: Res<Coast>,
+    houses: Option<Res<crate::buildings::Footprints>>,
     mut walk: ResMut<Walk>,
 ) {
     let delta: Vec2 = motion.read().map(|e| e.delta).sum();
@@ -247,12 +249,33 @@ fn walk_move(
         mv -= right;
     }
     let cur_ground = walk.pos.y - EYE;
+    // Fehlersuche: MARITIM_WALK_DEBUG=1 zeigt Position und Hoehen voraus
+    if std::env::var("MARITIM_WALK_DEBUG").is_ok() && (time.elapsed_secs() * 2.0).fract() < time.delta_secs() * 2.0 {
+        let ahead: Vec<String> = [1, 3, 6, 10, 20, 40, 80]
+            .iter()
+            .map(|&k| {
+                let p = Vec2::new(walk.pos.x, walk.pos.z) + Vec2::new(walk.yaw.sin(), -walk.yaw.cos()) * k as f32;
+                format!(
+                    "{k}m:{:?}/sd{:.1}/r{:.1}",
+                    coast.walk_height(p.x, p.y),
+                    coast.signed_distance(p.x, p.y),
+                    coast.rendered_height(p.x, p.y)
+                )
+            })
+            .collect();
+        println!("walk pos {:.1} {:.1} {:.1} mv {:?} | {}", walk.pos.x, walk.pos.y, walk.pos.z, mv, ahead.join(" "));
+    }
     if mv != Vec2::ZERO {
         let speed = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) { RUN_SPEED } else { WALK_SPEED };
         let step = mv.normalize() * speed * time.delta_secs();
         // erst ganz, sonst an der Kante entlang (x bzw. z einzeln)
         for s in [step, Vec2::new(step.x, 0.0), Vec2::new(0.0, step.y)] {
             let p = Vec2::new(walk.pos.x, walk.pos.z) + s;
+            // Hauswaende: 0,6 m Abstand halten (Kamera sonst in der Wand)
+            let ahead = p + s.normalize_or_zero() * 0.6;
+            if houses.as_ref().is_some_and(|h| h.inside(ahead.x, ahead.y)) {
+                continue;
+            }
             if let Some(h) = coast.walk_height(p.x, p.y) {
                 if h - cur_ground <= STEP_UP {
                     walk.pos.x = p.x;

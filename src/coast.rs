@@ -486,10 +486,25 @@ impl Coast {
         best
     }
 
+    /// Hoehe des gezeichneten Gelaendenetzes (30-m-Raster wie spawn_terrain, bilinear). Am Ufer zieht
+    /// das grobe Netz den Hang ueber flaches Wasser - zu Fuss zaehlt, was man sieht (FEHLER.md Nr. 39).
+    pub fn rendered_height(&self, x: f32, z: f32) -> f32 {
+        let fx = ((x - self.min.x) / MESH_STEP).max(0.0);
+        let fz = ((z - self.min.y) / MESH_STEP).max(0.0);
+        let (i, j) = (fx.floor(), fz.floor());
+        let (tx, tz) = (fx - i, fz - j);
+        let g = |i: f32, j: f32| self.ground_height(self.min.x + i * MESH_STEP, self.min.y + j * MESH_STEP);
+        let a = g(i, j) * (1.0 - tx) + g(i + 1.0, j) * tx;
+        let b = g(i, j + 1.0) * (1.0 - tx) + g(i + 1.0, j + 1.0) * tx;
+        a * (1.0 - tz) + b * tz
+    }
+
     /// Hoehe, auf der man zu Fuss steht (Steg oder Land), None = Wasser.
     pub fn walk_height(&self, x: f32, z: f32) -> Option<f32> {
         let deck = self.deck_height(x, z);
-        let ground = (self.signed_distance(x, z) > 0.0).then(|| self.ground_height(x, z).max(0.05));
+        let shown = self.rendered_height(x, z);
+        // bis 0,5 m Wassertiefe kann man waten (Uferstreifen zwischen Stegende und Land)
+        let ground = (self.signed_distance(x, z) > 0.0 || shown > -0.5).then(|| shown.max(-0.5));
         match (deck, ground) {
             (Some(d), Some(g)) => Some(d.max(g)),
             (d, g) => d.or(g),
