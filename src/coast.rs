@@ -122,6 +122,8 @@ pub struct Coast {
     elev: Option<ElevationGrid>,
     /// Feine Landhoehen (Copernicus 30 m), falls vorhanden
     land: Option<ElevationGrid>,
+    /// Wasserspiegel je Ort (Fluesse mit Gefaelle, <praefix>.pegel), relativ zum Bezug der Region
+    level: Option<ElevationGrid>,
     /// Kuestenlinien in (Ost, Nord) Metern - fuer die Seekarte
     pub coastlines: Vec<Vec<Vec2>>,
     /// Unterwasser-Gefahren (Steine, Wracks, Hindernisse) aus OpenSeaMap
@@ -198,6 +200,12 @@ impl Coast {
             match ElevationGrid::load(&p) {
                 Ok(g) => coast.land = Some(g),
                 Err(e) => eprintln!("Landhoehen fehlerhaft: {e}"),
+            }
+        }
+        if let Some(p) = r.find("pegel") {
+            match ElevationGrid::load(&p) {
+                Ok(g) => coast.level = Some(g),
+                Err(e) => eprintln!("Pegel fehlerhaft: {e}"),
             }
         }
         coast.load_hazards();
@@ -381,6 +389,7 @@ impl Coast {
             sdf,
             elev: None,
             land: None,
+            level: None,
             coastlines: lines,
             hazards: Vec::new(),
             hazard_buckets: HashMap::new(),
@@ -435,6 +444,8 @@ impl Coast {
                 };
                 for w in pts.windows(2) {
                     self.add_obstacle(w[0], w[1], r);
+                    let m = (w[0] + w[1]) * 0.5;
+                    let deck = deck + self.water_level(m.x, m.y);
                     self.add_walkway(Walkway { a: w[0], b: w[1], half, deck, kind });
                     segs += 1;
                 }
@@ -477,7 +488,7 @@ impl Coast {
                     let mid = (w[0] + w[1]) * 0.5;
                     let over_water = self.signed_distance(mid.x, mid.y) < 0.0;
                     let deck = h0 + (h1 - h0) * t;
-                    let deck = if over_water { deck.max(3.0) } else { deck };
+                    let deck = if over_water { deck.max(self.water_level(mid.x, mid.y) + 3.0) } else { deck };
                     self.add_walkway(Walkway { a: w[0], b: w[1], half, deck, kind: "bridge" });
                 }
                 bridges += 1;
@@ -551,7 +562,8 @@ impl Coast {
         let deck = self.deck_height(x, z);
         let shown = self.rendered_height(x, z);
         // bis 0,5 m Wassertiefe kann man waten (Uferstreifen zwischen Stegende und Land)
-        let ground = (self.signed_distance(x, z) > 0.0 || shown > -0.5).then(|| shown.max(-0.5));
+        let lv = self.water_level(x, z);
+        let ground = (self.signed_distance(x, z) > 0.0 || shown > lv - 0.5).then(|| shown.max(lv - 0.5));
         match (deck, ground) {
             (Some(d), Some(g)) => Some(d.max(g)),
             (d, g) => d.or(g),
@@ -628,7 +640,7 @@ impl Coast {
 
     /// Wassertiefe ueber dem hoechsten harten Punkt (Steine/Wracks eingerechnet).
     pub fn hard_depth(&self, x: f32, z: f32) -> f32 {
-        -self.hard_height(x, z)
+        self.water_level(x, z) - self.hard_height(x, z)
     }
 
     /// Abstand zur Kueste in Metern (positiv = Land), bilinear interpoliert.
@@ -685,7 +697,8 @@ impl Coast {
         let fx = (x - self.min.x) / CELL;
         let fz = (z - self.min.y) / CELL;
         if fx < 0.0 || fz < 0.0 || fx >= (self.w - 1) as f32 || fz >= (self.h - 1) as f32 {
-            return OUTSIDE;
+            // ausserhalb der Daten: Meer offen, Binnengewaesser (See/Fluss) von Land umgeben (FEHLER.md Nr. 43)
+            return if region().inland() { MAX_DIST } else { OUTSIDE };
         }
         let (i, j) = (fx as usize, fz as usize);
         let (tx, tz) = (fx - i as f32, fz - j as f32);
@@ -700,24 +713,31 @@ impl Coast {
     /// Die OSM-Kuestenlinie (25 m) bestimmt, wo Land und Wasser ist.
     /// EMODnet (~70-115 m) liefert Tiefe und Hoehe. Weil EMODnet groeber ist,
     /// wird es an der Kueste passend begrenzt: Wasser bleibt unter NN, Land darueber.
+    /// Wasserspiegel an der Stelle (0 = Bezug der Region; Fluesse mit Pegelraster abweichend).
+    pub fn water_level(&self, x: f32, z: f32) -> f32 {
+        self.level.as_ref().and_then(|g| g.sample(x, z)).unwrap_or(0.0)
+    }
+
     pub fn ground_height(&self, x: f32, z: f32) -> f32 {
         let d = self.signed_distance(x, z);
+        // Tiefen und Uferprofil gelten relativ zum oertlichen Wasserspiegel (Fluss mit Gefaelle)
+        let lv = self.water_level(x, z);
         // an Land: feines Copernicus-Modell bevorzugen
         if d >= 0.0 {
             if let Some(l) = self.land.as_ref().and_then(|g| g.sample(x, z)) {
-                return l.max(land_profile(d));
+                return l.max(lv + land_profile(d));
             }
         }
         match self.elev.as_ref().and_then(|g| g.sample(x, z)) {
-            None => terrain_height(d),
-            Some(e) if d >= 0.0 => e.max(land_profile(d)),
-            Some(e) => e.min(d * 0.02),
+            None => lv + terrain_height(d),
+            Some(e) if d >= 0.0 => e.max(lv + land_profile(d)),
+            Some(e) => lv + e.min(d * 0.02),
         }
     }
 
     /// Wassertiefe bei Normalnull (negativ = Land).
     pub fn depth(&self, x: f32, z: f32) -> f32 {
-        -self.ground_height(x, z)
+        self.water_level(x, z) - self.ground_height(x, z)
     }
 
     /// Wellen werden im Flachwasser und an der Kueste kleiner.
@@ -732,7 +752,7 @@ impl Coast {
 
 /// Wasseroberflaeche inklusive Kuesteneinfluss (fuer Physik und Grafik).
 pub fn water_height(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
-    ocean.height(x, z) * coast.wave_factor(x, z)
+    coast.water_level(x, z) + ocean.height(x, z) * coast.wave_factor(x, z)
 }
 
 pub fn water_vertical_velocity(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {

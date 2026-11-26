@@ -670,7 +670,7 @@ pub fn float_buoys(ocean: Res<Ocean>, coast: Res<Coast>, mut q: Query<&mut Trans
         let (x, z) = (tf.translation.x, tf.translation.z);
         let f = coast.wave_factor(x, z);
         let (h, gx, gz) = ocean.height_and_gradient(x, z);
-        tf.translation.y = h * f;
+        tf.translation.y = coast.water_level(x, z) + h * f;
         let n = Vec3::new(-gx * f * 0.7, 1.0, -gz * f * 0.7).normalize();
         tf.rotation = Quat::from_rotation_arc(Vec3::Y, n);
     }

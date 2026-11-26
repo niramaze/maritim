@@ -20,6 +20,8 @@ pub struct Region {
     prefix: String,
     dop_index: Option<String>,
     content: String,
+    /// meer / see / fluss
+    pub kind: String,
 }
 
 static REGION: OnceLock<Region> = OnceLock::new();
@@ -60,6 +62,7 @@ impl Region {
             prefix: format!("assets/regions/{id}/{id}"),
             dop_index: None,
             content: String::new(),
+            kind: "meer".into(),
         };
         for line in text.lines() {
             let line = line.trim();
@@ -79,6 +82,7 @@ impl Region {
                 "praefix" => r.prefix = v.to_string(),
                 "luftbilder" => r.dop_index = Some(v.to_string()),
                 "inhalt" => r.content = v.to_string(),
+                "art" => r.kind = v.to_string(),
                 _ => {}
             }
         }
@@ -105,6 +109,11 @@ impl Region {
             return None;
         }
         find_file(&f)
+    }
+
+    /// Binnengewaesser (See/Fluss): ausserhalb der Daten ist Land, nicht offenes Meer.
+    pub fn inland(&self) -> bool {
+        self.kind != "meer"
     }
 
     /// Eigene Inhalte (feste Aufträge, Schiffsrouten) gibt es bisher nur für Kiel.

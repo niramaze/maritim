@@ -217,6 +217,7 @@ fn run_script(
     mut boat: Query<(&mut crate::boat::Boat, &mut Transform)>,
     missions: Option<Res<crate::missions::Missions>>,
     mut cams: Query<&mut crate::camera::ChaseCam>,
+    coast: Option<Res<crate::coast::Coast>>,
 ) {
     let now = time.elapsed_secs();
     let Ok((win_entity, mut win)) = window.single_mut() else {
@@ -319,7 +320,8 @@ fn run_script(
                 if let Ok((mut b, mut tf)) = boat.single_mut() {
                     b.reset(&mut tf);
                     let (x, z) = crate::geo::latlon_to_local(lat, lon);
-                    *tf = Transform::from_xyz(x, 0.3, z).with_rotation(Quat::from_rotation_y(-hdg.to_radians()));
+                    let y = coast.as_ref().map_or(0.0, |c| c.water_level(x, z)) + 0.3;
+                    *tf = Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(-hdg.to_radians()));
                 }
             }
             Action::GotoTarget => {

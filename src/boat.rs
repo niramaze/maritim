@@ -379,6 +379,7 @@ mod tests {
 }
 
 pub fn spawn_boat(
+    coast: Res<Coast>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -407,7 +408,8 @@ pub fn spawn_boat(
 
     commands
         .spawn((
-            Transform::from_xyz(0.0, 0.3, 0.0),
+            // auf den oertlichen Wasserspiegel (Fluss mit Gefaelle: weicht vom Bezug ab)
+            Transform::from_xyz(0.0, coast.water_level(0.0, 0.0) + 0.3, 0.0),
             Visibility::default(),
             Boat::motorboat(),
         ))

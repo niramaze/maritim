@@ -297,6 +297,70 @@ def build_land(dem, bbox):
 
 
 # ---------------------------------------------------------------------------
+# Pegel (Fluesse/Kanaele mit Gefaelle): Wasserspiegelhoehe je Zelle
+# ---------------------------------------------------------------------------
+
+PEGEL_STEP = 50.0  # m
+
+
+def rasterize(rings, s, w, n, e, dlat, dlon, gw, gh):
+    """Zellen (r, c) innerhalb der Ringe (gerade-ungerade-Regel) per Zeilenabtastung."""
+    edges = []
+    for ring in rings:
+        for i in range(len(ring) - 1):
+            edges.append((ring[i], ring[i + 1]))
+    cells = set()
+    for r in range(gh):
+        lat = n - (r + 0.5) * dlat
+        xs = []
+        for (a_lat, a_lon), (b_lat, b_lon) in edges:
+            if (a_lat > lat) != (b_lat > lat):
+                xs.append(a_lon + (lat - a_lat) * (b_lon - a_lon) / (b_lat - a_lat))
+        xs.sort()
+        for k in range(0, len(xs) - 1, 2):
+            c0 = max(0, int((xs[k] - w) / dlon - 0.5) + 1)
+            c1 = min(gw - 1, int((xs[k + 1] - w) / dlon - 0.5))
+            for c in range(c0, c1 + 1):
+                cells.add((r, c))
+    return cells
+
+
+def build_pegel(polys, bbox, dem):
+    """Wasserspiegel (m ue. NN) je 50-m-Zelle: DEM ueber Wasser (Copernicus glaettet Gewaesser),
+    Median ueber Nachbar-Wasserzellen, dann zum Land hin fortgesetzt (naechste Wasserzelle)."""
+    s, w, n, e = bbox
+    lat_c = (s + n) / 2
+    dlat = PEGEL_STEP / 111_320
+    dlon = PEGEL_STEP / (111_320 * math.cos(math.radians(lat_c)))
+    gw, gh = int((e - w) / dlon) + 1, int((n - s) / dlat) + 1
+    wet = set()
+    for p in polys:
+        wet |= rasterize(p["outer"] + p["inner"], s, w, n, e, dlat, dlon, gw, gh)
+    print(f"  Pegel {gw} x {gh} Zellen, {len(wet)} Wasserzellen")
+    raw = {}
+    for (r, c) in wet:
+        v = dem.value(n - (r + 0.5) * dlat, w + (c + 0.5) * dlon)
+        if v == v:
+            raw[(r, c)] = v
+    grid = {}
+    R = 3
+    for (r, c) in raw:
+        win = sorted(raw[(rr, cc)] for rr in range(r - R, r + R + 1) for cc in range(c - R, c + R + 1) if (rr, cc) in raw)
+        grid[(r, c)] = win[len(win) // 2]
+    # zum Land hin fortsetzen (Breitensuche), damit die Interpolation am Ufer stimmt
+    from collections import deque
+    q = deque(grid.keys())
+    while q:
+        r, c = q.popleft()
+        v = grid[(r, c)]
+        for rr, cc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= rr < gh and 0 <= cc < gw and (rr, cc) not in grid:
+                grid[(rr, cc)] = v
+                q.append((rr, cc))
+    return grid, (gw, gh, w + 0.5 * dlon, n - 0.5 * dlat, dlon, -dlat)
+
+
+# ---------------------------------------------------------------------------
 # Ferne: grobes Gelaende + Satellitenbild rund um die Region ("es geht weiter")
 # ---------------------------------------------------------------------------
 
@@ -379,6 +443,7 @@ def main():
     rid, name = a[0], a[1]
     bbox = tuple(float(v) for v in a[2:6])
     start = None
+    pegel = "--pegel" in a
     if "--start" in a:
         i = a.index("--start")
         start = (float(a[i + 1]), float(a[i + 2]))
@@ -432,8 +497,25 @@ def main():
     if main_poly is None and polys and not sea:
         main_poly = max(polys, key=lambda p: p["area"])
     level = 0.0 if sea else shore_level(main_poly) if main_poly else 0.0
+    pegel_grid = None
+    if pegel:
+        # Fluss/Kanal mit Gefaelle: alle Wasserflaechen, Pegel je Zelle, Bezug = Pegel am Startpunkt
+        pegel_grid, pegel_hdr = build_pegel(polys, bbox, dem)
+        if start:
+            gw_, gh_, lon0_, lat0_, dlon_, dlat_ = pegel_hdr
+            rc = (int(round((start[0] - lat0_) / dlat_)), int(round((start[1] - lon0_) / dlon_)))
+            level = pegel_grid.get(rc, level)
     print(f"  Wasserspiegel {level:.1f} m ue. NN" + (f" ({main_poly['name']})" if main_poly else ""))
-    kept = [p for p in polys if p is main_poly or abs(shore_level(p) - level) <= LEVEL_TOLERANCE]
+    kept = [p for p in polys if pegel or p is main_poly or abs(shore_level(p) - level) <= LEVEL_TOLERANCE]
+    if pegel_grid is not None:
+        gw_, gh_, lon0_, lat0_, dlon_, dlat_ = pegel_hdr
+        with open(ROOT / f"{prefix}.pegel", "w", encoding="ascii") as f:
+            f.write("# Wasserspiegel aus Copernicus DEM GLO-30 (Gewaesser geglaettet), relativ zum Bezug\n")
+            f.write(f"# bezug {level:.2f} m ue. NN\n")
+            f.write(f"# grid {gw_} {gh_} {lon0_:.10f} {lat0_:.10f} {dlon_:.12f} {dlat_:.12f}\n")
+            for r in range(gh_):
+                f.write(" ".join(f"{pegel_grid[(r, c)] - level:.2f}" if (r, c) in pegel_grid else "nan" for c in range(gw_)) + "\n")
+        print(f"  -> {prefix}.pegel")
     print(f"  {len(kept)} von {len(polys)} Wasserflaechen auf diesem Spiegel")
 
     # Ufer-Datei
@@ -475,10 +557,12 @@ def main():
         for c in coast:
             pts = [local(la, lo, lat0, lon0) for la, lo in c]
             segs += list(zip(pts, pts[1:]))
+        # nur innerhalb des Uferrasters suchen (das Spiel rueckt 0,01 Grad ein, FEHLER.md Nr. 43)
+        ins = 0.013
         for k in range(40):
             for m in range(40):
-                la = s + (n - s) * (k + 0.5) / 40
-                lo = w + (e - w) * (m + 0.5) / 40
+                la = s + ins + (n - s - 2 * ins) * (k + 0.5) / 40
+                lo = w + ins + (e - w - 2 * ins) * (m + 0.5) / 40
                 if target and target[0] is not None:
                     if not any(point_in_rings(la, lo, p["outer"] + p["inner"]) for p in target):
                         continue
@@ -499,7 +583,7 @@ def main():
         f.write(f"ausschnitt = {s} {w} {n} {e}\n")
         f.write(f"wasserspiegel = {level:.1f}\n")
         f.write(f"praefix = {prefix}\n")
-        f.write(f"art = {'meer' if sea else 'see'}\n")
+        f.write(f"art = {'meer' if sea else 'fluss' if pegel else 'see'}\n")
 
     print("4/5 Seekarte, Seezeichen, Gebaeude, Satellitenbild")
     env = dict(os.environ, MARITIM_REGION=rid)

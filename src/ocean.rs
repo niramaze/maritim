@@ -291,7 +291,7 @@ pub fn update_ocean_mesh(
         // Gleiche Daempfung wie in der Physik (coast::water_height)
         let fade = (1.0 - smoothstep(FADE_START, FADE_END, p.length())) * coast.wave_factor(wx, wz);
         if fade <= 0.0 && wake_h == 0.0 {
-            positions.push([p.x, 0.0, p.y]);
+            positions.push([p.x, coast.water_level(wx, wz), p.y]);
             normals.push([0.0, 1.0, 0.0]);
             continue;
         }
@@ -306,7 +306,7 @@ pub fn update_ocean_mesh(
             }
             _ => (0.0, 0.0),
         };
-        positions.push([p.x, h * fade + wake_h, p.y]);
+        positions.push([p.x, coast.water_level(wx, wz) + h * fade + wake_h, p.y]);
         let n = Vec3::new(-gx * fade - wgx, 1.0, -gz * fade - wgz).normalize();
         normals.push(n.to_array());
     }
