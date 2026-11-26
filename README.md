@@ -61,7 +61,7 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | U | Kurs oben ↔ Norden oben |
 | , / . | Flachwasser-Alarm tiefer / höher stellen |
 | **Europa** | |
-| Klick in die Übersicht (Vollbild-Karte, herausgezoomt) | Ziel wählen: blauer Seepunkt (37 579 Seen ab 0,4 km²), grüne Region oder eine Stelle im Meer |
+| Klick in die Übersicht (Vollbild-Karte, herausgezoomt) | Ziel wählen: blauer Seepunkt (37 579 Seen ab 0,4 km²), grüne Region, eine Stelle im Meer oder (näher herangezoomt) ein Fluss/Kanal an Land |
 | Enter | zum Ziel fahren – fehlt die Region, wird sie aus offenen Daten erzeugt (einige Minuten), dann Neustart dort |
 
 ## Seekarte

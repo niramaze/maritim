@@ -36,6 +36,8 @@ enum Target {
     Region { id: String, name: String },
     Lake(Lake),
     Coast { lat: f64, lon: f64 },
+    /// Fluss/Kanal an dieser Stelle (Region mit Pegelraster)
+    River { lat: f64, lon: f64 },
 }
 
 impl Target {
@@ -44,6 +46,7 @@ impl Target {
             Target::Region { id, .. } => id.clone(),
             Target::Lake(l) => format!("see_{}", l.id),
             Target::Coast { lat, lon } => format!("kueste_{:.2}_{:.2}", lat, lon).replace(['.', '-'], "_"),
+            Target::River { lat, lon } => format!("fluss_{:.2}_{:.2}", lat, lon).replace(['.', '-'], "_"),
         }
     }
 
@@ -58,6 +61,7 @@ impl Target {
                 l.elev
             ),
             Target::Coast { lat, lon } => format!("Küste {}", geo::format_position(*lat, *lon)),
+            Target::River { lat, lon } => format!("Fluss/Kanal bei {} (falls dort einer ist)", geo::format_position(*lat, *lon)),
         }
     }
 
@@ -76,6 +80,7 @@ impl Target {
                 around(l.lat, l.lon, (2.0 * (l.area as f64).sqrt()).clamp(2.5, 25.0)),
             )),
             Target::Coast { lat, lon } => Some(("auto".into(), around(*lat, *lon, 8.0))),
+            Target::River { lat, lon } => Some(("auto".into(), around(*lat, *lon, 6.0))),
         }
     }
 }
@@ -293,8 +298,17 @@ fn pick(
     }
     let (lat, lon) = geo::local_to_latlon(c.x, -c.y);
     let water = grid.as_ref().and_then(|g| g.water_depth(lat, lon));
-    dest.selected = water.map(|_| Target::Coast { lat, lon });
-    dest.status = if water.is_none() { "Dort ist kein Wasser – Meer, Küste oder einen blauen Seepunkt anklicken.".into() } else { String::new() };
+    dest.status.clear();
+    dest.selected = match water {
+        Some(_) => Some(Target::Coast { lat, lon }),
+        // an Land: Fluss/Kanal anbieten, wenn man nah genug herangezoomt hat (Fluesse sind in der
+        // 2-km-Uebersicht nicht zu sehen)
+        None if view.scale <= 300.0 => Some(Target::River { lat, lon }),
+        None => {
+            dest.status = "Für Flüsse/Kanäle näher heranzoomen und auf den Fluss klicken.".into();
+            None
+        }
+    };
 }
 
 fn project_root() -> PathBuf {
@@ -381,12 +395,16 @@ fn confirm(
         return;
     };
     let root = project_root();
-    let child = Command::new("python3")
-        .current_dir(&root)
+    let mut cmd = Command::new("python3");
+    cmd.current_dir(&root)
         .arg("tools/region_bauen.py")
         .arg(&id)
         .arg(&name)
-        .args(b.iter().map(|v| format!("{v:.4}")))
+        .args(b.iter().map(|v| format!("{v:.4}")));
+    if matches!(t, Target::River { .. }) {
+        cmd.arg("--pegel");
+    }
+    let child = cmd
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
@@ -436,7 +454,7 @@ fn show(
         let pos = match &dest.selected {
             Some(Target::Lake(l)) => Some(l.pos),
             Some(Target::Region { id, .. }) => dest.regions.iter().find(|r| &r.0 == id).map(|r| r.2),
-            Some(Target::Coast { lat, lon }) => {
+            Some(Target::Coast { lat, lon }) | Some(Target::River { lat, lon }) => {
                 let (x, z) = geo::latlon_to_local(*lat, *lon);
                 Some(to_chart(x, z))
             }
