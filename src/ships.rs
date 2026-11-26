@@ -19,6 +19,12 @@ pub enum Role {
     Faehre,
     Binnenschiff,
     Segelboot,
+    /// Seitenrad-Dampfer (Schweizer Seen, Elbe)
+    Raddampfer,
+    /// Motorschiff fuer Kursfahrten auf Seen und Fluessen
+    Kursschiff,
+    Motoryacht,
+    Fischkutter,
 }
 
 #[derive(Clone)]
@@ -50,6 +56,10 @@ pub fn ship_types() -> Vec<ShipType> {
         ShipType { role: Role::Faehre, type_name: "RoPax-Faehre", length: 190.0, beam: 30.0, freeboard: 9.0, draft: 6.5, cruise_kn: 17.0, hull: c(0.08, 0.2, 0.45), upper: c(0.97, 0.97, 0.97) },
         ShipType { role: Role::Faehre, type_name: "Fördefähre", length: 38.0, beam: 9.0, freeboard: 2.2, draft: 2.3, cruise_kn: 11.0, hull: c(0.1, 0.3, 0.55), upper: c(0.97, 0.97, 0.97) },
         ShipType { role: Role::Binnenschiff, type_name: "Binnenschiff (Europaschiff)", length: 85.0, beam: 9.5, freeboard: 1.2, draft: 2.5, cruise_kn: 8.0, hull: c(0.12, 0.12, 0.12), upper: c(0.9, 0.88, 0.8) },
+        ShipType { role: Role::Raddampfer, type_name: "Raddampfer", length: 62.0, beam: 8.6, freeboard: 1.4, draft: 1.5, cruise_kn: 9.0, hull: c(0.96, 0.96, 0.95), upper: c(0.96, 0.96, 0.95) },
+        ShipType { role: Role::Kursschiff, type_name: "Kursschiff (Motorschiff)", length: 55.0, beam: 10.0, freeboard: 1.6, draft: 1.6, cruise_kn: 11.0, hull: c(0.12, 0.2, 0.42), upper: c(0.97, 0.97, 0.97) },
+        ShipType { role: Role::Motoryacht, type_name: "Motoryacht", length: 16.0, beam: 4.6, freeboard: 1.6, draft: 1.2, cruise_kn: 20.0, hull: c(0.95, 0.95, 0.96), upper: c(0.95, 0.95, 0.96) },
+        ShipType { role: Role::Fischkutter, type_name: "Fischkutter", length: 20.0, beam: 6.2, freeboard: 1.3, draft: 2.6, cruise_kn: 9.0, hull: c(0.12, 0.28, 0.55), upper: c(0.92, 0.92, 0.9) },
         ShipType { role: Role::Segelboot, type_name: "Segelyacht", length: 11.0, beam: 3.6, freeboard: 1.0, draft: 1.9, cruise_kn: 6.0, hull: c(0.96, 0.96, 0.96), upper: c(0.85, 0.85, 0.85) },
     ]
 }

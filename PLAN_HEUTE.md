@@ -166,3 +166,13 @@ und in Git; die letzte kleine, nicht mehr testbare Änderung habe ich zurückgen
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.
+
+
+## Stand 11:15 (26.11.) – Nutzungslimit erreicht, Arbeit hier unterbrochen
+Fertig und getestet (alles committet): Umzug Linux, Plotter-Menü, Grafik ausgereizt, Atmosphäre, E1–E7 (Regionen,
+region_bauen.py, Europa-Katalog 37 579 Seen, Zielwahl auf der Karte, Ferne, begehbar), 3D-Modelle (Schiffe, Motorboot,
+Häuser, Kräne, Stege, Leuchttürme, Bäume, Brücken), Nachtlichter, Sterne/Mond, Bug-/Heckwelle, Verkehr+Aufträge überall,
+Fernglas (Z), Wetter (Y), Flüsse mit Pegel und Strömung (Loreley), neue Schiffstypen Raddampfer/Kursschiff/Motoryacht/
+Fischkutter (Rechentests grün; Fotos noch nicht angesehen).
+Offen: Fotos der neuen Schiffstypen prüfen, passender Verkehr je Gewässer (Raddampfer auf Seen, Binnenschiffe auf
+Flüssen), Schleusen/Staustufen, Release-Build + Startskript, kompletter Autotest-Durchlauf.

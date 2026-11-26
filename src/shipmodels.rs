@@ -276,6 +276,9 @@ fn hull_style(t: &ShipType) -> (f32, f32, f32, f32) {
         Role::Faehre => (0.3, 5.0, 0.55, 0.9),
         Role::Schlepper => (0.4, 3.5, 0.3, 0.85),
         Role::Segelboot => (0.5, 2.4, 0.6, 0.55),
+        Role::Raddampfer | Role::Kursschiff => (0.3, 4.0, 0.6, 0.75),
+        Role::Motoryacht => (0.45, 2.6, 1.0, 0.95),
+        Role::Fischkutter => (0.4, 2.8, 0.25, 0.7),
         _ => (0.42, 3.0, 0.7, 0.8),
     }
 }
@@ -544,6 +547,59 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
             house(&mut windows, &mut paint, Vec3::new(0.0, f, l * 0.41), Vec3::new(b * 0.75, 2.8, 9.0), white, Color::srgb(0.3, 0.3, 0.3));
             bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 2.8, l * 0.42), 4.2, 3.6, 0.0, white);
             mast(&mut metal, &mut paint, Vec3::new(0.0, f + 5.6, l * 0.42), 2.5, true);
+        }
+        Role::Raddampfer => {
+            // zwei Salondecks mit Fenstern, hoher schlanker Schornstein, Radkaesten beidseits
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, l * 0.05), Vec3::new(b * 0.82, 2.6, l * 0.62), white, white);
+            house(&mut windows, &mut paint, Vec3::new(0.0, f + 2.6, l * 0.12), Vec3::new(b * 0.7, 2.4, l * 0.36), white, white);
+            bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 5.0, -l * 0.05), b * 0.45, 3.0, b * 0.25, white);
+            funnel(&mut paint, Vec3::new(0.0, f + 2.6, -l * 0.02), 0.9, 7.0, Color::srgb(0.85, 0.7, 0.2), black);
+            let wheel_r = 3.2;
+            for sd in [-1.0f32, 1.0] {
+                let x = sd * (b * 0.5 + 1.2);
+                // Radkasten: gestufte Rundung
+                for (k, (h, len)) in [(0.6, 7.0), (1.6, 6.4), (2.5, 5.2), (3.1, 3.6), (3.4, 1.8)].iter().enumerate() {
+                    paint.cuboid(Vec3::new(x, f - 1.0 + h * 0.5, 0.0), Vec3::new(2.4, *h + 1.0, *len), if k == 0 { white } else { white });
+                }
+                paint.cuboid(Vec3::new(x + sd * 1.21, f + 0.6, 0.0), Vec3::new(0.05, 1.2, 4.0), Color::srgb(0.75, 0.6, 0.15));
+                // Schaufeln unten sichtbar
+                for k in 0..6 {
+                    let a = k as f32 / 6.0 * std::f32::consts::PI;
+                    let z = a.cos() * wheel_r;
+                    paint.cuboid(Vec3::new(x, f - 1.2 - a.sin() * 0.6, z), Vec3::new(2.0, 0.25, 0.3), Color::srgb(0.3, 0.15, 0.1));
+                }
+            }
+            // Flaggenstoecke
+            metal.rod(Vec3::new(0.0, f, -l * 0.47), Vec3::new(0.0, f + 4.0, -l * 0.47), 0.05, Color::srgb(0.8, 0.8, 0.8));
+            metal.rod(Vec3::new(0.0, f, l * 0.47), Vec3::new(0.0, f + 4.0, l * 0.47), 0.05, Color::srgb(0.8, 0.8, 0.8));
+        }
+        Role::Kursschiff => {
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, l * 0.06), Vec3::new(b * 0.88, 2.7, l * 0.7), white, white);
+            house(&mut windows, &mut paint, Vec3::new(0.0, f + 2.7, l * 0.1), Vec3::new(b * 0.8, 2.5, l * 0.45), white, white);
+            bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 5.2, -l * 0.12), b * 0.5, 3.2, b * 0.2, white);
+            funnel(&mut paint, Vec3::new(0.0, f + 5.2, l * 0.2), 0.8, 2.2, t.hull, black);
+            mast(&mut metal, &mut paint, Vec3::new(0.0, f + 8.4, -l * 0.12), 3.0, true);
+        }
+        Role::Motoryacht => {
+            // flacher Salon mit dunklem Fensterband, Flybridge mit Buegel
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, l * 0.02), Vec3::new(b * 0.75, 2.0, l * 0.5), white, white);
+            paint.cuboid(Vec3::new(0.0, f + 1.3, -l * 0.08), Vec3::new(b * 0.76, 0.7, l * 0.3), Color::srgb(0.08, 0.1, 0.13));
+            paint.cuboid(Vec3::new(0.0, f + 2.15, l * 0.05), Vec3::new(b * 0.6, 0.3, l * 0.32), white);
+            metal.rod(Vec3::new(-b * 0.28, f + 2.3, -l * 0.05), Vec3::new(0.0, f + 3.6, -l * 0.0), 0.05, Color::srgb(0.85, 0.85, 0.88));
+            metal.rod(Vec3::new(b * 0.28, f + 2.3, -l * 0.05), Vec3::new(0.0, f + 3.6, -l * 0.0), 0.05, Color::srgb(0.85, 0.85, 0.88));
+            paint.cuboid(Vec3::new(0.0, f + 3.6, 0.0), Vec3::new(0.8, 0.15, 0.3), Color::srgb(0.15, 0.15, 0.17));
+        }
+        Role::Fischkutter => {
+            // Ruderhaus vorn, Mast mit Ladebaum, Heckgalgen, Netztrommel
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, -l * 0.15), Vec3::new(b * 0.55, 2.6, l * 0.2), t.upper, Color::srgb(0.75, 0.2, 0.12));
+            let steel = Color::srgb(0.6, 0.62, 0.6);
+            metal.rod(Vec3::new(0.0, f + 2.6, -l * 0.05), Vec3::new(0.0, f + 9.0, -l * 0.05), 0.12, steel);
+            metal.rod(Vec3::new(0.0, f + 3.0, -l * 0.05), Vec3::new(0.0, f + 5.5, l * 0.3), 0.08, steel);
+            for sd in [-1.0f32, 1.0] {
+                metal.rod(Vec3::new(sd * b * 0.4, f, l * 0.45), Vec3::new(sd * b * 0.3, f + 5.0, l * 0.45), 0.12, Color::srgb(0.85, 0.55, 0.1));
+            }
+            metal.rod(Vec3::new(-b * 0.3, f + 5.0, l * 0.45), Vec3::new(b * 0.3, f + 5.0, l * 0.45), 0.12, Color::srgb(0.85, 0.55, 0.1));
+            paint.frustum(Vec3::new(0.0, f, l * 0.25), 1.0, 1.0, 1.2, 12, Color::srgb(0.2, 0.45, 0.25));
         }
         Role::Segelboot => {
             // Kajuetaufbau, Cockpit, Mast mit Baum, Gross- und Vorsegel als duenne Dreiecke
