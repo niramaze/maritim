@@ -402,6 +402,14 @@ pub fn spawn_seamarks(
         double_sided: true,
         ..default()
     });
+    // Laternenhaus der Leuchttuerme: getoentes Glas, damit das Feuer darin sichtbar bleibt
+    let lantern_glass = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.6, 0.75, 0.8, 0.25),
+        perceptual_roughness: 0.05,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        ..default()
+    });
     let lamp_mesh = meshes.add(Sphere::new(0.25));
     let mut lamp_mats: HashMap<String, Handle<StandardMaterial>> = HashMap::new();
     let mut plain_mats: HashMap<String, Handle<StandardMaterial>> = HashMap::new();
@@ -449,7 +457,12 @@ pub fn spawn_seamarks(
                 _ => (3.5, 0.12, 0.12),
             };
             let height = ground.max(0.0) + above - ground;
-            let profile = vec![v(0.0, 0.0), v(r0, 0.0), v(r1, height), v(0.0, height)];
+            // Turm leicht konkav (Leuchtturm), Sockel etwas breiter
+            let profile = if above >= 18.0 {
+                vec![v(0.0, 0.0), v(r0 * 1.15, 0.0), v(r0 * 1.15, 1.2), v(r0, 1.4), v((r0 + r1) * 0.5 - 0.1, height * 0.55), v(r1, height), v(0.0, height)]
+            } else {
+                vec![v(0.0, 0.0), v(r0, 0.0), v(r1, height), v(0.0, height)]
+            };
             (meshes.add(lathe(&profile, &colours, vertical)), ground, height, false)
         };
 
@@ -470,6 +483,38 @@ pub fn spawn_seamarks(
                 }
             }
 
+            // Leuchtturm: Galerie mit Umgang, Laternenhaus (dunkle Verglasung), Kuppel
+            let tower_r = if top >= 18.0 && !floating {
+                let r1 = if d.light_colour.is_empty() { 1.2 } else { 1.8 };
+                let grey = colour_rgb("grey");
+                let dark = Vec3::new(0.08, 0.1, 0.12);
+                let dome = colour_rgb("red");
+                let parts = [
+                    (vec![v(0.0, 0.0), v(r1 + 0.9, 0.0), v(r1 + 0.9, 0.35), v(0.0, 0.35)], grey, 0.0, false),
+                    (vec![v(r1 * 0.75, 0.0), v(r1 * 0.7, 2.6)], dark, 0.35, true),
+                    (vec![v(0.0, 0.0), v(r1 * 0.85, 0.0), v(r1 * 0.55, 1.0), v(r1 * 0.15, 1.6), v(0.0, 1.9)], dome, 2.95, false),
+                ];
+                for (prof, c, dy, glass) in parts {
+                    p.spawn((
+                        Mesh3d(meshes.add(lathe(&prof, &[c], false))),
+                        MeshMaterial3d(if glass { lantern_glass.clone() } else { painted.clone() }),
+                        Transform::from_xyz(0.0, top + dy, 0.0),
+                    ));
+                }
+                // Gelaender um die Galerie
+                let rail = meshes.add(Cylinder::new(0.04, 1.0));
+                for k in 0..16 {
+                    let a = k as f32 / 16.0 * TAU;
+                    p.spawn((
+                        Mesh3d(rail.clone()),
+                        MeshMaterial3d(painted.clone()),
+                        Transform::from_xyz((r1 + 0.8) * a.cos(), top + 0.85, (r1 + 0.8) * a.sin()),
+                    ));
+                }
+                Some(r1)
+            } else {
+                None
+            };
             // Topzeichen
             let mut lamp_y = top + 0.3;
             let top_colour = match d.kind.as_str() {
@@ -499,6 +544,9 @@ pub fn spawn_seamarks(
                     ));
                 }
                 lamp_y = top + 1.1;
+            }
+            if tower_r.is_some() {
+                lamp_y = top + 1.6; // im Laternenhaus
             }
 
             // Leuchtfeuer
