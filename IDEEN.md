@@ -18,11 +18,11 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **Gefahren in die Karte:** 791 Unterwasser-Steine, 47 Wracks, Hindernisse (schon in den OSM-Daten) als Kartensymbole, im Spiel als echte Grundberührung
 - [x] **Sektorenfeuer** mit farbigen Sektoren in Karte und 3D (rot/grün/weiß je Richtung)
 - [x] **Beschriftungen ohne Überlappung** (automatisches Ausweichen der Texte)
-- [ ] **Nachtpalette** wie bei ECDIS (dunkler Hintergrund statt nur abgedunkelt)
+- [x] **Nachtpalette** wie bei ECDIS (dunkler Hintergrund statt nur abgedunkelt)
 - [x] **Eigene Schrift mit Umlauten und Gradzeichen** (ä, ö, ü, °) für Karte und Anzeige
 - [ ] **Plotter-Menü** direkt auf dem Bildschirm im Steuerstand (Zoom-Tasten, Modi), mit der Maus bedienbar
 - [ ] **Maßstabsabhängige Detailstufen** noch feiner (z. B. Hafendetails erst ab 1:5 000)
-- [ ] **Kompass und Echolot** als eigene Instrumente am Steuerstand
+- [x] **Kompass und Echolot** als eigene Instrumente am Steuerstand
 
 ## Stufe 2 – Fotorealistische Welt
 

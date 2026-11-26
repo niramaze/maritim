@@ -6,10 +6,10 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 
 ## Regeln (Kurzfassung – vor jedem Schritt prüfen)
 
-1. **Build-Ordner** bleibt `C:/Users/niram/AppData/Local/maritim-build` (kurzer Pfad, kein Temp-Ordner).
-2. **Arbeitsspeicher:** höchstens `jobs = 3`; nie zwei Builds gleichzeitig; das laufende Spiel belegt Speicher.
-3. **Quelltext nie mit PowerShell umschreiben** (`Get-Content`/`WriteAllText` zerstört Umlaute/Kodierung). Immer das Edit-Werkzeug.
-4. **Keine kurzen Hilfsfunktionsnamen in PowerShell** (`R`, `rd`, `rm`, `sc`, … sind eingebaute Aliase). Lieber Edit-Werkzeug.
+1. **Build-Ordner:** Windows-Laptop `C:/Users/niram/AppData/Local/maritim-build`; Linux-PC `./target`. Linux-Build nur in der Distrobox `devbox` (`distrobox enter devbox -- bash -lc 'cd ~/Maritim/maritim && cargo build'`), Spiel/Autotest auf dem Host.
+2. **Arbeitsspeicher:** Laptop höchstens `jobs = 3`, Linux-PC (32 GB) alle Kerne; nie zwei Builds gleichzeitig; das laufende Spiel belegt Speicher.
+3. **(Windows)** **Quelltext nie mit PowerShell umschreiben** (`Get-Content`/`WriteAllText` zerstört Umlaute/Kodierung). Immer das Edit-Werkzeug.
+4. **(Windows)** **Keine kurzen Hilfsfunktionsnamen in PowerShell** (`R`, `rd`, `rm`, `sc`, … sind eingebaute Aliase). Lieber Edit-Werkzeug.
 5. **Endlosschleifen:** jede Schleife, die mit Gleitkomma vorrückt, braucht einen Mindestschritt.
 6. **Bevy-Abfragen** auf dieselbe Komponente (z. B. `Transform`, `Node`, `Visibility`) immer mit `Without<…>` trennen.
 7. **Web-Dienste:** große Abfragen in Kacheln teilen, mit Wiederholung und Wartezeit; Größenlimits vorher prüfen.
@@ -29,7 +29,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 22. **Automatische Codeänderungen** (Skripte, Regex) immer mit `git diff` gegenprüfen, bevor gebaut wird.
 23. **Testpositionen** (goto) vorher gegen die Daten prüfen: Tiefe am Startpunkt, Ziel liegt im Wasser.
 24. **Rechnungen mit Tests absichern** (`cargo test`): Physik je Schiffstyp, Sonnenstand, Klang. Was ich nicht sehen/hören kann, messe ich.
-25. **Grafikspeicher-Budget** (Intel-Grafik teilt den RAM, oft nur 2–3 GB frei) vor jedem großen Inhalt überschlagen. Stand: Gelände ~60 MB, Luftbilder 33 × 1,4 MB ≈ 46 MB, Satellit ~10 MB, Gebäude ≈ 68 MB, Bäume ≈ 29 MB, Karte/Radar ~30 MB ≈ 250 MB. Ziel: unter 300 MB bleiben.
+25. **Grafikspeicher-Budget** (Laptop: Intel-Grafik teilt den RAM, oft nur 2–3 GB frei; Linux-PC: RTX 5060 8 GB, Ziel < 4 GB, mit `nvidia-smi` messen) vor jedem großen Inhalt überschlagen. Stand: Gelände ~60 MB, Luftbilder 33 × 1,4 MB ≈ 46 MB, Satellit ~10 MB, Gebäude ≈ 68 MB, Bäume ≈ 29 MB, Karte/Radar ~30 MB ≈ 250 MB. Ziel: unter 300 MB bleiben.
 26. **Stabilität** nach Speicher-Änderungen mit mindestens 3 Läufen hintereinander prüfen (ein Erfolg beweist nichts).
 27. **Größenskalierung:** Wird eine Formel auf andere Schiffsgrößen übertragen, jeden Summanden/Beiwert einzeln prüfen (nicht nur den offensichtlichen).
 28. **Vor jedem Build/Test freien Speicher prüfen** (Zusage frei > 3 GB). Darunter erst Ursache suchen (fremde Programme nicht ohne Rückfrage beenden).

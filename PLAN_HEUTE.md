@@ -5,6 +5,27 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
 **Nicht festbeißen:** Kommt ein Punkt nach 2–3 ernsthaften Versuchen nicht weiter, wird er hier als „offen“ notiert
 (mit Grund) und der nächste Punkt begonnen.
 
+## Plan 26.11.2026 (Linux-PC, Nico weg bis ca. 15:00 – durcharbeiten ohne Pause)
+
+Rechner jetzt: 32 GB RAM, 12 Kerne, RTX 5060 (8 GB). Build in Distrobox `devbox` (~2,5 min voll, Sekunden inkrementell).
+Ablauf je Punkt: kurz planen + Risiken → bauen → `cargo test` → passende Autotest-Szenarien → Fotos ansehen →
+FEHLER.md bei Fehlern → Commit. Nach 2–3 Fehlversuchen: als „offen“ notieren, nächster Punkt.
+
+| Zeit (ca.) | Punkt | Risiken |
+|---|---|---|
+| 09:00 | 0. Aufräumen: FEHLER-Regeln auf Linux anpassen, IDEEN.md abhaken (Nachtpalette, Kompass/Echolot sind fertig) | – |
+| 09:15 | 1. Instrumententafel höher (verdeckt Horizont in der Ego-Ansicht) | Überdeckung mit HUD oben links |
+| 09:30 | 2. **Plotter-Menü** im Steuerstand, mit der Maus bedienbar (Zoom +/−, Norden/Kurs oben, Modus Karte/Radar) | Mauskoordinaten auf 3D-Bildschirm abbilden (Raycast auf Plotter-Fläche); Konflikt mit Kamera-Drehen per Maus |
+| 10:30 | 3. Grafik-Budget lockern (gemessen 1,5 GB von 8 GB): mehr Bäume, Satellit voll, Schatten-/Sichtweite | Ladezeit; Stabilität 3 Läufe (Regel 26) |
+| 11:00 | 4. **Himmel:** Bevy-0.16-Atmosphäre (physikalisch), Sterne, Mond mit Phase | API neu in 0.16 → erst in Doku/Quelltext prüfen; HDR/Kamera-Einstellungen |
+| 12:00 | 5. **Beleuchtete Stadt bei Nacht** (Fenster der OSM-Gebäude, Hafenlicht) | Gebäude-Mesh teilen (Emissive per Vertexfarbe statt neuer Lichter) |
+| 12:45 | 6. **Kaimauern/Molen in 3D** aus den vorhandenen Linien | Höhe/Gelände-Anschluss; Kollision stimmt schon |
+| 13:30 | 7. **Ozean besser:** Gerstner-Wellen im Shader, Heck-/Bugwelle, Schaum | Shader-Fehler zeigen sich erst zur Laufzeit → Log prüfen |
+| 14:30 | 8. Release-Build + Startskript für Linux (schneller, eine Datei) | Release-Build dauert lange → im Hintergrund, nie parallel zu Debug-Build |
+| 15:00 | Ergebnis-Zusammenfassung unten eintragen | – |
+
+Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
+
 ## Phase A – Stand zum Laufen bringen (höchste Priorität)
 1. Build fertig (läuft mit `-j 2`); stürzt rustc wieder ab → Debug-Infos der Abhängigkeiten aus (Regel 18).
 2. Kompilierfehler im eigenen Code beheben.
