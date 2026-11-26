@@ -6,7 +6,6 @@
 
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
-use bevy::render::render_asset::RenderAssetUsages;
 
 use crate::boat::Boat;
 use crate::camera::ChaseCam;
@@ -48,43 +47,6 @@ impl Plugin for WalkPlugin {
     }
 }
 
-/// Plankentextur 1 x 1 m: 6 Planken quer zur Laufrichtung, dunkle Fugen, leichte Maserung.
-fn plank_texture() -> Image {
-    use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    const N: u32 = 64;
-    let mut data = Vec::with_capacity((N * N * 4) as usize);
-    for y in 0..N {
-        for x in 0..N {
-            let fy = y as f32 / N as f32 * 6.0;
-            let plank = fy.floor() as u32;
-            let gap = fy.fract() < 0.08;
-            let grain = ((x as f32 * 0.7 + plank as f32 * 13.0).sin() * 0.5 + 0.5) * 18.0;
-            let shade = [0.0, 10.0, -8.0, 5.0, -12.0, 3.0][plank as usize % 6];
-            let v = |c: f32| (c + grain + shade).clamp(0.0, 255.0) as u8;
-            let px = if gap { [40, 32, 26, 255] } else { [v(150.0), v(118.0), v(84.0), 255] };
-            data.extend_from_slice(&px);
-        }
-    }
-    let mut img = Image::new(
-        Extent3d { width: N, height: N, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
-        mipmap_filter: ImageFilterMode::Linear,
-        ..default()
-    });
-    crate::coast::add_mipmaps(&mut img);
-    img
-}
-
 /// Stege (Holz mit Planken und Pfaehlen), Molen/Buhnen (Stein) und Kais (Beton) als 3D-Baender.
 fn spawn_walkways(
     mut commands: Commands,
@@ -95,13 +57,14 @@ fn spawn_walkways(
 ) {
     use crate::shipmodels::Builder;
     let mut wood = Builder::default();
-    let mut stone = Builder::default();
+    let mut stone = Builder::default(); // Beton: Kai, Bruecke
+    let mut rock = Builder::default(); // Wasserbausteine: Mole, Buhne
     let post = Color::srgb(0.25, 0.2, 0.15);
     let side_wood = Color::srgb(0.42, 0.33, 0.24);
     for w in &coast.walkways {
         let d = w.b - w.a;
         let len = d.length();
-        if len < 0.05 {
+        if len < 0.05 || w.half <= 0.0 {
             continue;
         }
         let dir = d / len;
@@ -141,9 +104,10 @@ fn spawn_walkways(
         let is_wood = w.kind == "pier";
         let (bld, top_c, side_c, bottom) = if is_wood {
             (&mut wood, Color::WHITE, side_wood, top - 0.35)
+        } else if w.kind == "quay" {
+            (&mut stone, Color::WHITE, Color::srgb(0.85, 0.85, 0.85), -2.5)
         } else {
-            let c = if w.kind == "quay" { Color::srgb(0.62, 0.61, 0.58) } else { Color::srgb(0.52, 0.51, 0.49) };
-            (&mut stone, c, c, -2.5)
+            (&mut rock, Color::WHITE, Color::WHITE, -2.5)
         };
         // Oberseite (Holz: UV quer = Plankenrichtung), Seiten, Stirnflaechen
         bld.quad_pub([v(ar, top), v(al, top), v(bl, top), v(br, top)], top_c);
@@ -164,31 +128,26 @@ fn spawn_walkways(
             }
         }
     }
-    let n = coast.walkways.len();
-    if !wood.is_empty() {
-        commands.spawn((
-            Mesh3d(meshes.add(wood.mesh())),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::WHITE,
-                base_color_texture: Some(images.add(plank_texture())),
-                perceptual_roughness: 0.9,
-                cull_mode: None,
-                ..default()
-            })),
-            Transform::default(),
-        ));
+    // Flaechen-Stege/Plattformen: Deck ausgefuellt (Rand kommt von den Baendern oben)
+    for (poly, deck, kind) in &coast.walk_areas {
+        match *kind {
+            "pier" => wood.flat_polygon(poly, *deck + 0.002, Color::WHITE),
+            "quay" => stone.flat_polygon(poly, *deck + 0.002, Color::WHITE),
+            "breakwater" | "groyne" => rock.flat_polygon(poly, *deck + 0.002, Color::WHITE),
+            _ => {} // Uferstreifen zeichnet shore.rs
+        }
     }
-    if !stone.is_empty() {
-        commands.spawn((
-            Mesh3d(meshes.add(stone.mesh())),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::WHITE,
-                perceptual_roughness: 0.95,
-                cull_mode: None,
-                ..default()
-            })),
-            Transform::default(),
-        ));
+    let n = coast.walkways.len();
+    let planks = crate::textures::planks(&mut images);
+    let concrete = crate::textures::concrete(&mut images);
+    let riprap = crate::textures::riprap(&mut images);
+    for (b, tex, rough) in [(wood, &planks, 0.85), (stone, &concrete, 0.9), (rock, &riprap, 0.95)] {
+        if b.is_empty() {
+            continue;
+        }
+        let mut m = b.mesh();
+        let _ = m.generate_tangents();
+        commands.spawn((Mesh3d(meshes.add(m)), MeshMaterial3d(materials.add(tex.material(rough))), Transform::default()));
     }
     println!("Stege/Molen in 3D: {n} Stuecke");
 }

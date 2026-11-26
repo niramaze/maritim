@@ -33,9 +33,11 @@ mod savegame;
 mod seamarks;
 mod settings;
 mod shipmodels;
+mod shore;
 mod ships;
 mod sky;
 mod sound;
+mod textures;
 mod traffic;
 mod vegetation;
 mod wake;
@@ -151,6 +153,7 @@ fn main() {
             (
                 daynight::spawn_sun,
                 coast::spawn_terrain,
+                shore::spawn_shore,
                 coast::spawn_far_terrain,
                 buildings::spawn_buildings,
                 harbour::spawn_cranes,

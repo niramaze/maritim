@@ -136,6 +136,11 @@ pub struct Coast {
     /// Begehbare Flaechen ueber Wasser (Stege, Molen, Buhnen, Kaimauern) - 3D und zu Fuss (walk.rs)
     pub walkways: Vec<Walkway>,
     walkway_buckets: HashMap<(i32, i32), Vec<u32>>,
+    /// Als Flaeche erfasste Stege/Plattformen/Kais (geschlossene OSM-Wege): Umriss, Oberkante, Art
+    pub walk_areas: Vec<(Vec<Vec2>, f32, &'static str)>,
+    area_buckets: HashMap<(i32, i32), Vec<u32>>,
+    /// exakter Uferstreifen an Kais und schmalen Landzungen (shore.rs)
+    pub shore: crate::shore::Shore,
 }
 
 /// Steg/Mole als Band entlang einer OSM-Linie: Breite 2 * half, Oberkante deck (m ueber dem Wasser).
@@ -210,6 +215,7 @@ impl Coast {
         }
         coast.load_hazards();
         coast.load_obstacles();
+        coast.add_shore();
         coast.compute_reach();
         Ok(coast)
     }
@@ -396,6 +402,9 @@ impl Coast {
             obstacles: Vec::new(),
             walkways: Vec::new(),
             walkway_buckets: HashMap::new(),
+            walk_areas: Vec::new(),
+            area_buckets: HashMap::new(),
+            shore: Default::default(),
             obstacle_buckets: HashMap::new(),
         })
     }
@@ -442,6 +451,12 @@ impl Coast {
                     "quay" => ("quay", 2.0, 1.2),
                     _ => ("pier", 1.5, 1.0),
                 };
+                // geschlossener Weg = Flaeche (Plattform, breiter Steg): Deck ausfuellen
+                if pts.len() >= 4 && pts[0].distance(pts[pts.len() - 1]) < 0.5 {
+                    let c = pts.iter().copied().sum::<Vec2>() / pts.len() as f32;
+                    let area_deck = deck + self.water_level(c.x, c.y);
+                    self.add_area(pts.clone(), area_deck, kind);
+                }
                 for w in pts.windows(2) {
                     self.add_obstacle(w[0], w[1], r);
                     let m = (w[0] + w[1]) * 0.5;
@@ -494,6 +509,7 @@ impl Coast {
                 bridges += 1;
             }
         }
+        self.connect_detached_walkways();
         let mut marks = 0;
         for d in crate::seamarks::load_data() {
             let r = match d.kind.as_str() {
@@ -509,6 +525,146 @@ impl Coast {
             marks += 1;
         }
         println!("Kollision: {segs} Molen-/Stegstuecke, {marks} Seezeichen; {bridges} Bruecken ueber Wasser");
+    }
+
+    /// Stege/Kais ohne Landverbindung (OSM-Luecke, Ponton ohne erfasste Gangway, grobe Kuestenlinie):
+    /// zusammenhaengende Gruppen bilden; beruehrt keine das Ufer, bekommt sie einen Zugangssteg
+    /// vom landnaechsten Punkt zum Ufer (bis 250 m). Molen/Buhnen duerfen frei im Wasser stehen.
+    fn connect_detached_walkways(&mut self) {
+        let n = self.walkways.len();
+        let mut parent: Vec<usize> = (0..n).collect();
+        fn find(p: &mut Vec<usize>, mut i: usize) -> usize {
+            while p[i] != i {
+                p[i] = p[p[i]];
+                i = p[i];
+            }
+            i
+        }
+        let seg_dist = |a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2| -> f32 {
+            let pd = |p: Vec2, a: Vec2, b: Vec2| {
+                let d = b - a;
+                let t = ((p - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                p.distance(a + d * t)
+            };
+            let cross = |o: Vec2, a: Vec2, b: Vec2| (a - o).perp_dot(b - o);
+            let (d1, d2) = (cross(a0, a1, b0), cross(a0, a1, b1));
+            let (d3, d4) = (cross(b0, b1, a0), cross(b0, b1, a1));
+            if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+                return 0.0;
+            }
+            pd(a0, b0, b1).min(pd(a1, b0, b1)).min(pd(b0, a0, a1)).min(pd(b1, a0, a1))
+        };
+        for i in 0..n {
+            let wi = &self.walkways[i];
+            let (lo, hi) = (wi.a.min(wi.b), wi.a.max(wi.b));
+            let (i0, j0) = Self::hazard_key(lo.x - 10.0, lo.y - 10.0);
+            let (i1, j1) = Self::hazard_key(hi.x + 10.0, hi.y + 10.0);
+            let mut cand = Vec::new();
+            for bi in i0..=i1 {
+                for bj in j0..=j1 {
+                    if let Some(l) = self.walkway_buckets.get(&(bi, bj)) {
+                        cand.extend(l.iter().map(|&k| k as usize).filter(|&k| k > i));
+                    }
+                }
+            }
+            cand.sort_unstable();
+            cand.dedup();
+            for k in cand {
+                let wk = &self.walkways[k];
+                if seg_dist(wi.a, wi.b, wk.a, wk.b) < wi.half + wk.half + 1.0 {
+                    let (ra, rb) = (find(&mut parent, i), find(&mut parent, k));
+                    parent[ra] = rb;
+                }
+            }
+        }
+        // je Gruppe: beruehrt sie Land? sonst landnaechster Eckpunkt
+        let mut groups: HashMap<usize, (bool, bool, Vec2, f32)> = HashMap::new();
+        for i in 0..n {
+            let r = find(&mut parent, i);
+            let w = &self.walkways[i];
+            let needs = matches!(w.kind, "pier" | "quay");
+            let land = w.kind == "bridge"
+                || (0..=4).any(|k| {
+                    let p = w.a.lerp(w.b, k as f32 / 4.0);
+                    self.signed_distance(p.x, p.y) > -w.half - 1.0
+                });
+            let e = groups.entry(r).or_insert((false, false, Vec2::ZERO, f32::MIN));
+            e.0 |= land;
+            e.1 |= needs;
+            for p in [w.a, w.b] {
+                let d = self.signed_distance(p.x, p.y);
+                if d > e.3 {
+                    e.2 = p;
+                    e.3 = d;
+                }
+            }
+        }
+        let (mut joined, mut left) = (0, 0);
+        let mut drop = std::collections::HashSet::new();
+        for (root, (land, needs, p, _)) in groups {
+            if land || !needs {
+                continue;
+            }
+            // dem Gradienten der Abstandsfunktion zum Ufer folgen
+            let mut q = p;
+            let mut ok = false;
+            for _ in 0..40 {
+                let d = self.signed_distance(q.x, q.y);
+                if d > 2.0 {
+                    ok = true;
+                    break;
+                }
+                let e = 5.0;
+                let g = Vec2::new(
+                    self.signed_distance(q.x + e, q.y) - self.signed_distance(q.x - e, q.y),
+                    self.signed_distance(q.x, q.y + e) - self.signed_distance(q.x, q.y - e),
+                );
+                if g.length() < 1e-4 {
+                    break;
+                }
+                q += g.normalize() * (-d).max(0.0).mul_add(0.8, 3.0).min(40.0);
+                if q.distance(p) > 250.0 {
+                    break;
+                }
+            }
+            if !ok || q.distance(p) > 250.0 {
+                // flache Abstandsfunktion (Teich, Rand): Ufer ringweise suchen
+                'ring: for r in (5..=250).step_by(5) {
+                    let r = r as f32;
+                    let steps = (r * 0.5).max(16.0) as usize;
+                    for k in 0..steps {
+                        let a = k as f32 / steps as f32 * std::f32::consts::TAU;
+                        let c = p + Vec2::new(a.cos(), a.sin()) * r;
+                        if self.signed_distance(c.x, c.y) > 2.0 && self.ground_height(c.x, c.y) > self.water_level(c.x, c.y) {
+                            q = c;
+                            ok = true;
+                            break 'ring;
+                        }
+                    }
+                }
+            }
+            if ok && q.distance(p) <= 250.0 {
+                let m = (p + q) * 0.5;
+                let deck = 1.0 + self.water_level(m.x, m.y);
+                self.add_obstacle(p, q, 1.0);
+                self.add_walkway(Walkway { a: p, b: q, half: 1.0, deck, kind: "pier" });
+                joined += 1;
+            } else {
+                left += 1;
+                drop.insert(root);
+                if std::env::var("MARITIM_WALK_DEBUG").is_ok() {
+                    let (la, lo) = geo::local_to_latlon(p.x, p.y);
+                    println!("  Steg frei im Wasser: {la:.5}, {lo:.5} (Ufer {:.0} m)", -self.signed_distance(p.x, p.y));
+                }
+            }
+        }
+        // ohne erreichbares Ufer (ausserhalb der Daten): nicht zeichnen statt frei schwebend
+        for i in 0..n {
+            if drop.contains(&find(&mut parent, i)) {
+                self.walkways[i].half = 0.0;
+            }
+        }
+        println!("Stege ohne Landverbindung: {joined} mit Zugangssteg verbunden, {left} ohne Ufer ausgeblendet");
     }
 
     /// Eindringen in ein Hindernis: (Richtung nach aussen, Tiefe in m) - das tiefste.
@@ -528,11 +684,91 @@ impl Coast {
         }
     }
 
+    /// Uferstreifen berechnen und begehbar/fest machen (Boote prallen an der Kaimauer ab).
+    fn add_shore(&mut self) {
+        let shore = crate::shore::build(self);
+        for q in &shore.quads {
+            let poly = vec![Vec2::new(q.a.x, q.a.z), Vec2::new(q.b.x, q.b.z), Vec2::new(q.bi.x, q.bi.z), Vec2::new(q.ai.x, q.ai.z)];
+            self.add_area(poly, q.a.y, if q.hard { "shore" } else { "land" });
+            let (a, b) = (Vec2::new(q.a.x, q.a.z), Vec2::new(q.b.x, q.b.z));
+            let m = (a + b) * 0.5;
+            if self.signed_distance(m.x, m.y) < 3.0 {
+                self.add_obstacle(a, b, 1.0);
+            }
+        }
+        self.shore = shore;
+    }
+
+    /// Liegt ein Steg/Kai/eine Mole naeher als r Meter?
+    pub fn walkway_near(&self, p: Vec2, r: f32) -> bool {
+        let (i0, j0) = Self::hazard_key(p.x - r, p.y - r);
+        let (i1, j1) = Self::hazard_key(p.x + r, p.y + r);
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                let Some(list) = self.walkway_buckets.get(&(i, j)) else { continue };
+                for &k in list {
+                    let w = &self.walkways[k as usize];
+                    if w.half <= 0.0 || w.kind == "bridge" {
+                        continue;
+                    }
+                    let ab = w.b - w.a;
+                    let t = if ab.length_squared() > 1e-6 { ((p - w.a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+                    if p.distance(w.a + ab * t) <= r + w.half {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn add_area(&mut self, poly: Vec<Vec2>, deck: f32, kind: &'static str) {
+        let idx = self.walk_areas.len() as u32;
+        let lo = poly.iter().fold(Vec2::splat(f32::MAX), |m, p| m.min(*p));
+        let hi = poly.iter().fold(Vec2::splat(f32::MIN), |m, p| m.max(*p));
+        let (i0, j0) = Self::hazard_key(lo.x, lo.y);
+        let (i1, j1) = Self::hazard_key(hi.x, hi.y);
+        self.walk_areas.push((poly, deck, kind));
+        if (i1 - i0 + 1) * (j1 - j0 + 1) > 4000 {
+            return;
+        }
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                self.area_buckets.entry((i, j)).or_default().push(idx);
+            }
+        }
+    }
+
+    /// Liegt (x, z) auf einer Steg-/Plattformflaeche? Dann deren Oberkante.
+    fn area_deck(&self, p: Vec2) -> Option<f32> {
+        let list = self.area_buckets.get(&Self::hazard_key(p.x, p.y))?;
+        let mut best: Option<f32> = None;
+        for &i in list {
+            let (poly, deck, _) = &self.walk_areas[i as usize];
+            let mut inside = false;
+            let mut j = poly.len() - 1;
+            for k in 0..poly.len() {
+                let (a, b) = (poly[k], poly[j]);
+                if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                    inside = !inside;
+                }
+                j = k;
+            }
+            if inside {
+                best = Some(best.map_or(*deck, |b: f32| b.max(*deck)));
+            }
+        }
+        best
+    }
+
     /// Oberkante eines Stegs/einer Mole an der Stelle (x, z), falls dort einer ist.
     pub fn deck_height(&self, x: f32, z: f32) -> Option<f32> {
         let p = Vec2::new(x, z);
-        let list = self.walkway_buckets.get(&Self::hazard_key(x, z))?;
-        let mut best: Option<f32> = None;
+        let area = self.area_deck(p);
+        let Some(list) = self.walkway_buckets.get(&Self::hazard_key(x, z)) else {
+            return area;
+        };
+        let mut best: Option<f32> = area;
         for &i in list {
             let w = &self.walkways[i as usize];
             let ab = w.b - w.a;

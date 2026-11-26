@@ -53,6 +53,23 @@ impl Builder {
         self.tri(a, cc, d);
     }
 
+    /// Waagrechte Flaeche (Vieleck in x/z) auf Hoehe y, Normale nach oben, UV = Weltmeter.
+    pub fn flat_polygon(&mut self, pts: &[Vec2], y: f32, c: Color) {
+        for t in triangulate(pts) {
+            let v: Vec<u32> = t
+                .iter()
+                .map(|&i| self.vert(Vec3::new(pts[i].x, y, pts[i].y), Vec3::Y, pts[i], c))
+                .collect();
+            // nach oben zeigend: in x/z-Ebene (z nach Sueden) im Uhrzeigersinn von oben = CCW in Bevy
+            let (a, b, cc) = (pts[t[0]], pts[t[1]], pts[t[2]]);
+            if (b - a).perp_dot(cc - a) > 0.0 {
+                self.tri(v[0], v[2], v[1]);
+            } else {
+                self.tri(v[0], v[1], v[2]);
+            }
+        }
+    }
+
     /// Viereck fuer andere Module (UV in Metern: u entlang q0->q1, v entlang q0->q3).
     pub fn quad_pub(&mut self, q: [Vec3; 4], c: Color) {
         self.quad(q, c);
@@ -817,4 +834,62 @@ pub fn motorboat_details() -> (Builder, Builder, Builder) {
     // Lichtmast am Heck
     metal.rod(Vec3::new(0.0, 0.5, 2.95), Vec3::new(0.0, 2.05, 2.95), 0.03, steel);
     (paint, metal, glass)
+}
+
+
+/// Ohrenschneiden: einfaches Vieleck (ohne Loecher, beliebiger Umlaufsinn) in Dreiecke zerlegen.
+pub fn triangulate(pts: &[Vec2]) -> Vec<[usize; 3]> {
+    let mut idx: Vec<usize> = (0..pts.len()).collect();
+    if idx.len() > 3 && pts[0].distance(pts[pts.len() - 1]) < 0.01 {
+        idx.pop();
+    }
+    let area: f32 = (0..idx.len()).map(|k| pts[idx[k]].perp_dot(pts[idx[(k + 1) % idx.len()]])).sum();
+    if area < 0.0 {
+        idx.reverse();
+    }
+    let mut out = Vec::new();
+    let mut guard = 0;
+    while idx.len() > 3 && guard < 10_000 {
+        guard += 1;
+        let n = idx.len();
+        let mut cut = None;
+        for k in 0..n {
+            let (a, b, c) = (pts[idx[(k + n - 1) % n]], pts[idx[k]], pts[idx[(k + 1) % n]]);
+            if (b - a).perp_dot(c - b) <= 1e-6 {
+                continue;
+            }
+            let inside = idx.iter().any(|&j| {
+                let p = pts[j];
+                if p == a || p == b || p == c {
+                    return false;
+                }
+                (b - a).perp_dot(p - a) >= 0.0 && (c - b).perp_dot(p - b) >= 0.0 && (a - c).perp_dot(p - c) >= 0.0
+            });
+            if !inside {
+                cut = Some(k);
+                break;
+            }
+        }
+        let k = cut.unwrap_or(0); // entartet: trotzdem weiter
+        let n = idx.len();
+        out.push([idx[(k + n - 1) % n], idx[k], idx[(k + 1) % n]]);
+        idx.remove(k);
+    }
+    if idx.len() == 3 {
+        out.push([idx[0], idx[1], idx[2]]);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests_tri {
+    use super::*;
+    #[test]
+    fn l_form_wird_zerlegt() {
+        let p = [Vec2::new(0.0, 0.0), Vec2::new(2.0, 0.0), Vec2::new(2.0, 1.0), Vec2::new(1.0, 1.0), Vec2::new(1.0, 2.0), Vec2::new(0.0, 2.0), Vec2::new(0.0, 0.0)];
+        let t = triangulate(&p);
+        assert_eq!(t.len(), 4);
+        let area: f32 = t.iter().map(|t| ((p[t[1]] - p[t[0]]).perp_dot(p[t[2]] - p[t[0]]) * 0.5).abs()).sum();
+        assert!((area - 3.0).abs() < 1e-4);
+    }
 }
