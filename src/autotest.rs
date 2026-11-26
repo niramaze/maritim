@@ -7,6 +7,7 @@
 //!   4:cursor:0.5,0.5          Mauszeiger setzen (Anteil der Fensterbreite/-hoehe)
 //!   4:wheel:-3                Mausrad drehen (positiv = hinein)
 //!   4:drag:0.5,0.5,0.3,0.5,1  mit linker Maustaste von A nach B ziehen (Dauer in s)
+//!   4:click:0.5,0.9           Linksklick (z. B. Plotter-Tasten), rclick:x,y = Rechtsklick
 //!   9:quit       Spiel beenden
 //! Beispiel: MARITIM_SCRIPT="1:W+5;3:M;3.3:M;7:shot:karte;8:quit"
 
@@ -28,6 +29,8 @@ enum Action {
     Drag(Vec2, Vec2, f32),
     /// Rechtsklick an einer Stelle (Anteil der Fenstergroesse)
     RightClick(Vec2),
+    /// Linksklick an einer Stelle (Anteil der Fenstergroesse)
+    LeftClick(Vec2),
     /// Boot versetzen: Breite, Laenge, Kurs
     Goto(f64, f64, f32),
     /// Boot 80 m suedlich vor das aktuelle Auftragsziel setzen (Blick nach Norden)
@@ -50,8 +53,8 @@ struct Script {
     next: usize,
     holds: Vec<(KeyCode, f32)>,
     taps: Vec<KeyCode>,
-    /// Rechtsklick: erst Zeiger setzen, im naechsten Bild druecken, dann loslassen
-    rclick: Option<(Vec2, u8)>,
+    /// Klick: erst Zeiger setzen, im naechsten Bild druecken, dann loslassen
+    rclick: Option<(Vec2, u8, MouseButton)>,
     drag: Option<DragState>,
     dir: PathBuf,
 }
@@ -140,6 +143,11 @@ impl Plugin for AutoTestPlugin {
                     [x, y] => Action::RightClick(Vec2::new(x, y)),
                     _ => continue,
                 }
+            } else if let Some(v) = cmd.strip_prefix("click:") {
+                match floats(v)[..] {
+                    [x, y] => Action::LeftClick(Vec2::new(x, y)),
+                    _ => continue,
+                }
             } else if let Some(v) = cmd.strip_prefix("drag:") {
                 match floats(v)[..] {
                     [x0, y0, x1, y1, d] => Action::Drag(Vec2::new(x0, y0), Vec2::new(x1, y1), d),
@@ -208,16 +216,16 @@ fn run_script(
         }
     }
     // Rechtsklick in Schritten: Zeiger steht (Bild 0) -> druecken (Bild 1) -> loslassen (Bild 2)
-    if let Some((p, stage)) = script.rclick {
+    if let Some((p, stage, button)) = script.rclick {
         win.set_cursor_position(Some(p * win_size));
         match stage {
-            0 => script.rclick = Some((p, 1)),
+            0 => script.rclick = Some((p, 1, button)),
             1 => {
-                mouse.press(MouseButton::Right);
-                script.rclick = Some((p, 2));
+                mouse.press(button);
+                script.rclick = Some((p, 2, button));
             }
             _ => {
-                mouse.release(MouseButton::Right);
+                mouse.release(button);
                 script.rclick = None;
             }
         }
@@ -306,7 +314,12 @@ fn run_script(
             Action::RightClick(p) => {
                 let p = *p;
                 win.set_cursor_position(Some(p * win_size));
-                script.rclick = Some((p, 0));
+                script.rclick = Some((p, 0, MouseButton::Right));
+            }
+            Action::LeftClick(p) => {
+                let p = *p;
+                win.set_cursor_position(Some(p * win_size));
+                script.rclick = Some((p, 0, MouseButton::Left));
             }
             Action::Quit => {
                 exit.write(AppExit::Success);

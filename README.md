@@ -37,6 +37,7 @@ $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 | V | Verfolgerkamera ↔ Steuerstand (Ego-Ansicht mit Kartenplotter, Kompass und Echolot) |
 | L | Ton (Motor, Wasser) an/aus |
 | P | Am Steuerstand: Blick auf den Plotter |
+| Maus am Plotter | Tastenleiste klicken (Zoom +/−, Nord/Kurs oben, Folgen, Peillinie, Route löschen); aufs Kartenbild: Rechtsklick = Wegpunkt, ziehen = verschieben, Mausrad = Zoom |
 | Maus ziehen / Mausrad / C | Kamera drehen / zoomen / zurücksetzen |
 | H | Anzeige: kompakt → ausführlich mit Hilfe → aus |
 | Esc | Einstellungen (Gamma-Regler, gespeichert in `einstellungen.txt`) |
@@ -74,7 +75,7 @@ Die Karte wird komplett aus offenen Daten erzeugt und erscheint als Vollbild, Mi
 $env:MARITIM_SHOT_DIR = "fotos"; $env:MARITIM_SCRIPT = "2:K;3:cursor:0.5,0.5;3.5:wheel:-10;6:shot:europa;7:quit"; .\starten.ps1
 ```
 
-Befehle: Tasten (`W`, `K`, `ESC` …), `W+3` (halten), `shot:name`, `cursor:x,y`, `wheel:n`, `drag:x0,y0,x1,y1,dauer`, `quit`.
+Befehle: Tasten (`W`, `K`, `ESC` …), `W+3` (halten), `shot:name`, `cursor:x,y`, `wheel:n`, `click:x,y`, `rclick:x,y`, `drag:x0,y0,x1,y1,dauer`, `goto:breite,länge,kurs`, `quit`.
 
 ## Daten holen (nur nötig, wenn die Dateien in `assets/` fehlen)
 

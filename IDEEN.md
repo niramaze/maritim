@@ -20,7 +20,7 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **Beschriftungen ohne Überlappung** (automatisches Ausweichen der Texte)
 - [x] **Nachtpalette** wie bei ECDIS (dunkler Hintergrund statt nur abgedunkelt)
 - [x] **Eigene Schrift mit Umlauten und Gradzeichen** (ä, ö, ü, °) für Karte und Anzeige
-- [ ] **Plotter-Menü** direkt auf dem Bildschirm im Steuerstand (Zoom-Tasten, Modi), mit der Maus bedienbar
+- [x] **Plotter-Menü** direkt auf dem Bildschirm im Steuerstand (Zoom-Tasten, Modi), mit der Maus bedienbar
 - [ ] **Maßstabsabhängige Detailstufen** noch feiner (z. B. Hafendetails erst ab 1:5 000)
 - [x] **Kompass und Echolot** als eigene Instrumente am Steuerstand
 

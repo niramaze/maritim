@@ -25,6 +25,7 @@ mod hud;
 mod instruments;
 mod missions;
 mod ocean;
+mod plotter_menu;
 mod radar;
 mod savegame;
 mod seamarks;
@@ -84,6 +85,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(chart::ChartPlugin)
+        .add_plugins(plotter_menu::PlotterMenuPlugin)
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)

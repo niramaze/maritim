@@ -31,7 +31,7 @@ pub struct ChaseCam {
     pub distance: f32,
     back: Vec3,
     helm_yaw: f32,
-    helm_pitch: f32,
+    pub helm_pitch: f32,
 }
 
 const HELM_PITCH: f32 = -0.08;
@@ -87,6 +87,7 @@ pub fn camera_input(
     keys: Res<ButtonInput<KeyCode>>,
     settings_open: Res<SettingsOpen>,
     chart: Option<Res<ChartView>>,
+    plotter: Option<Res<crate::plotter_menu::PlotterPointer>>,
     mut mode: ResMut<CameraMode>,
     mut motion: EventReader<MouseMotion>,
     mut wheel: EventReader<MouseWheel>,
@@ -106,7 +107,9 @@ pub fn camera_input(
 
     let delta: Vec2 = motion.read().map(|e| e.delta).sum();
     // Linke Maustaste gehoert dem Regler bzw. der Karte, wenn diese offen sind
-    let left_free = !settings_open.0 && !chart_full;
+    // ... und dem Plotter, wenn dort gedrueckt wurde (plotter_menu.rs)
+    let on_plotter = plotter.is_some_and(|p| p.captured);
+    let left_free = !settings_open.0 && !chart_full && !on_plotter;
     let drag = buttons.pressed(MouseButton::Right) || (left_free && buttons.pressed(MouseButton::Left));
 
     match *mode {

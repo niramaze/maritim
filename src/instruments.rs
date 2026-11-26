@@ -112,6 +112,7 @@ fn update(
     boat: Query<&Transform, With<Boat>>,
     mut panel: Query<&mut Node, With<Panel>>,
     mut text: Query<&mut Text, With<PanelText>>,
+    cam: Query<&crate::camera::ChaseCam>,
 ) {
     let Ok(tf) = boat.single() else {
         return;
@@ -126,7 +127,9 @@ fn update(
         }
         inst.depths.push_back(depth);
     }
-    let show = *mode == CameraMode::Helm;
+    // Blick nach unten (Plotter, Taste P): Tafel ausblenden, sie haengt sonst vor der Konsole
+    let looking_down = cam.single().is_ok_and(|c| c.helm_pitch < -0.35);
+    let show = *mode == CameraMode::Helm && !looking_down;
     if let Ok(mut n) = panel.single_mut() {
         let d = if show { Display::Flex } else { Display::None };
         if n.display != d {
