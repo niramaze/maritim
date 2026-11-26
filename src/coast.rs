@@ -949,7 +949,7 @@ pub fn spawn_terrain(
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(materials.add(StandardMaterial {
                 // Luftbilder sind heller als das Satellitenmosaik: kaum aufhellen
-                base_color: Color::srgb(1.05, 1.05, 1.05),
+                base_color: Color::srgb(0.95, 0.95, 0.95),
                 base_color_texture: Some(tile.image.clone()),
                 perceptual_roughness: 0.95,
                 ..default()
@@ -968,8 +968,8 @@ pub fn spawn_terrain(
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(materials.add(StandardMaterial {
-            // Satellitenbilder sind eher dunkel: leicht aufhellen
-            base_color: if satellite.is_some() { Color::srgb(1.35, 1.35, 1.3) } else { Color::WHITE },
+            // Sentinel-2 cloudless ist an Land etwa halb so hell wie die DOP-Luftbilder (gemessen 26.11.)
+            base_color: if satellite.is_some() { Color::srgb(1.75, 1.75, 1.7) } else { Color::WHITE },
             base_color_texture: satellite,
             perceptual_roughness: 0.95,
             ..default()
@@ -1045,7 +1045,7 @@ pub fn spawn_far_terrain(
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: if image.is_some() { Color::srgb(1.35, 1.35, 1.3) } else { Color::srgb(0.45, 0.55, 0.35) },
+            base_color: if image.is_some() { Color::srgb(1.75, 1.75, 1.7) } else { Color::srgb(0.45, 0.55, 0.35) },
             base_color_texture: image,
             perceptual_roughness: 0.95,
             ..default()
