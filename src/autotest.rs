@@ -7,6 +7,7 @@
 //!   4:cursor:0.5,0.5          Mauszeiger setzen (Anteil der Fensterbreite/-hoehe)
 //!   4:wheel:-3                Mausrad drehen (positiv = hinein)
 //!   4:drag:0.5,0.5,0.3,0.5,1  mit linker Maustaste von A nach B ziehen (Dauer in s)
+//!   4:cam:90,0.2,40           Verfolgerkamera: Winkel um das Schiff (Grad), Neigung, Abstand
 //!   4:click:0.5,0.9           Linksklick (z. B. Plotter-Tasten), rclick:x,y = Rechtsklick
 //!   9:quit       Spiel beenden
 //! Beispiel: MARITIM_SCRIPT="1:W+5;3:M;3.3:M;7:shot:karte;8:quit"
@@ -33,6 +34,8 @@ enum Action {
     LeftClick(Vec2),
     /// Boot versetzen: Breite, Laenge, Kurs
     Goto(f64, f64, f32),
+    /// Verfolgerkamera: Drehung um das Schiff (Grad), Neigung (rad), Abstand (m)
+    Cam(f32, f32, f32),
     /// Boot 80 m suedlich vor das aktuelle Auftragsziel setzen (Blick nach Norden)
     GotoTarget,
     Quit,
@@ -146,6 +149,11 @@ impl Plugin for AutoTestPlugin {
                     [x, y] => Action::RightClick(Vec2::new(x, y)),
                     _ => continue,
                 }
+            } else if let Some(v) = cmd.strip_prefix("cam:") {
+                match floats(v)[..] {
+                    [y, p, d] => Action::Cam(y, p, d),
+                    _ => continue,
+                }
             } else if let Some(v) = cmd.strip_prefix("click:") {
                 match floats(v)[..] {
                     [x, y] => Action::LeftClick(Vec2::new(x, y)),
@@ -198,6 +206,7 @@ fn run_script(
     mut exit: EventWriter<AppExit>,
     mut boat: Query<(&mut crate::boat::Boat, &mut Transform)>,
     missions: Option<Res<crate::missions::Missions>>,
+    mut cams: Query<&mut crate::camera::ChaseCam>,
 ) {
     let now = time.elapsed_secs();
     let Ok((win_entity, mut win)) = window.single_mut() else {
@@ -323,6 +332,14 @@ fn run_script(
                 let p = *p;
                 win.set_cursor_position(Some(p * win_size));
                 script.rclick = Some((p, 0, MouseButton::Left));
+            }
+            Action::Cam(yaw, pitch, dist) => {
+                let (yaw, pitch, dist) = (*yaw, *pitch, *dist);
+                for mut c in &mut cams {
+                    c.yaw_offset = yaw.to_radians();
+                    c.pitch = pitch;
+                    c.distance = dist;
+                }
             }
             Action::Quit => {
                 exit.write(AppExit::Success);

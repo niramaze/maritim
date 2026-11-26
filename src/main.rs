@@ -31,6 +31,7 @@ mod region;
 mod savegame;
 mod seamarks;
 mod settings;
+mod shipmodels;
 mod ships;
 mod sound;
 mod traffic;

@@ -1,0 +1,639 @@
+//! Genauere prozedurale Schiffsmodelle (eigene Formen nach typischen Schiffsarten, keine fremden Modelle).
+//!
+//! - Rumpf als glatte Loft-Flaeche aus Spanten (Superellipsen-Querschnitt: voellig mittschiffs, V am Bug),
+//!   Sprung (Deck steigt zum Bug), gerakter Steven, Spiegelheck. Farbbaender (Unterwasserschiff, Wasserpass,
+//!   Rumpf, Zierstreifen) als scharfe Hoehen-Textur.
+//! - Deck als eigene Flaeche, Reling (Stuetzen + Handlauf), Aufbauten mit Fensterreihen (wiederholte
+//!   Textur in Metern), Bruecke mit Nocken, Schornstein konisch mit Kappe, Mast mit Radar, Container einzeln.
+//!
+//! Alles wird je Material zu wenigen Meshes zusammengefasst (schnell auch bei vielen KI-Schiffen).
+//! Koordinaten: x = Steuerbord, y = oben (0 = Wasserlinie), -z = Bug.
+
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::prelude::*;
+use bevy::render::mesh::{Indices, PrimitiveTopology};
+use bevy::render::render_asset::RenderAssetUsages;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+
+use crate::ships::{Role, ShipType};
+
+/// Einfacher Mesh-Baukasten mit Vertex-Farben und UVs.
+#[derive(Default)]
+pub struct Builder {
+    pos: Vec<[f32; 3]>,
+    nrm: Vec<[f32; 3]>,
+    uv: Vec<[f32; 2]>,
+    col: Vec<[f32; 4]>,
+    idx: Vec<u32>,
+}
+
+impl Builder {
+    fn vert(&mut self, p: Vec3, n: Vec3, uv: Vec2, c: Color) -> u32 {
+        self.pos.push(p.to_array());
+        self.nrm.push(n.normalize_or(Vec3::Y).to_array());
+        self.uv.push(uv.to_array());
+        self.col.push(c.to_linear().to_f32_array());
+        (self.pos.len() - 1) as u32
+    }
+
+    fn tri(&mut self, a: u32, b: u32, c: u32) {
+        self.idx.extend_from_slice(&[a, b, c]);
+    }
+
+    /// Viereck a-b-c-d (gegen den Uhrzeigersinn von aussen), UV in Metern ab a.
+    fn quad(&mut self, q: [Vec3; 4], c: Color) {
+        let n = (q[1] - q[0]).cross(q[3] - q[0]).normalize_or(Vec3::Y);
+        let u = (q[1] - q[0]).length();
+        let v = (q[3] - q[0]).length();
+        let a = self.vert(q[0], n, Vec2::new(0.0, v), c);
+        let b = self.vert(q[1], n, Vec2::new(u, v), c);
+        let cc = self.vert(q[2], n, Vec2::new(u, 0.0), c);
+        let d = self.vert(q[3], n, Vec2::new(0.0, 0.0), c);
+        self.tri(a, b, cc);
+        self.tri(a, cc, d);
+    }
+
+    /// Quader (Mitte, Groesse), UVs in Metern: Fenstertexturen wiederholen sich passend.
+    pub fn cuboid(&mut self, center: Vec3, size: Vec3, c: Color) {
+        let h = size * 0.5;
+        let p = |x: f32, y: f32, z: f32| center + Vec3::new(x * h.x, y * h.y, z * h.z);
+        // +x, -x, +z, -z, oben, unten
+        self.quad([p(1., -1., 1.), p(1., -1., -1.), p(1., 1., -1.), p(1., 1., 1.)], c);
+        self.quad([p(-1., -1., -1.), p(-1., -1., 1.), p(-1., 1., 1.), p(-1., 1., -1.)], c);
+        self.quad([p(-1., -1., 1.), p(1., -1., 1.), p(1., 1., 1.), p(-1., 1., 1.)], c);
+        self.quad([p(1., -1., -1.), p(-1., -1., -1.), p(-1., 1., -1.), p(1., 1., -1.)], c);
+        self.quad([p(-1., 1., 1.), p(1., 1., 1.), p(1., 1., -1.), p(-1., 1., -1.)], c);
+        self.quad([p(-1., -1., -1.), p(1., -1., -1.), p(1., -1., 1.), p(-1., -1., 1.)], c);
+    }
+
+    /// Senkrechter (Kegel-)Stumpf mit Deckel.
+    pub fn frustum(&mut self, base: Vec3, r0: f32, r1: f32, h: f32, seg: usize, c: Color) {
+        let mut ring = Vec::new();
+        for k in 0..=seg {
+            let a = k as f32 / seg as f32 * std::f32::consts::TAU;
+            let d = Vec3::new(a.cos(), 0.0, a.sin());
+            let n = Vec3::new(d.x * h, r0 - r1, d.z * h).normalize();
+            let lo = self.vert(base + d * r0, n, Vec2::new(a * r0, h), c);
+            let hi = self.vert(base + d * r1 + Vec3::Y * h, n, Vec2::new(a * r1, 0.0), c);
+            ring.push((lo, hi));
+        }
+        for k in 0..seg {
+            let (a, b) = ring[k];
+            let (cc, d) = ring[k + 1];
+            self.tri(a, b, d);
+            self.tri(a, d, cc);
+        }
+        let top = self.vert(base + Vec3::Y * h, Vec3::Y, Vec2::ZERO, c);
+        for k in 0..seg {
+            let a = k as f32 / seg as f32 * std::f32::consts::TAU;
+            let b = (k + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+            let pa = self.vert(base + Vec3::new(a.cos() * r1, h, a.sin() * r1), Vec3::Y, Vec2::ZERO, c);
+            let pb = self.vert(base + Vec3::new(b.cos() * r1, h, b.sin() * r1), Vec3::Y, Vec2::ZERO, c);
+            self.tri(top, pb, pa);
+        }
+    }
+
+    /// Duenner Stab von a nach b (Reling, Masten, Antennen) mit quadratischem Querschnitt.
+    pub fn rod(&mut self, a: Vec3, b: Vec3, r: f32, c: Color) {
+        let d = (b - a).normalize_or(Vec3::Y);
+        let side = if d.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
+        let u = d.cross(side).normalize() * r;
+        let v = d.cross(u).normalize() * r;
+        let corners = [u + v, -u + v, -u - v, u - v];
+        for k in 0..4 {
+            let (p, q) = (corners[k], corners[(k + 1) % 4]);
+            self.quad([a + p, a + q, b + q, b + p], c);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.idx.is_empty()
+    }
+
+    pub fn mesh(self) -> Mesh {
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.nrm)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uv)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.col)
+            .with_inserted_indices(Indices::U32(self.idx))
+    }
+}
+
+/// Werkstoffe eines Schiffs; je Werkstoff ein Mesh.
+pub struct ShipParts {
+    /// Rumpf (Hoehen-Farbbaender per Textur)
+    pub hull: Builder,
+    /// lackierte Flaechen (Vertex-Farbe)
+    pub paint: Builder,
+    /// Aufbau-Waende mit Fensterreihen (Textur wiederholt, Vertex-Farbe = Wandfarbe)
+    pub windows: Builder,
+    /// Metall (Reling, Masten, Kraene)
+    pub metal: Builder,
+    pub hull_bands: Image,
+}
+
+fn sampler_repeat() -> ImageSampler {
+    ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..default()
+    })
+}
+
+fn rgba8(c: Color) -> [u8; 4] {
+    let s = c.to_srgba();
+    [(s.red * 255.0) as u8, (s.green * 255.0) as u8, (s.blue * 255.0) as u8, 255]
+}
+
+/// Fenster-Textur: 1 Kachel = 2,4 m breit x 2,8 m hoch (ein Deck), weisse Wand (per Vertex-Farbe
+/// eingefaerbt) mit dunklem Fenster. UV in Metern / Kachelgroesse -> im Mesh wird UV skaliert.
+pub fn window_texture() -> Image {
+    const W: u32 = 48;
+    const H: u32 = 56;
+    let mut data = Vec::with_capacity((W * H * 4) as usize);
+    for y in 0..H {
+        for x in 0..W {
+            let fx = x as f32 / W as f32;
+            let fy = y as f32 / H as f32;
+            let win = (0.12..0.88).contains(&fx) && (0.25..0.62).contains(&fy);
+            let frame = !win && (0.09..0.91).contains(&fx) && (0.21..0.66).contains(&fy);
+            let px = if win {
+                // leichter Himmelsreflex oben im Fenster
+                let r = 1.0 - (fy - 0.25) / 0.37;
+                [(18.0 + 40.0 * r) as u8, (26.0 + 50.0 * r) as u8, (36.0 + 60.0 * r) as u8, 255]
+            } else if frame {
+                [150, 150, 150, 255]
+            } else {
+                [255, 255, 255, 255]
+            };
+            data.extend_from_slice(&px);
+        }
+    }
+    let mut img = Image::new(
+        Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = sampler_repeat();
+    img
+}
+
+/// Rumpf-Farbbaender ueber die Hoehe (v = 0 oben/Deck, 1 = Kiel).
+fn hull_bands(t: &ShipType, top: f32, bottom: f32) -> Image {
+    const H: u32 = 256;
+    let antifouling = match t.role {
+        Role::Segelboot => Color::srgb(0.12, 0.16, 0.32),
+        _ => Color::srgb(0.45, 0.1, 0.08),
+    };
+    let boot = Color::srgb(0.06, 0.06, 0.07);
+    let stripe = match t.role {
+        Role::Seenotretter | Role::Zoll | Role::Lotse => Some(Color::srgb(0.95, 0.4, 0.05)),
+        Role::Faehre => Some(Color::srgb(0.95, 0.95, 0.95)),
+        _ => None,
+    };
+    let span = top - bottom;
+    let mut data = Vec::with_capacity((H * 4 * 4) as usize);
+    for j in 0..H {
+        let y = top - (j as f32 + 0.5) / H as f32 * span;
+        let boot_h = (t.freeboard * 0.12).clamp(0.12, 1.2);
+        let c = if y < -0.05 * t.draft.min(2.0) {
+            antifouling
+        } else if y < boot_h {
+            boot
+        } else if stripe.is_some() && y > top - (top - boot_h) * 0.35 && y < top - (top - boot_h) * 0.2 {
+            stripe.unwrap()
+        } else {
+            t.hull
+        };
+        for _ in 0..4 {
+            data.extend_from_slice(&rgba8(c));
+        }
+    }
+    let mut img = Image::new(
+        Extent3d { width: 4, height: H, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mag_filter: ImageFilterMode::Nearest,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    img
+}
+
+/// Rumpfform je Schiffsart: (Voelligkeit Bug, Querschnitt-Exponent mittschiffs, Steven-Neigung, Spiegel)
+fn hull_style(t: &ShipType) -> (f32, f32, f32, f32) {
+    match t.role {
+        Role::Binnenschiff => (0.08, 10.0, 0.15, 0.95),
+        Role::Tanker => (0.18, 9.0, 0.25, 0.85),
+        Role::Containerschiff => (0.28, 6.0, 0.45, 0.8),
+        Role::Faehre => (0.3, 5.0, 0.55, 0.9),
+        Role::Schlepper => (0.4, 3.5, 0.3, 0.85),
+        Role::Segelboot => (0.5, 2.4, 0.6, 0.55),
+        _ => (0.42, 3.0, 0.7, 0.8),
+    }
+}
+
+/// Glatter Rumpf aus Spanten (Loft). Gibt auch die Deckskontur (Halbbreite je z) zurueck.
+fn build_hull(b: &mut Builder, t: &ShipType) -> Vec<(f32, f32, f32)> {
+    let (l, beam, f, d) = (t.length, t.beam, t.freeboard, t.draft);
+    let (fine, n_mid, rake, transom) = hull_style(t);
+    const STATIONS: usize = 48;
+    const SEC: usize = 14; // Punkte je Halbspant (Deck -> Kiel)
+    let top = f * 1.3;
+    let bottom = -d;
+    let mut rings: Vec<Vec<u32>> = Vec::new();
+    let mut deck_line = Vec::new();
+    for s in 0..=STATIONS {
+        // Stationen zu den Enden hin dichter
+        let u = s as f32 / STATIONS as f32;
+        let t01 = 0.5 - 0.5 * (u * std::f32::consts::PI).cos();
+        let z0 = l * 0.5 - t01 * l;
+        let bow = ((t01 - (1.0 - fine)) / fine).clamp(0.0, 1.0);
+        let stern = ((0.1 - t01) / 0.1).clamp(0.0, 1.0);
+        // Halbbreite: am Bug spitz (Kreisbogen), am Heck leicht eingezogen
+        let hw = beam * 0.5 * (1.0 - bow * bow).max(0.0).sqrt().max(0.015) * (1.0 - (1.0 - transom) * stern);
+        let deck = f + f * 0.3 * bow * bow + f * 0.06 * stern;
+        let keel = bottom + d * 0.65 * bow.powf(1.5) + d * 0.45 * stern * stern;
+        // Querschnitt wird zum Bug V-foermig
+        let n = n_mid + (2.0 - n_mid) * bow;
+        deck_line.push((z0, hw, deck));
+        let mut ring = Vec::new();
+        for side in [-1.0f32, 1.0] {
+            for k in 0..=SEC {
+                let k = if side < 0.0 { k } else { SEC - k };
+                let th = k as f32 / SEC as f32 * std::f32::consts::FRAC_PI_2;
+                let (c, sn) = (th.cos(), th.sin());
+                let x = hw * c.powf(2.0 / n) * side;
+                let y = deck - (deck - keel) * sn.powf(2.0 / n);
+                // Steven: am Bug oben weiter vorn
+                let z = z0 - rake * (y - keel) * bow * bow;
+                let p = Vec3::new(x, y, z);
+                let v = (top - y) / (top - bottom);
+                ring.push(b.vert(p, Vec3::new(x, 0.0, 0.0), Vec2::new(0.5, v), Color::WHITE));
+            }
+        }
+        rings.push(ring);
+    }
+    let rl = rings[0].len();
+    for s in 0..STATIONS {
+        for k in 0..rl - 1 {
+            let (a, bb) = (rings[s][k], rings[s][k + 1]);
+            let (c, dd) = (rings[s + 1][k], rings[s + 1][k + 1]);
+            b.tri(a, c, bb);
+            b.tri(bb, c, dd);
+        }
+    }
+    smooth_normals(b);
+    // Spiegel (Heck) danach als eigene, flache Flaeche (sonst dunkler Keil durch geglaettete Normalen)
+    let r0: Vec<Vec3> = rings[0].iter().map(|&i| Vec3::from(b.pos[i as usize])).collect();
+    let centre_pos = Vec3::new(0.0, (deck_line[0].2 + bottom) * 0.5, deck_line[0].0);
+    let v_of = |y: f32| (top - y) / (top - bottom);
+    let cidx = b.vert(centre_pos, Vec3::Z, Vec2::new(0.5, v_of(centre_pos.y)), Color::WHITE);
+    let ids: Vec<u32> = r0.iter().map(|p| b.vert(*p, Vec3::Z, Vec2::new(0.5, v_of(p.y)), Color::WHITE)).collect();
+    for k in 0..ids.len() - 1 {
+        b.tri(cidx, ids[k], ids[k + 1]);
+    }
+    deck_line
+}
+
+/// Glatte Normalen aus den Dreiecken (nur fuer den Rumpf, der als letztes gebaut wurde).
+fn smooth_normals(b: &mut Builder) {
+    let mut acc = vec![Vec3::ZERO; b.pos.len()];
+    for t in b.idx.chunks_exact(3) {
+        let (a, c, d) = (Vec3::from(b.pos[t[0] as usize]), Vec3::from(b.pos[t[1] as usize]), Vec3::from(b.pos[t[2] as usize]));
+        let n = (c - a).cross(d - a);
+        for &i in t {
+            acc[i as usize] += n;
+        }
+    }
+    for (i, n) in acc.into_iter().enumerate() {
+        b.nrm[i] = n.normalize_or(Vec3::Y).to_array();
+    }
+}
+
+/// Deck als Flaeche entlang der Deckskontur, Reling an Bord.
+fn build_deck(paint: &mut Builder, metal: &mut Builder, line: &[(f32, f32, f32)], deck_c: Color, rail: bool) {
+    for w in line.windows(2) {
+        let (z0, h0, y0) = w[0];
+        let (z1, h1, y1) = w[1];
+        paint.quad(
+            [Vec3::new(-h0, y0, z0), Vec3::new(h0, y0, z0), Vec3::new(h1, y1, z1), Vec3::new(-h1, y1, z1)],
+            deck_c,
+        );
+    }
+    if !rail {
+        return;
+    }
+    let steel = Color::srgb(0.85, 0.86, 0.88);
+    let mut last: Option<(Vec3, Vec3)> = None;
+    let step = (line.len() / 24).max(1);
+    for (i, &(z, h, y)) in line.iter().enumerate() {
+        let l = Vec3::new(-h * 0.97, y, z);
+        let r = Vec3::new(h * 0.97, y, z);
+        if i % step == 0 {
+            metal.rod(l, l + Vec3::Y * 1.0, 0.025, steel);
+            metal.rod(r, r + Vec3::Y * 1.0, 0.025, steel);
+        }
+        if let Some((pl, pr)) = last {
+            metal.rod(pl + Vec3::Y * 1.0, l + Vec3::Y * 1.0, 0.03, steel);
+            metal.rod(pr + Vec3::Y * 1.0, r + Vec3::Y * 1.0, 0.03, steel);
+            metal.rod(pl + Vec3::Y * 0.5, l + Vec3::Y * 0.5, 0.018, steel);
+            metal.rod(pr + Vec3::Y * 0.5, r + Vec3::Y * 0.5, 0.018, steel);
+        }
+        last = Some((l, r));
+    }
+}
+
+/// Aufbau mit Fensterreihen: Kasten, darauf je Deck ein Fensterband (UV in Kacheln 2,4 x 2,8 m).
+fn house(win: &mut Builder, paint: &mut Builder, center_bottom: Vec3, size: Vec3, wall: Color, roof: Color) {
+    let c = center_bottom + Vec3::Y * size.y * 0.5;
+    let start = win.pos.len();
+    win.cuboid(c, size, wall);
+    // UV von Metern auf Fensterkacheln umrechnen (unten beginnt ein ganzes Deck)
+    for i in start..win.uv.len() {
+        win.uv[i][0] /= 2.4;
+        win.uv[i][1] /= 2.8;
+    }
+    // Dach als lackierte Platte mit Ueberstand
+    paint.cuboid(c + Vec3::Y * (size.y * 0.5 + 0.08), Vec3::new(size.x + 0.3, 0.16, size.z + 0.3), roof);
+}
+
+/// Bruecke: Kasten mit Fensterband rundum (schraeg gestellt wirkt durch dunkles Band), Nocken links/rechts.
+fn bridge(win: &mut Builder, paint: &mut Builder, center_bottom: Vec3, width: f32, depth: f32, wings: f32, wall: Color) {
+    house(win, paint, center_bottom, Vec3::new(width, 2.8, depth), wall, wall);
+    if wings > 0.0 {
+        let y = center_bottom.y + 1.3;
+        for s in [-1.0, 1.0] {
+            paint.cuboid(
+                Vec3::new(s * (width * 0.5 + wings * 0.5), y, center_bottom.z - depth * 0.3),
+                Vec3::new(wings, 0.25, depth * 0.35),
+                wall,
+            );
+        }
+    }
+}
+
+fn funnel(paint: &mut Builder, base: Vec3, r: f32, h: f32, body: Color, cap: Color) {
+    paint.frustum(base, r * 1.1, r * 0.85, h * 0.85, 14, body);
+    paint.frustum(base + Vec3::Y * h * 0.85, r * 0.85, r * 0.8, h * 0.15, 14, cap);
+}
+
+fn mast(metal: &mut Builder, paint: &mut Builder, base: Vec3, h: f32, radar: bool) {
+    let steel = Color::srgb(0.88, 0.88, 0.9);
+    metal.rod(base, base + Vec3::Y * h, 0.08 + h * 0.008, steel);
+    metal.rod(base + Vec3::new(-h * 0.15, h * 0.7, 0.0), base + Vec3::new(h * 0.15, h * 0.7, 0.0), 0.04, steel);
+    if radar {
+        paint.cuboid(base + Vec3::Y * (h * 0.55), Vec3::new(h * 0.35, 0.12, 0.25), Color::srgb(0.15, 0.15, 0.17));
+    }
+    // Antennen
+    metal.rod(base + Vec3::new(0.2, h, 0.0), base + Vec3::new(0.2, h + h * 0.25, 0.0), 0.015, steel);
+}
+
+/// Komplettes Modell.
+pub fn build(t: &ShipType, seed: u32) -> ShipParts {
+    let mut hull = Builder::default();
+    let mut paint = Builder::default();
+    let mut windows = Builder::default();
+    let mut metal = Builder::default();
+    let (l, b, f) = (t.length, t.beam, t.freeboard);
+    let line = build_hull(&mut hull, t);
+    let deck_c = match t.role {
+        Role::Segelboot => Color::srgb(0.72, 0.6, 0.42), // Teak
+        Role::Tanker | Role::Containerschiff | Role::Binnenschiff => Color::srgb(0.32, 0.38, 0.34),
+        _ => Color::srgb(0.55, 0.57, 0.58),
+    };
+    let small = l < 45.0;
+    build_deck(&mut paint, &mut metal, &line, deck_c, small || matches!(t.role, Role::Faehre));
+    let wall = t.upper;
+    let white = Color::srgb(0.95, 0.95, 0.94);
+    let black = Color::srgb(0.08, 0.08, 0.09);
+    match t.role {
+        Role::Containerschiff => {
+            let hz = l * 0.36;
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, hz), Vec3::new(b * 0.7, 11.2, 9.0), white, white);
+            bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 11.2, hz - 1.0), b * 0.55, 6.0, b * 0.2, white);
+            funnel(&mut paint, Vec3::new(0.0, f + 11.2, hz + 4.0), 1.6, 7.0, t.hull, black);
+            mast(&mut metal, &mut paint, Vec3::new(0.0, f + 14.0, hz - 1.0), 6.0, true);
+            // Container einzeln: 40-Fuss (12,2 x 2,44 x 2,6), Luecken dazwischen
+            let colours = [
+                Color::srgb(0.72, 0.18, 0.12),
+                Color::srgb(0.12, 0.32, 0.58),
+                Color::srgb(0.18, 0.48, 0.24),
+                Color::srgb(0.85, 0.6, 0.12),
+                Color::srgb(0.55, 0.55, 0.55),
+                Color::srgb(0.58, 0.28, 0.48),
+                Color::srgb(0.9, 0.9, 0.88),
+            ];
+            let rows = ((b * 0.9) / 2.5) as i32;
+            let bays = ((l * 0.56) / 12.8) as i32;
+            for bay in 0..bays {
+                let z = hz - 7.5 - 12.8 * bay as f32 - 6.1;
+                let tiers = 2 + ((seed as i32 + bay * 7) % 3);
+                for r in 0..rows {
+                    let x = (r as f32 - (rows - 1) as f32 * 0.5) * 2.5;
+                    for tier in 0..tiers {
+                        let h = (seed as i32 * 31 + bay * 17 + r * 7 + tier * 3).unsigned_abs() as usize;
+                        paint.cuboid(
+                            Vec3::new(x, f + 1.3 + tier as f32 * 2.62, z),
+                            Vec3::new(2.42, 2.58, 12.1),
+                            colours[h % colours.len()],
+                        );
+                    }
+                }
+            }
+        }
+        Role::Tanker => {
+            let hz = l * 0.38;
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, hz), Vec3::new(b * 0.65, 11.2, 11.0), white, white);
+            bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 11.2, hz - 1.5), b * 0.5, 7.0, b * 0.22, white);
+            funnel(&mut paint, Vec3::new(0.0, f + 11.2, hz + 5.0), 2.0, 8.0, t.hull, black);
+            mast(&mut metal, &mut paint, Vec3::new(0.0, f + 14.0, hz - 1.5), 7.0, true);
+            // Rohrleitungen laengs, Laufsteg, Manifold mittschiffs
+            let pipe = Color::srgb(0.55, 0.57, 0.5);
+            for x in [-2.5f32, -1.2, 0.0, 1.2] {
+                metal.rod(Vec3::new(x, f + 0.8, l * 0.3), Vec3::new(x, f + 0.8, -l * 0.42), 0.25, pipe);
+            }
+            paint.cuboid(Vec3::new(3.5, f + 2.2, -l * 0.06), Vec3::new(1.4, 0.15, l * 0.72), Color::srgb(0.7, 0.7, 0.66));
+            paint.cuboid(Vec3::new(0.0, f + 1.4, 0.0), Vec3::new(b * 0.7, 2.6, 2.5), pipe);
+        }
+        Role::Faehre => {
+            let s = (l / 190.0).clamp(0.3, 1.0);
+            let decks = if s > 0.6 { 5 } else { 2 };
+            let len = l * 0.68;
+            for k in 0..decks {
+                let shrink = if k + 1 == decks { 0.6 } else { 1.0 - k as f32 * 0.04 };
+                house(
+                    &mut windows,
+                    &mut paint,
+                    Vec3::new(0.0, f + k as f32 * 2.8, l * 0.04),
+                    Vec3::new(b * 0.92 * shrink.max(0.7), 2.8, len * shrink),
+                    white,
+                    white,
+                );
+            }
+            let top = f + decks as f32 * 2.8;
+            bridge(&mut windows, &mut paint, Vec3::new(0.0, top, -l * 0.22), b * 0.75, 8.0 * s.max(0.5), b * 0.12, white);
+            funnel(&mut paint, Vec3::new(0.0, top, l * 0.22), 2.6 * s.max(0.5), 9.0 * s.max(0.5), t.hull, black);
+            mast(&mut metal, &mut paint, Vec3::new(0.0, top + 2.8, -l * 0.2), 8.0 * s.max(0.5), true);
+            // Rettungsboote orange an beiden Seiten
+            let n_boats = if s > 0.6 { 4 } else { 1 };
+            for k in 0..n_boats {
+                for sd in [-1.0, 1.0] {
+                    paint.cuboid(
+                        Vec3::new(sd * (b * 0.46), f + 3.4 * s.max(0.6) * 1.5, l * 0.2 - k as f32 * 10.0),
+                        Vec3::new(2.2, 2.0, 8.0),
+                        Color::srgb(0.95, 0.45, 0.05),
+                    );
+                }
+            }
+        }
+        Role::Binnenschiff => {
+            // Laderaum mit Lukendeckeln (Riffelung durch Einzelteile)
+            let n = 10;
+            for k in 0..n {
+                let z = l * 0.3 - (l * 0.7) * (k as f32 + 0.5) / n as f32;
+                paint.cuboid(Vec3::new(0.0, f + 0.75, z), Vec3::new(b * 0.86, 1.5, l * 0.7 / n as f32 - 0.25), Color::srgb(0.3, 0.32, 0.3));
+            }
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, l * 0.41), Vec3::new(b * 0.75, 2.8, 9.0), white, Color::srgb(0.3, 0.3, 0.3));
+            bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 2.8, l * 0.42), 4.2, 3.6, 0.0, white);
+            mast(&mut metal, &mut paint, Vec3::new(0.0, f + 5.6, l * 0.42), 2.5, true);
+        }
+        Role::Segelboot => {
+            // Kajuetaufbau, Cockpit, Mast mit Baum, Gross- und Vorsegel als duenne Dreiecke
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, -0.2), Vec3::new(b * 0.55, 0.6, l * 0.32), white, white);
+            let steel = Color::srgb(0.82, 0.82, 0.84);
+            let mast_base = Vec3::new(0.0, f, -l * 0.12);
+            let h = l * 1.35;
+            metal.rod(mast_base, mast_base + Vec3::Y * h, 0.09, steel);
+            metal.rod(mast_base + Vec3::Y * 1.6, mast_base + Vec3::new(0.0, 1.6, l * 0.42), 0.06, steel);
+            // Wanten und Vorstag
+            metal.rod(mast_base + Vec3::Y * h * 0.95, Vec3::new(0.0, f, -l * 0.5), 0.01, steel);
+            for sd in [-1.0, 1.0] {
+                metal.rod(mast_base + Vec3::Y * h * 0.95, Vec3::new(sd * b * 0.45, f, -l * 0.1), 0.01, steel);
+            }
+            let sail = Color::srgb(0.97, 0.96, 0.93);
+            let a = paint.vert(mast_base + Vec3::Y * 1.7, Vec3::X, Vec2::ZERO, sail);
+            let bb = paint.vert(mast_base + Vec3::Y * (h * 0.97), Vec3::X, Vec2::ZERO, sail);
+            let c = paint.vert(mast_base + Vec3::new(0.0, 1.7, l * 0.41), Vec3::X, Vec2::ZERO, sail);
+            paint.tri(a, bb, c);
+            paint.tri(a, c, bb);
+            let a = paint.vert(mast_base + Vec3::Y * (h * 0.9), Vec3::X, Vec2::ZERO, sail);
+            let bb = paint.vert(Vec3::new(0.0, f + 0.6, -l * 0.47), Vec3::X, Vec2::ZERO, sail);
+            let c = paint.vert(mast_base + Vec3::new(0.0, 1.0, -0.3), Vec3::X, Vec2::ZERO, sail);
+            paint.tri(a, bb, c);
+            paint.tri(a, c, bb);
+        }
+        _ => {
+            // Arbeitsboote: Deckshaus, darauf Fahrstand mit Rundumverglasung, Mast mit Radar
+            let hz = match t.role {
+                Role::Schlepper => -l * 0.12,
+                _ => -l * 0.05,
+            };
+            house(&mut windows, &mut paint, Vec3::new(0.0, f, hz), Vec3::new(b * 0.62, 2.6, l * 0.3), wall, wall);
+            bridge(&mut windows, &mut paint, Vec3::new(0.0, f + 2.6, hz - l * 0.03), b * 0.5, l * 0.14, 0.0, wall);
+            mast(&mut metal, &mut paint, Vec3::new(0.0, f + 5.4, hz + l * 0.02), 4.0, true);
+            match t.role {
+                Role::Feuerloeschboot => {
+                    paint.frustum(Vec3::new(0.0, f, -l * 0.3), 0.5, 0.4, 3.5, 12, t.hull);
+                    metal.rod(Vec3::new(0.0, f + 3.5, -l * 0.3), Vec3::new(0.0, f + 4.0, -l * 0.3 - 2.2), 0.18, black);
+                    paint.frustum(Vec3::new(0.0, f + 5.4, hz + 1.5), 0.35, 0.3, 1.8, 10, t.hull);
+                }
+                Role::Schlepper => {
+                    // Fender rundum (Gummi), Schleppwinde, Schlepphaken
+                    for k in 0..line.len() {
+                        if k % 2 == 0 {
+                            let (z, h, y) = line[k];
+                            for sd in [-1.0, 1.0] {
+                                paint.cuboid(Vec3::new(sd * (h + 0.3), y - 0.5, z), Vec3::new(0.6, 0.9, l / line.len() as f32 * 2.1), black);
+                            }
+                        }
+                    }
+                    paint.frustum(Vec3::new(0.0, f, l * 0.25), 1.0, 1.0, 1.6, 14, Color::srgb(0.35, 0.36, 0.38));
+                    funnel(&mut paint, Vec3::new(b * 0.25, f + 2.6, hz + l * 0.1), 0.6, 2.5, wall, black);
+                    funnel(&mut paint, Vec3::new(-b * 0.25, f + 2.6, hz + l * 0.1), 0.6, 2.5, wall, black);
+                }
+                Role::Seenotretter => {
+                    // Heckwanne mit Tochterboot
+                    paint.cuboid(Vec3::new(0.0, f + 0.6, l * 0.33), Vec3::new(b * 0.5, 1.0, l * 0.24), Color::srgb(0.95, 0.4, 0.05));
+                    paint.cuboid(Vec3::new(0.0, f + 1.3, l * 0.33), Vec3::new(b * 0.35, 0.5, l * 0.2), white);
+                }
+                Role::Lotse => {
+                    paint.cuboid(Vec3::new(0.0, f + 5.2, hz), Vec3::new(b * 0.3, 0.6, 1.0), Color::srgb(0.95, 0.95, 0.95));
+                }
+                _ => {}
+            }
+        }
+    }
+    let top = f * 1.3;
+    ShipParts { hull, paint, windows, metal, hull_bands: hull_bands(t, top, -t.draft) }
+}
+
+/// Glatter Gleitboot-Rumpf fuer das eigene Motorboot (6,5 m): Knickspant, Kimmkante, Spritzleisten.
+pub fn motorboat_hull() -> Mesh {
+    let mut b = Builder::default();
+    const STATIONS: usize = 28;
+    let mut rings: Vec<Vec<u32>> = Vec::new();
+    for s in 0..=STATIONS {
+        let t = s as f32 / STATIONS as f32; // 0 = Heck, 1 = Bug
+        let z = 3.25 - t * 6.5;
+        let bow = ((t - 0.45) / 0.55).max(0.0);
+        let hw = 1.2 * (1.0 - bow.powf(1.8)).max(0.0).sqrt().max(0.02);
+        let deck = 0.45 + 0.3 * bow * bow;
+        let keel = -0.42 + 0.5 * bow.powf(1.6);
+        // Aufkimmung: mittschiffs ~18 Grad, am Bug steiler
+        let dead = 0.33 + 0.4 * bow;
+        let chine_y = keel + hw * 0.9 * dead;
+        let pts = [
+            Vec3::new(-hw, deck, z),
+            Vec3::new(-hw * 0.98, (deck + chine_y) * 0.5, z),
+            Vec3::new(-hw * 0.93, chine_y, z),
+            Vec3::new(-hw * 0.9, chine_y - 0.02, z),
+            Vec3::new(-hw * 0.45, (chine_y + keel) * 0.5, z),
+            Vec3::new(0.0, keel, z),
+            Vec3::new(hw * 0.45, (chine_y + keel) * 0.5, z),
+            Vec3::new(hw * 0.9, chine_y - 0.02, z),
+            Vec3::new(hw * 0.93, chine_y, z),
+            Vec3::new(hw * 0.98, (deck + chine_y) * 0.5, z),
+            Vec3::new(hw, deck, z),
+        ];
+        let white = Color::srgb(0.95, 0.95, 0.95);
+        let bottom = Color::srgb(0.2, 0.25, 0.4);
+        let ring: Vec<u32> = pts
+            .iter()
+            .map(|p| {
+                let c = if p.y < -0.02 { bottom } else { white };
+                b.vert(*p, Vec3::new(p.x, 0.0, 0.0), Vec2::ZERO, c)
+            })
+            .collect();
+        rings.push(ring);
+    }
+    for s in 0..STATIONS {
+        for k in 0..rings[s].len() - 1 {
+            let (a, bb) = (rings[s][k], rings[s][k + 1]);
+            let (c, d) = (rings[s + 1][k], rings[s + 1][k + 1]);
+            b.tri(a, c, bb);
+            b.tri(bb, c, d);
+        }
+        // Deck (Vorschiff)
+        let n = rings[s].len() - 1;
+        let (a, bb, c, d) = (rings[s][0], rings[s][n], rings[s + 1][0], rings[s + 1][n]);
+        b.tri(a, bb, c);
+        b.tri(bb, d, c);
+    }
+    let r0 = rings[0].clone();
+    for k in 1..r0.len() - 1 {
+        b.tri(r0[0], r0[k + 1], r0[k]);
+    }
+    smooth_normals(&mut b);
+    b.mesh()
+}

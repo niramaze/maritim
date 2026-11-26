@@ -10,8 +10,6 @@
 //! Koerper-Koordinaten (Bevy-Konvention): x = Steuerbord, y = oben, -z = Bug.
 
 use bevy::prelude::*;
-use bevy::render::mesh::{Indices, PrimitiveTopology};
-use bevy::render::render_asset::RenderAssetUsages;
 
 use crate::coast::{water_height, water_vertical_velocity, Coast};
 use crate::daynight::NavLight;
@@ -472,44 +470,8 @@ pub fn spawn_boat(
 
 /// Einfacher V-Rumpf aus Spanten (Querschnitten) vom Heck zum Bug.
 fn hull_mesh() -> Mesh {
-    const STATIONS: usize = 10;
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    for s in 0..=STATIONS {
-        let t = s as f32 / STATIONS as f32; // 0 = Heck, 1 = Bug
-        let z = 3.25 - t * 6.5;
-        let bow = ((t - 0.5) / 0.5).max(0.0);
-        let hw = 1.2 * (1.0 - bow * bow).max(0.0); // halbe Breite
-        let deck = 0.45 + 0.25 * t * t;
-        let keel = -0.45 + 0.45 * bow * bow;
-        let chine = -0.15 + 0.2 * bow;
-        positions.push([-hw, deck, z]);
-        positions.push([-hw * 0.92, chine, z]);
-        positions.push([0.0, keel, z]);
-        positions.push([hw * 0.92, chine, z]);
-        positions.push([hw, deck, z]);
-    }
-    let ring = 5u32;
-    let mut idx: Vec<u32> = Vec::new();
-    for s in 0..STATIONS as u32 {
-        let a0 = s * ring;
-        let b0 = (s + 1) * ring;
-        // Rumpfseiten und Boden
-        for j in 0..ring - 1 {
-            idx.extend_from_slice(&[a0 + j, b0 + j, a0 + j + 1, a0 + j + 1, b0 + j, b0 + j + 1]);
-        }
-        // Deck
-        idx.extend_from_slice(&[a0, a0 + 4, b0, b0, a0 + 4, b0 + 4]);
-    }
-    // Spiegel (Heckwand)
-    for j in 1..ring - 1 {
-        idx.extend_from_slice(&[0, j, j + 1]);
-    }
-
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_indices(Indices::U32(idx))
-        .with_duplicated_vertices()
-        .with_computed_flat_normals()
+    // glatter Gleitrumpf mit Kimmkante (shipmodels.rs)
+    crate::shipmodels::motorboat_hull()
 }
 
 /// W/S Gas, A/D Ruder, Leertaste Leerlauf, R Reset.

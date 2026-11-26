@@ -104,6 +104,7 @@ pub fn spawn_traffic(
     coast: Res<Coast>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     // feste Routen und Foerdelinien gibt es nur in Kiel (andere Regionen: spaeter aus OSM-Faehrlinien)
     if !crate::region::region().is_kiel() {
@@ -161,7 +162,7 @@ pub fn spawn_traffic(
                 },
             ))
             .id();
-        ships::attach_model(&mut commands, &mut meshes, &mut materials, ship, t, n * 7 + 3);
+        ships::attach_model(&mut commands, &mut meshes, &mut materials, &mut images, ship, t, n * 7 + 3);
         // AIS-Name in der Seekarte
         commands.spawn((
             Text2d::new(name),
