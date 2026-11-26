@@ -661,6 +661,15 @@ fn house(win: &mut Builder, paint: &mut Builder, center_bottom: Vec3, size: Vec3
 /// Bruecke: Kasten mit Fensterband rundum (schraeg gestellt wirkt durch dunkles Band), Nocken links/rechts.
 fn bridge(win: &mut Builder, paint: &mut Builder, center_bottom: Vec3, width: f32, depth: f32, wings: f32, wall: Color) {
     house(win, paint, center_bottom, Vec3::new(width, 2.8, depth), wall, wall);
+    // Sonnenblende ueber den Frontfenstern (Dachueberstand nach vorn, leicht abfallend)
+    let front = center_bottom.z - depth * 0.5;
+    paint.rounded(
+        Vec3::new(center_bottom.x, center_bottom.y + 2.82, front - 0.35),
+        Vec3::new(width * 0.5 + 0.1, 0.07, 0.5),
+        0.15,
+        Quat::from_rotation_x(-0.12),
+        wall,
+    );
     if wings > 0.0 {
         let y = center_bottom.y + 1.3;
         for s in [-1.0, 1.0] {
