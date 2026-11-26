@@ -31,6 +31,11 @@ Das wird der Hauptblock für den Rest des Tages (wichtiger als Stadtlicht/Kaimau
 | E4 | **Europa-Katalog:** alle Seen ≥ 0,5 km² (HydroLAKES, CC BY 4.0) + Häfen/Marinas (OSM) als Liste und auf der Europa-Karte | große Dateien → vorher Größe prüfen, nur Europa ausschneiden |
 | E5 | **Region wählen im Spiel:** auf der Europa-Karte anklicken → Region wird (falls nötig) erzeugt und geladen | Neuaufbau der Welt → einfachster sicherer Weg: Spiel startet sich mit neuer Region neu |
 | E6 | **„Es geht weiter“:** Gelände-Rand größer als das Fahrgebiet, grobe Ferne bis zum Horizont, Atmosphäre/Dunst | Grafikspeicher (messen) |
+| E7 | **Begehbar (Nico, 09:15):** zu Fuß aussteigen (Taste G), auf Stegen/Piers/Kais/Land laufen (Ego-Ansicht, WASD + Maus), wieder einsteigen | Bodenhöhe = Gelände bzw. Stegfläche; Kollision mit Gebäuden; Kamera-/Steuerungsumschaltung |
+
+**Danach (Nico, 09:15): genaue 3D-Modelle** statt Klötzen – Häuser (Dachformen aus OSM `roof:shape`, Fenster,
+Stockwerke), Hafenkräne, Schiffe (Rumpfform aus Spanten, Aufbauten, Details), Tonnen, Leuchttürme, Stege mit Pfählen.
+Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → Rest.
 
 Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
 
