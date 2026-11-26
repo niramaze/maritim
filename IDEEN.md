@@ -73,7 +73,7 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 
 ## Technik und Komfort
 
-- [ ] **Release-Build und Installer** (eine Datei zum Starten, schneller als die Entwickler-Version)
+- [x] **Release-Build** (`./starten.sh`; Installer noch offen) (eine Datei zum Starten, schneller als die Entwickler-Version)
 - [ ] **Einstellungen ausbauen:** Grafikqualität, Tastenbelegung, Lautstärke, Einheiten (kn/km/h, m/ft)
 - [x] **Speichern/Laden** von Position, Uhrzeit, Route
 - [x] **Automatische Tests** mit Bildschirmfotos bei jeder Änderung (Grundlage existiert: `src/autotest.rs`)

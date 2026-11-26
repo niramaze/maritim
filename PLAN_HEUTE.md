@@ -47,7 +47,7 @@ Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → 
 | 12:30 ✔ 11:00 | F1 Fernglas (Taste Z, Zoom am Steuerstand und zu Fuß) | – |
 | 12:45 ✔ 11:05 | W1 Wetter: Nebel (Sichtweite) und Regen | Partikelzahl/VRAM |
 | 13:45 | puffer / Fehler aus den Tests |  |
-| 14:30 | R1 Release-Build + Startskript `starten.sh` ohne Distrobox-Wissen | Release-Build dauert (nicht parallel zu Debug-Build) |
+| 14:30 ✔ 14:24 | R1 Release-Build + Startskript `starten.sh` ohne Distrobox-Wissen | Release-Build dauert (nicht parallel zu Debug-Build) |
 | 14:45 | Aufräumen, alle Tests, „Stand 15:00“ | – |
 ✔ 11:25 **Flüsse mit Gefälle** (Pegelraster je Region, `--pegel`, Test Mittelrhein/Loreley). ✔ Strömung (aus dem Pegelgefälle, im HUD), ✔ Flüsse auf der Europa-Karte anwählbar. Offen: Schleusen/Staustufen (Pegelsprünge). Früher: (Rhein, Elbe, NOK mit Schleusen) – braucht Wasserspiegel je Abschnitt statt einem pro Region.
 
@@ -175,7 +175,7 @@ ohne Fehler, alle mit Fotos (welt, europa, route, nacht, alarm, kueste, auftrag,
 bugstrahl, spielstand, plotter, ziel, laufen, modelle, steg, leuchtturm, bruecke, himmel, welle, fernglas, wetter, rhein).
 Grafik: ~2,2 GB von 8 GB, 60 Bilder/s (Kiel und Zürichsee).
 
-**Starten:** `./starten.sh` (schnelle Version, baut bei Bedarf selbst in der Distrobox), Region wählen auf der
+**Starten:** `./starten.sh` (schnelle Version, gebaut und getestet 14:24, 60 Bilder/s; baut bei Codeänderungen selbst neu), Region wählen auf der
 Europa-Karte (K, herauszoomen, Ziel anklicken, Enter) oder `MARITIM_REGION=zuerichsee ./starten.sh`.
 
 **Neu heute (Tasten):**
