@@ -6,7 +6,6 @@
 
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
-use bevy::render::mesh::{Indices, PrimitiveTopology};
 use bevy::render::render_asset::RenderAssetUsages;
 
 use crate::boat::Boat;
@@ -49,26 +48,54 @@ impl Plugin for WalkPlugin {
     }
 }
 
-/// Stege, Molen, Buhnen und Kais als Baender (Quader von unter Wasser bis zur Oberkante).
+/// Plankentextur 1 x 1 m: 6 Planken quer zur Laufrichtung, dunkle Fugen, leichte Maserung.
+fn plank_texture() -> Image {
+    use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    const N: u32 = 64;
+    let mut data = Vec::with_capacity((N * N * 4) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let fy = y as f32 / N as f32 * 6.0;
+            let plank = fy.floor() as u32;
+            let gap = fy.fract() < 0.08;
+            let grain = ((x as f32 * 0.7 + plank as f32 * 13.0).sin() * 0.5 + 0.5) * 18.0;
+            let shade = [0.0, 10.0, -8.0, 5.0, -12.0, 3.0][plank as usize % 6];
+            let v = |c: f32| (c + grain + shade).clamp(0.0, 255.0) as u8;
+            let px = if gap { [40, 32, 26, 255] } else { [v(150.0), v(118.0), v(84.0), 255] };
+            data.extend_from_slice(&px);
+        }
+    }
+    let mut img = Image::new(
+        Extent3d { width: N, height: N, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    img
+}
+
+/// Stege (Holz mit Planken und Pfaehlen), Molen/Buhnen (Stein) und Kais (Beton) als 3D-Baender.
 fn spawn_walkways(
     mut commands: Commands,
     coast: Res<Coast>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
-    let mut pos: Vec<[f32; 3]> = Vec::new();
-    let mut nrm: Vec<[f32; 3]> = Vec::new();
-    let mut col: Vec<[f32; 4]> = Vec::new();
-    let mut idx: Vec<u32> = Vec::new();
-    let mut quad = |p: [Vec3; 4], n: Vec3, c: [f32; 4], pos: &mut Vec<[f32; 3]>, nrm: &mut Vec<[f32; 3]>, col: &mut Vec<[f32; 4]>| {
-        let b = pos.len() as u32;
-        for v in p {
-            pos.push(v.to_array());
-            nrm.push(n.to_array());
-            col.push(c);
-        }
-        idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
-    };
+    use crate::shipmodels::Builder;
+    let mut wood = Builder::default();
+    let mut stone = Builder::default();
+    let post = Color::srgb(0.25, 0.2, 0.15);
+    let side_wood = Color::srgb(0.42, 0.33, 0.24);
     for w in &coast.walkways {
         let d = w.b - w.a;
         let len = d.length();
@@ -77,61 +104,63 @@ fn spawn_walkways(
         }
         let dir = d / len;
         let side = Vec2::new(-dir.y, dir.x) * w.half;
-        // Stuecke etwas verlaengern, damit Knicke geschlossen sind
         let a = w.a - dir * w.half * 0.5;
         let b = w.b + dir * w.half * 0.5;
-        let c = Color::srgb(
-            match w.kind {
-                "pier" => 0.46,
-                "quay" => 0.62,
-                _ => 0.55,
-            },
-            match w.kind {
-                "pier" => 0.36,
-                "quay" => 0.61,
-                _ => 0.54,
-            },
-            match w.kind {
-                "pier" => 0.26,
-                "quay" => 0.58,
-                _ => 0.52,
-            },
-        )
-        .to_linear()
-        .to_f32_array();
         let top = w.deck;
-        let bottom = -2.5;
         let v = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
         let (al, ar, bl, br) = (a + side, a - side, b + side, b - side);
-        // Oberseite (Gegen-Uhrzeigersinn von oben gesehen)
-        quad([v(ar, top), v(al, top), v(bl, top), v(br, top)], Vec3::Y, c, &mut pos, &mut nrm, &mut col);
-        let dark = [c[0] * 0.7, c[1] * 0.7, c[2] * 0.7, 1.0];
-        let s3 = Vec3::new(side.x, 0.0, side.y).normalize_or_zero();
-        quad([v(al, bottom), v(bl, bottom), v(bl, top), v(al, top)], s3, dark, &mut pos, &mut nrm, &mut col);
-        quad([v(br, bottom), v(ar, bottom), v(ar, top), v(br, top)], -s3, dark, &mut pos, &mut nrm, &mut col);
-        let d3 = Vec3::new(dir.x, 0.0, dir.y);
-        quad([v(bl, bottom), v(br, bottom), v(br, top), v(bl, top)], d3, dark, &mut pos, &mut nrm, &mut col);
-        quad([v(ar, bottom), v(al, bottom), v(al, top), v(ar, top)], -d3, dark, &mut pos, &mut nrm, &mut col);
-    }
-    if idx.is_empty() {
-        return;
+        let is_wood = w.kind == "pier";
+        let (bld, top_c, side_c, bottom) = if is_wood {
+            (&mut wood, Color::WHITE, side_wood, top - 0.35)
+        } else {
+            let c = if w.kind == "quay" { Color::srgb(0.62, 0.61, 0.58) } else { Color::srgb(0.52, 0.51, 0.49) };
+            (&mut stone, c, c, -2.5)
+        };
+        // Oberseite (Holz: UV quer = Plankenrichtung), Seiten, Stirnflaechen
+        bld.quad_pub([v(ar, top), v(al, top), v(bl, top), v(br, top)], top_c);
+        let sc = side_c;
+        bld.quad_pub([v(al, bottom), v(bl, bottom), v(bl, top), v(al, top)], sc);
+        bld.quad_pub([v(br, bottom), v(ar, bottom), v(ar, top), v(br, top)], sc);
+        bld.quad_pub([v(bl, bottom), v(br, bottom), v(br, top), v(bl, top)], sc);
+        bld.quad_pub([v(ar, bottom), v(al, bottom), v(al, top), v(ar, top)], sc);
+        if is_wood {
+            // Pfaehle alle 2,5 m an beiden Seiten, bis unter Wasser
+            let n = (len / 2.5).ceil() as usize;
+            for k in 0..=n {
+                let p = w.a + dir * (len * k as f32 / n.max(1) as f32);
+                for s in [-1.0f32, 1.0] {
+                    let q = p + side * s * 0.92;
+                    wood.rod(Vec3::new(q.x, -2.5, q.y), Vec3::new(q.x, top + 0.05, q.y), 0.12, post);
+                }
+            }
+        }
     }
     let n = coast.walkways.len();
-    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nrm)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
-        .with_inserted_indices(Indices::U32(idx));
-    commands.spawn((
-        Mesh3d(meshes.add(mesh)),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            perceptual_roughness: 0.9,
-            cull_mode: None,
-            ..default()
-        })),
-        Transform::default(),
-    ));
+    if !wood.is_empty() {
+        commands.spawn((
+            Mesh3d(meshes.add(wood.mesh())),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::WHITE,
+                base_color_texture: Some(images.add(plank_texture())),
+                perceptual_roughness: 0.9,
+                cull_mode: None,
+                ..default()
+            })),
+            Transform::default(),
+        ));
+    }
+    if !stone.is_empty() {
+        commands.spawn((
+            Mesh3d(meshes.add(stone.mesh())),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::WHITE,
+                perceptual_roughness: 0.95,
+                cull_mode: None,
+                ..default()
+            })),
+            Transform::default(),
+        ));
+    }
     println!("Stege/Molen in 3D: {n} Stuecke");
 }
 

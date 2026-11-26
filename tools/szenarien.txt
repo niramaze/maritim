@@ -31,3 +31,4 @@ plotter = 2:V;3:P;5:shot:p1_menue;6:click:0.39,0.754;6.5:click:0.39,0.754;7:clic
 ziel = 2:K;3:cursor:0.5,0.5;3.5:wheel:-30;5:click:0.522,0.565;6:shot:z1_ploener_see_gewaehlt;7:quit
 laufen = 2:goto:54.338274,10.169076,322;4:shot:l1_boot_am_steg;5:G;6:shot:l2_ausgestiegen;6.5:W+6;13:shot:l3_auf_dem_steg;13.5:SHIFT+4;13.5:W+4;18:shot:l4_gerannt;19:G;20:shot:l5_zu_weit;21:quit
 modelle = 1:cam:100,0.15,12;3:shot:m0_motorboot;4:B;5:cam:100,0.15,45;6:shot:m1_lotse;6.5:B;6.6:B;7.5:cam:100,0.15,60;8.5:shot:m3_sar;9:B;9.1:B;9.2:B;10:cam:100,0.12,250;11:shot:m6_container;11.5:B;12.5:cam:100,0.12,300;13.5:shot:m7_tanker;14:B;15:cam:100,0.12,320;16:shot:m8_faehre;16.5:B;17.5:cam:100,0.15,80;18.5:shot:m9_foerde;19:B;20:cam:100,0.12,150;21:shot:m10_binnen;21.5:B;22.5:cam:100,0.15,35;23.5:shot:m11_segler;24:quit
+steg = 2:goto:54.338274,10.169076,322;2.5:cam:120,0.2,14;5:shot:s1_steg;6:quit

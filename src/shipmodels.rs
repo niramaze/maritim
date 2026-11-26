@@ -53,6 +53,11 @@ impl Builder {
         self.tri(a, cc, d);
     }
 
+    /// Viereck fuer andere Module (UV in Metern: u entlang q0->q1, v entlang q0->q3).
+    pub fn quad_pub(&mut self, q: [Vec3; 4], c: Color) {
+        self.quad(q, c);
+    }
+
     /// Quader (Mitte, Groesse), UVs in Metern: Fenstertexturen wiederholen sich passend.
     pub fn cuboid(&mut self, center: Vec3, size: Vec3, c: Color) {
         let h = size * 0.5;
