@@ -39,6 +39,18 @@ Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → 
 ✔ 10:12 Schiffe · ✔ 10:15 Motorboot · ✔ 10:23 Häuser (Fenster, Satteldächer, Kollision zu Fuß) · ✔ 10:32 Kräne (OSM man_made=crane)
 ✔ 10:27 Stege (Planken/Pfähle) · ✔ 10:30 Leuchttürme · ✔ 10:31 Bäume · ✔ 10:35 Nachtlichter (Häuser/Schiffe) · ✔ 10:38 Helligkeitsnaht · ✔ 10:40 FEHLER 40 · ✔ 10:43 Brücken · ✔ 10:48 Sterne + Mond
 
+**Rest bis 15:00 (Plan 10:50):**
+| Zeit | Punkt | Risiken |
+|---|---|---|
+| 10:50 | O1 Ozean: Bug- und Heckwelle, Schaumspur hinter dem Schiff | Shader/Mesh-Kosten; nur nahe Kamera |
+| 11:40 | V1 Verkehr + Aufträge in allen Regionen (OSM-Fährlinien, Anleger/Orte als Ziele) | Routen über Land → nur Stücke im Wasser |
+| 12:30 | F1 Fernglas (Taste Z, Zoom am Steuerstand und zu Fuß) | – |
+| 12:45 | W1 Wetter: Nebel (Sichtweite) und Regen | Partikelzahl/VRAM |
+| 13:45 | puffer / Fehler aus den Tests |  |
+| 14:30 | R1 Release-Build + Startskript `starten.sh` ohne Distrobox-Wissen | Release-Build dauert (nicht parallel zu Debug-Build) |
+| 14:45 | Aufräumen, alle Tests, „Stand 15:00“ | – |
+Großer offener Punkt für später: **Flüsse/Kanäle mit Gefälle** (Rhein, Elbe, NOK mit Schleusen) – braucht Wasserspiegel je Abschnitt statt einem pro Region.
+
 Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
 
 ## Phase A – Stand zum Laufen bringen (höchste Priorität)
