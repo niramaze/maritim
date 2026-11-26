@@ -198,25 +198,36 @@ pub fn attach_model(
     let parts = crate::shipmodels::build(t, seed);
     let mut children = Vec::new();
     let bands = images.add(parts.hull_bands);
-    let (win_day, win_glow) = crate::shipmodels::window_textures();
-    let window_tex = images.add(win_day);
-    let window_glow = images.add(win_glow);
+    let tex = crate::shipmodels::ship_tex(images);
+    let paint_uv = bevy::math::Affine2::from_scale(Vec2::splat(0.25)); // Lack-Kachel 4 m
     let mats = [
         (parts.hull, StandardMaterial {
             base_color: Color::WHITE,
             base_color_texture: Some(bands),
-            perceptual_roughness: 0.45,
+            normal_map_texture: Some(tex.hull_normal.clone()),
+            perceptual_roughness: 0.42,
             double_sided: true,
             cull_mode: None,
             ..default()
         }),
-        (parts.paint, StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.55, double_sided: true, cull_mode: None, ..default() }),
+        (parts.paint, StandardMaterial {
+            base_color: Color::WHITE,
+            base_color_texture: Some(tex.paint_color.clone()),
+            normal_map_texture: Some(tex.paint_normal.clone()),
+            uv_transform: paint_uv,
+            perceptual_roughness: 0.5,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        }),
         (parts.windows, StandardMaterial {
             base_color: Color::WHITE,
-            base_color_texture: Some(window_tex),
-            emissive_texture: Some(window_glow),
+            base_color_texture: Some(tex.window_day.clone()),
+            emissive_texture: Some(tex.window_glow.clone()),
+            metallic_roughness_texture: Some(tex.window_mr.clone()),
+            metallic: 1.0,
+            perceptual_roughness: 1.0,
             emissive: LinearRgba::BLACK,
-            perceptual_roughness: 0.35,
             ..default()
         }),
         (parts.metal, StandardMaterial { base_color: Color::WHITE, metallic: 0.7, perceptual_roughness: 0.3, ..default() }),
@@ -226,7 +237,11 @@ pub fn attach_model(
             continue;
         }
         let handle = materials.add(mat);
-        let mut e = commands.spawn((Mesh3d(meshes.add(builder.mesh())), MeshMaterial3d(handle.clone())));
+        let mut mesh = builder.mesh();
+        if k < 2 {
+            crate::textures::fast_tangents(&mut mesh);
+        }
+        let mut e = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(handle.clone())));
         if k == 2 {
             e.insert(crate::shipmodels::LitWindows(handle));
         }

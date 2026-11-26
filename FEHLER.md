@@ -36,12 +36,17 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 29. **Pfade für Prozesse/Ordner immer absolut machen** (`canonicalize`), bevor man `parent()` nimmt oder sie als Arbeitsordner übergibt. „No such file“ beim Start eines Prozesses kann auch der Arbeitsordner sein.
 30. **Nie `pkill -f <Text>`** mit Text, der in der eigenen Befehlszeile steht – erst `pgrep -af`, dann `kill <PID>`.
 31. **Fallback-Rückgabewerte** (z. B. „Originalpunkt, wenn nichts gefunden“) beim Aufrufer ausdrücklich prüfen.
+32. **Keine `Mesh::generate_tangents()` (mikktspace) für große zusammengefasste Meshes** – `textures::fast_tangents` nehmen. Nach jeder neuen Startup-Arbeit die Startzeit messen (`time`, Ziel < 10 s Debug).
+33. **Rasterauflösung gegen Objektgröße prüfen:** Was schmaler als 2 Rasterzellen ist (Molen, Kaizungen), geht im Raster verloren – dann vektoriell nachbilden (shore.rs).
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
 
 | # | Datum | Symptom | Ursache | Behebung | Regel |
 |---|-------|---------|---------|----------|-------|
+| 46 | 26.11. | Spielstart hing > 100 s (1 Kern voll), Autotest „hängt“ | `generate_tangents()` (mikktspace) auf großen Schiffs-/Ufer-Meshes ist extrem langsam | eigene Tangenten aus UV-Ableitungen (`textures::fast_tangents`), Start wieder 4 s | 32 |
+| 45 | 26.11. | Gebäude und Stege bei Friedrichsort stehen im Wasser | die Mole ist ~15 m breit, Abstandsfeld 25 m / Geländenetz 30 m → Land verschwindet | Uferstreifen entlang der echten OSM-Küstenlinie bis zur Gegenküste, mit Kaimauer, begehbar, Hindernis für Boote (`shore.rs`) | 33 |
+| 44 | 26.11. | Nico: „Steg steht mitten im Wasser ohne Verbindung zum Land“ | (a) Flächen-Stege (geschlossene OSM-Wege) wurden nur als Rand gezeichnet → Rahmen im Wasser; (b) Stege, deren Landende im groben Raster im Wasser liegt | Flächen füllen (Ohrenschneiden); Steggruppen ohne Landkontakt bekommen einen Zugangssteg zum nächsten Ufer (bis 250 m), sonst ausgeblendet | 33 |
 | 1 | 24.11. | Build bricht ab, „Pfad zu lang“ | Projektordner sehr tief, Windows-Grenze 260 Zeichen | `target-dir` außerhalb des Projekts | 1 |
 | 2 | 24.11. | Build-Dateien plötzlich weg | Build-Ordner lag im Temp-Ordner, der automatisch geleert wird | dauerhafter Ordner unter AppData\Local | 1 |
 | 3 | 24.11. | Umlaute in `seamarks.rs` zerstört | Datei mit PowerShell gelesen/geschrieben (falsche Kodierung) | Umlaute als `\u{..}`-Escapes, nur noch Edit-Werkzeug | 3 |

@@ -235,7 +235,7 @@ pub fn spawn_shore(
                 .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.n)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uv)
                 .with_inserted_indices(Indices::U32(self.i));
-            let _ = m.generate_tangents();
+            crate::textures::fast_tangents(&mut m);
             m
         }
     }

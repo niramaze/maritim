@@ -306,3 +306,50 @@ pub fn grass(images: &mut Assets<Image>) -> TexSet {
     let normal = normal_image(N, 1.0, |u, v| hash2((u * N as f32) as i32, (v * N as f32) as i32, 54) * 1.5 + fbm(u, v, 10, 3, 55));
     TexSet { color: images.add(color), normal: images.add(normal), meters: 6.0 }
 }
+
+/// Schnelle Tangenten (Dreiecks-UV-Ableitungen, je Eckpunkt gemittelt) statt mikktspace,
+/// das bei grossen zusammengefassten Meshes (Containerschiff, Uferstreifen) sehr langsam ist.
+pub fn fast_tangents(mesh: &mut Mesh) {
+    use bevy::render::mesh::{Indices, VertexAttributeValues};
+    let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { return };
+    let Some(VertexAttributeValues::Float32x3(nrm)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else { return };
+    let Some(VertexAttributeValues::Float32x2(uv)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else { return };
+    let idx: Vec<u32> = match mesh.indices() {
+        Some(Indices::U32(i)) => i.clone(),
+        Some(Indices::U16(i)) => i.iter().map(|&v| v as u32).collect(),
+        None => (0..pos.len() as u32).collect(),
+    };
+    let mut tan = vec![Vec3::ZERO; pos.len()];
+    let mut bit = vec![Vec3::ZERO; pos.len()];
+    for t in idx.chunks_exact(3) {
+        let (a, b, c) = (t[0] as usize, t[1] as usize, t[2] as usize);
+        let (p0, p1, p2) = (Vec3::from(pos[a]), Vec3::from(pos[b]), Vec3::from(pos[c]));
+        let (w0, w1, w2) = (Vec2::from(uv[a]), Vec2::from(uv[b]), Vec2::from(uv[c]));
+        let (e1, e2) = (p1 - p0, p2 - p0);
+        let (d1, d2) = (w1 - w0, w2 - w0);
+        let r = d1.x * d2.y - d2.x * d1.y;
+        if r.abs() < 1e-12 {
+            continue;
+        }
+        let f = 1.0 / r;
+        let t = (e1 * d2.y - e2 * d1.y) * f;
+        let bt = (e2 * d1.x - e1 * d2.x) * f;
+        for &i in &[a, b, c] {
+            tan[i] += t;
+            bit[i] += bt;
+        }
+    }
+    let out: Vec<[f32; 4]> = (0..pos.len())
+        .map(|i| {
+            let n = Vec3::from(nrm[i]);
+            let mut t = tan[i] - n * n.dot(tan[i]);
+            if t.length_squared() < 1e-12 {
+                t = n.any_orthonormal_vector();
+            }
+            let t = t.normalize();
+            let w = if n.cross(t).dot(bit[i]) < 0.0 { -1.0 } else { 1.0 };
+            [t.x, t.y, t.z, w]
+        })
+        .collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, out);
+}

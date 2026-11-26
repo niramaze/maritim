@@ -146,7 +146,7 @@ fn spawn_walkways(
             continue;
         }
         let mut m = b.mesh();
-        let _ = m.generate_tangents();
+        crate::textures::fast_tangents(&mut m);
         commands.spawn((Mesh3d(meshes.add(m)), MeshMaterial3d(materials.add(tex.material(rough))), Transform::default()));
     }
     println!("Stege/Molen in 3D: {n} Stuecke");

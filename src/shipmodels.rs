@@ -171,10 +171,6 @@ fn sampler_repeat() -> ImageSampler {
     })
 }
 
-fn rgba8(c: Color) -> [u8; 4] {
-    let s = c.to_srgba();
-    [(s.red * 255.0) as u8, (s.green * 255.0) as u8, (s.blue * 255.0) as u8, 255]
-}
 
 /// Fenster-Textur: 1 Kachel = 2,4 m breit x 2,8 m hoch (ein Deck), weisse Wand (per Vertex-Farbe
 /// eingefaerbt) mit dunklem Fenster. UV in Metern / Kachelgroesse -> im Mesh wird UV skaliert.
@@ -238,50 +234,184 @@ pub fn window_textures() -> (Image, Image) {
     (make(data), make(glow))
 }
 
-/// Rumpf-Farbbaender ueber die Hoehe (v = 0 oben/Deck, 1 = Kiel).
+/// Rumpftextur wiederholt sich alle HULL_U Meter Schiffslaenge (u), v = Hoehe (0 Deck .. 1 Kiel).
+pub const HULL_U: f32 = 24.0;
+
+/// Rumpf-Farbbaender (Unterwasserschiff, Wasserpass, Rumpf, Zierstreifen) mit Gebrauchsspuren:
+/// Schmutzrand ueber der Wasserlinie, Rostlaeufer unter Speigatten (je nach Schiffsart), leichte
+/// Farbunterschiede der Platten. u laeuft entlang des Rumpfs (HULL_U Meter je Kachel).
 fn hull_bands(t: &ShipType, top: f32, bottom: f32) -> Image {
+    use crate::textures::{fbm, hash2};
+    const W: u32 = 256;
     const H: u32 = 256;
     let antifouling = match t.role {
-        Role::Segelboot => Color::srgb(0.12, 0.16, 0.32),
+        Role::Segelboot | Role::Motoryacht => Color::srgb(0.12, 0.16, 0.32),
         _ => Color::srgb(0.45, 0.1, 0.08),
-    };
-    let boot = Color::srgb(0.06, 0.06, 0.07);
+    }
+    .to_srgba();
+    let boot = Color::srgb(0.06, 0.06, 0.07).to_srgba();
     let stripe = match t.role {
-        Role::Seenotretter | Role::Zoll | Role::Lotse => Some(Color::srgb(0.95, 0.4, 0.05)),
-        Role::Faehre => Some(Color::srgb(0.95, 0.95, 0.95)),
+        Role::Seenotretter | Role::Zoll | Role::Lotse => Some(Color::srgb(0.95, 0.4, 0.05).to_srgba()),
+        Role::Faehre => Some(Color::srgb(0.95, 0.95, 0.95).to_srgba()),
         _ => None,
     };
+    let hullc = t.hull.to_srgba();
+    // Gebrauchsspuren je Schiffsart
+    let (rust, grime) = match t.role {
+        Role::Tanker | Role::Containerschiff | Role::Binnenschiff | Role::Fischkutter => (1.0, 1.0),
+        Role::Schlepper | Role::Faehre => (0.6, 0.8),
+        Role::Segelboot | Role::Motoryacht => (0.0, 0.25),
+        _ => (0.25, 0.5),
+    };
     let span = top - bottom;
-    let mut data = Vec::with_capacity((H * 4 * 4) as usize);
+    let boot_h = (t.freeboard * 0.12).clamp(0.12, 1.2);
+    let mut data = Vec::with_capacity((W * H * 4) as usize);
     for j in 0..H {
         let y = top - (j as f32 + 0.5) / H as f32 * span;
-        let boot_h = (t.freeboard * 0.12).clamp(0.12, 1.2);
-        let c = if y < -0.05 * t.draft.min(2.0) {
-            antifouling
-        } else if y < boot_h {
-            boot
-        } else if stripe.is_some() && y > top - (top - boot_h) * 0.35 && y < top - (top - boot_h) * 0.2 {
-            stripe.unwrap()
-        } else {
-            t.hull
-        };
-        for _ in 0..4 {
-            data.extend_from_slice(&rgba8(c));
+        let v = j as f32 / H as f32;
+        for i in 0..W {
+            let u = (i as f32 + 0.5) / W as f32;
+            let base = if y < -0.05 * t.draft.min(2.0) {
+                antifouling
+            } else if y < boot_h {
+                boot
+            } else if stripe.is_some() && y > top - (top - boot_h) * 0.35 && y < top - (top - boot_h) * 0.2 {
+                stripe.unwrap()
+            } else {
+                hullc
+            };
+            let mut c = Vec3::new(base.red, base.green, base.blue);
+            // Plattenweise leicht andere Farbe (Ausbesserungen), feines Rauschen
+            let plate = hash2((u * 3.0) as i32, (v * 5.0) as i32, 17) - 0.5;
+            c *= 1.0 + plate * 0.06 + (fbm(u, v, 8, 4, 3) - 0.5) * 0.12;
+            if y > -0.05 {
+                // Schmutzrand oberhalb der Wasserlinie (Algen/Oel), nach oben auslaufend, ausgefranst
+                let h_above = y.max(0.0);
+                let edge = 0.35 + fbm(u, 0.0, 16, 3, 5) * 0.5;
+                let g = (1.0 - h_above / edge).clamp(0.0, 1.0) * grime;
+                c = c.lerp(Vec3::new(0.16, 0.17, 0.11), g * 0.6);
+                // Rostlaeufer: senkrechte Streifen von oben (Speigatten, Ankerklusen), unten ausfransend
+                if rust > 0.0 && y > boot_h {
+                    let col = (u * 48.0) as i32;
+                    let seed = hash2(col, 0, 91);
+                    if seed > 1.0 - 0.22 * rust {
+                        let cx = (col as f32 + 0.5) / 48.0;
+                        let width = 0.002 + hash2(col, 1, 92) * 0.004;
+                        let len = 0.15 + hash2(col, 2, 93) * 0.45;
+                        let from_top = (top - y) / (top - boot_h).max(0.1);
+                        let du = (u - cx).abs() + fbm(u, v * 4.0, 32, 2, 94) * 0.002;
+                        if du < width && from_top < len {
+                            let k = (1.0 - from_top / len) * (1.0 - du / width);
+                            c = c.lerp(Vec3::new(0.42, 0.22, 0.1), (k * 0.75 * rust).min(0.8));
+                        }
+                    }
+                }
+            }
+            data.extend_from_slice(&[
+                (c.x.clamp(0.0, 1.0) * 255.0) as u8,
+                (c.y.clamp(0.0, 1.0) * 255.0) as u8,
+                (c.z.clamp(0.0, 1.0) * 255.0) as u8,
+                255,
+            ]);
         }
     }
     let mut img = Image::new(
-        Extent3d { width: 4, height: H, depth_or_array_layers: 1 },
+        Extent3d { width: W, height: H, depth_or_array_layers: 1 },
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     );
     img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        mag_filter: ImageFilterMode::Nearest,
+        address_mode_u: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: 8,
         ..default()
     });
+    crate::coast::add_mipmaps(&mut img);
     img
+}
+
+/// Gemeinsame Schiffstexturen (einmal erzeugt): Rumpf-Normalenkarte (Schweissnaehte, Beulen zwischen
+/// den Spanten), Lack (feine Unruhe + Plattenstoesse), Fenster-Rauheit (Glas spiegelt).
+pub struct ShipTex {
+    pub hull_normal: Handle<Image>,
+    pub paint_color: Handle<Image>,
+    pub paint_normal: Handle<Image>,
+    pub window_day: Handle<Image>,
+    pub window_glow: Handle<Image>,
+    pub window_mr: Handle<Image>,
+}
+
+static SHIP_TEX: std::sync::OnceLock<ShipTex> = std::sync::OnceLock::new();
+
+pub fn ship_tex(images: &mut Assets<Image>) -> &'static ShipTex {
+    SHIP_TEX.get_or_init(|| {
+        let t0 = std::time::Instant::now();
+        use crate::textures::{color_image, fbm, hash2, normal_image};
+        // Rumpf: Kachel HULL_U m lang; Spanten alle 0,6 m (40 je Kachel), Plattenstoesse alle 8 m,
+        // Laengsnaehte bei 30 % und 60 % der Hoehe
+        let hull_normal = normal_image(512, 2.0, |u, v| {
+            let frame = (u * 40.0).fract();
+            let dent = (frame * std::f32::consts::PI).sin() * -0.25; // "hungry horse": Beulen zwischen Spanten
+            let seam_u = ((u * 3.0).fract() - 0.5).abs() > 0.497;
+            let seam_v = (v - 0.3).abs() < 0.003 || (v - 0.6).abs() < 0.003;
+            let weld = if seam_u || seam_v { 1.5 } else { 0.0 };
+            dent * (0.5 + 0.5 * v) + weld + fbm(u, v, 32, 3, 77) * 0.3
+        });
+        // Lack: fast weiss (wird per Vertex-Farbe eingefaerbt), leichte Wolken, Schmutz in Ecken
+        let paint_color = color_image(256, |u, v| {
+            let n = 0.93 + (fbm(u, v, 6, 4, 61) - 0.5) * 0.1 + hash2((u * 256.0) as i32, (v * 256.0) as i32, 62) * 0.03;
+            let streak = (fbm(u * 0.5, v * 6.0, 4, 3, 63) - 0.6).max(0.0) * 0.4;
+            let g = (n - streak).clamp(0.0, 1.0);
+            [g, g, g * 0.98]
+        });
+        // Plattenstoesse 2 x 1 m auf 4-m-Kachel, Nieten/Schweisspunkte nicht noetig
+        let paint_normal = normal_image(256, 1.2, |u, v| {
+            let su = (u * 2.0).fract();
+            let sv = (v * 4.0).fract();
+            let seam = su < 0.008 || sv < 0.012;
+            (if seam { -1.5 } else { 0.0 }) + fbm(u, v, 24, 3, 64) * 0.4
+        });
+        let (day, glow) = window_textures();
+        // Rauheit (G) / Metall (B): Glas sehr glatt -> spiegelt den Himmel, Wand matt lackiert
+        let window_mr = {
+            const W: u32 = 48;
+            const H: u32 = 56;
+            let mut data = Vec::with_capacity((W * H * 4) as usize);
+            for y in 0..H {
+                for x in 0..W {
+                    let fx = x as f32 / W as f32;
+                    let fy = y as f32 / H as f32;
+                    let win = (0.12..0.88).contains(&fx) && (0.25..0.62).contains(&fy);
+                    let frame = !win && (0.09..0.91).contains(&fx) && (0.21..0.66).contains(&fy);
+                    let (r, m) = if win { (8u8, 0u8) } else if frame { (90, 180) } else { (140, 0) };
+                    data.extend_from_slice(&[255, r, m, 255]);
+                }
+            }
+            let mut img = Image::new(
+                Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+                TextureDimension::D2,
+                data,
+                TextureFormat::Rgba8Unorm,
+                RenderAssetUsages::RENDER_WORLD,
+            );
+            img.sampler = sampler_repeat();
+            crate::coast::add_mipmaps(&mut img);
+            img
+        };
+        println!("Schiffstexturen in {:.2} s", t0.elapsed().as_secs_f32());
+        ShipTex {
+            hull_normal: images.add(hull_normal),
+            paint_color: images.add(paint_color),
+            paint_normal: images.add(paint_normal),
+            window_day: images.add(day),
+            window_glow: images.add(glow),
+            window_mr: images.add(window_mr),
+        }
+    })
 }
 
 /// Rumpfform je Schiffsart: (Voelligkeit Bug, Querschnitt-Exponent mittschiffs, Steven-Neigung, Spiegel)
@@ -336,7 +466,7 @@ fn build_hull(b: &mut Builder, t: &ShipType) -> Vec<(f32, f32, f32)> {
                 let z = z0 - rake * (y - keel) * bow * bow;
                 let p = Vec3::new(x, y, z);
                 let v = (top - y) / (top - bottom);
-                ring.push(b.vert(p, Vec3::new(x, 0.0, 0.0), Vec2::new(0.5, v), Color::WHITE));
+                ring.push(b.vert(p, Vec3::new(x, 0.0, 0.0), Vec2::new(z / HULL_U, v), Color::WHITE));
             }
         }
         rings.push(ring);
@@ -355,8 +485,8 @@ fn build_hull(b: &mut Builder, t: &ShipType) -> Vec<(f32, f32, f32)> {
     let r0: Vec<Vec3> = rings[0].iter().map(|&i| Vec3::from(b.pos[i as usize])).collect();
     let centre_pos = Vec3::new(0.0, (deck_line[0].2 + bottom) * 0.5, deck_line[0].0);
     let v_of = |y: f32| (top - y) / (top - bottom);
-    let cidx = b.vert(centre_pos, Vec3::Z, Vec2::new(0.5, v_of(centre_pos.y)), Color::WHITE);
-    let ids: Vec<u32> = r0.iter().map(|p| b.vert(*p, Vec3::Z, Vec2::new(0.5, v_of(p.y)), Color::WHITE)).collect();
+    let cidx = b.vert(centre_pos, Vec3::Z, Vec2::new(0.0, v_of(centre_pos.y)), Color::WHITE);
+    let ids: Vec<u32> = r0.iter().map(|p| b.vert(*p, Vec3::Z, Vec2::new(p.x / HULL_U, v_of(p.y)), Color::WHITE)).collect();
     for k in 0..ids.len() - 1 {
         b.tri(cidx, ids[k], ids[k + 1]);
     }
