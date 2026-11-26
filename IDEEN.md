@@ -33,7 +33,7 @@ Grundsatz: Du sollst so wenig wie möglich selbst machen müssen. Daten, Werkzeu
 - [x] **Realistischer Ozean:** Heckwelle (Kelvin-Keil), Bugwelle, Schaumspur (FFT-Wellen, Gischt noch offen)
 - [x] **Himmel:** physikalische Atmosphäre, Sterne (drehen mit der Sternzeit), Mond mit Phase und Mondlicht (Wolken noch offen)
 - [x] **Echter Sonnenstand** nach Datum und Position
-- [ ] **Wetter:** Regen, Nebel (mit eingeschränkter Sicht), Wind
+- [x] **Wetter:** Regen, Nebel, Dunst (Taste Y); Wind noch offen
 - [x] **Vegetation:** Bäume und Wiesen nach OSM-Landnutzung
 - [x] **Beleuchtete Stadt bei Nacht** (Fenster, Straßenlaternen, Hafenbeleuchtung)
 

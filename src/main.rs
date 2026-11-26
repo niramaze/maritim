@@ -40,6 +40,7 @@ mod traffic;
 mod vegetation;
 mod wake;
 mod walk;
+mod weather;
 
 use bevy::prelude::*;
 
@@ -121,6 +122,7 @@ fn main() {
         .add_plugins(plotter_menu::PlotterMenuPlugin)
         .add_plugins(walk::WalkPlugin)
         .add_plugins(sky::SkyPlugin)
+        .add_plugins(weather::WeatherPlugin)
         .add_plugins(autotest::AutoTestPlugin)
         .add_plugins(missions::MissionsPlugin)
         .add_plugins(radar::RadarPlugin)
