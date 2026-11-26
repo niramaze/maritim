@@ -386,7 +386,7 @@ pub fn ship_tex(images: &mut Assets<Image>) -> &'static ShipTex {
         // Laengsnaehte bei 30 % und 60 % der Hoehe
         let hull_normal = normal_image(512, 2.0, |u, v| {
             let frame = (u * 40.0).fract();
-            let dent = (frame * std::f32::consts::PI).sin() * -0.25; // "hungry horse": Beulen zwischen Spanten
+            let dent = (frame * std::f32::consts::PI).sin() * -0.08; // "hungry horse": Beulen zwischen Spanten
             let seam_u = ((u * 3.0).fract() - 0.5).abs() > 0.497;
             let seam_v = (v - 0.3).abs() < 0.003 || (v - 0.6).abs() < 0.003;
             let weld = if seam_u || seam_v { 1.5 } else { 0.0 };
@@ -576,11 +576,13 @@ fn build_deck(paint: &mut Builder, metal: &mut Builder, line: &[(f32, f32, f32)]
 fn house(win: &mut Builder, paint: &mut Builder, center_bottom: Vec3, size: Vec3, wall: Color, roof: Color) {
     let c = center_bottom + Vec3::Y * size.y * 0.5;
     let start = win.pos.len();
-    win.cuboid(c, size, wall);
-    // UV von Metern auf Fensterkacheln umrechnen (unten beginnt ein ganzes Deck)
+    // leicht abgerundete Kanten (Stahlaufbauten sind nie messerscharf)
+    win.rounded(c, size * 0.5, 0.12, Quat::IDENTITY, wall);
+    // UV auf Fensterkacheln: u entlang der Wand, v ab Oberkante je Deck (2,8 m) - Fensterband passt
+    let top = c.y + size.y * 0.5;
     for i in start..win.uv.len() {
-        win.uv[i][0] /= 2.4;
-        win.uv[i][1] /= 2.8;
+        let p = win.pos[i];
+        win.uv[i] = [(p[0] + p[2]) / 2.4, (top - p[1]) / 2.8];
     }
     // Dach als lackierte Platte mit Ueberstand
     paint.cuboid(c + Vec3::Y * (size.y * 0.5 + 0.08), Vec3::new(size.x + 0.3, 0.16, size.z + 0.3), roof);
