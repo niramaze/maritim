@@ -18,9 +18,11 @@ use crate::geo;
 const WORLD_FILE: &str = "assets/coast/kiel.world";
 const SPACING: f32 = 16.0;
 const CHUNK: f32 = 500.0;
-/// Grafikspeicher-Budget: 20 000 Baeume x 36 Eckpunkte x 40 Byte = ~29 MB (siehe FEHLER.md Nr. 26)
-const MAX_TREES: usize = 20_000;
-const VIEW_DISTANCE: f32 = 4000.0;
+/// Grafikspeicher-Budget: 36 Eckpunkte x 40 Byte je Baum = ~1,4 KB. Laptop (Intel, geteilter RAM):
+/// 20 000 (FEHLER.md Nr. 26); Linux-PC mit RTX 5060 (8 GB): 200 000 = ~290 MB.
+/// MARITIM_BAEUME=20000 fuer schwache Rechner.
+const MAX_TREES: usize = 200_000;
+const VIEW_DISTANCE: f32 = 6000.0;
 
 #[derive(Default)]
 struct MeshData {
@@ -115,6 +117,10 @@ pub fn spawn_vegetation(
     let started = std::time::Instant::now();
     let mut chunks: HashMap<(i32, i32), MeshData> = HashMap::new();
     let mut count = 0usize;
+    let max_trees: usize = std::env::var("MARITIM_BAEUME")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(MAX_TREES);
     'areas: for line in text.lines() {
         let mut f = line.splitn(3, '|');
         if f.next() != Some("U") {
@@ -165,7 +171,7 @@ pub fn spawn_vegetation(
                 let key = ((p.x / CHUNK).floor() as i32, (p.y / CHUNK).floor() as i32);
                 tree(chunks.entry(key).or_default(), Vec3::new(p.x, ground - 0.3, p.y), height, h);
                 count += 1;
-                if count >= MAX_TREES {
+                if count >= max_trees {
                     break 'areas;
                 }
             }

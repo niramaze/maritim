@@ -18,7 +18,7 @@ use crate::geo;
 const WORLD_FILE: &str = "assets/coast/kiel.world";
 const CHUNK: f32 = 500.0;
 /// Gebaeude kleiner als das (m^2) werden weggelassen (Schuppen, Garagen)
-const MIN_AREA: f32 = 30.0;
+const MIN_AREA: f32 = 12.0;
 /// So tief reichen die Waende in den Boden (Gelaende ist grob, nichts soll schweben)
 const SINK: f32 = 8.0;
 const VIEW_DISTANCE: f32 = 5000.0;

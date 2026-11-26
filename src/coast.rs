@@ -602,8 +602,10 @@ fn land_color(h: f32) -> [f32; 4] {
 fn load_satellite() -> Option<Image> {
     let path = find_file(SAT_FILE)?;
     let started = std::time::Instant::now();
-    // nur noch fuer die Ferne (nah: Luftbilder) - halbe Groesse spart ~30 MB Grafikspeicher
-    let img = load_png_mipmapped(&path, 1400)?;
+    // fuer die Ferne (nah: Luftbilder). Volle Groesse 2600 x 2900 (~40 MB mit Mipmaps);
+    // Laptop: halbe Groesse (FEHLER.md Nr. 28), einstellbar mit MARITIM_SATELLIT=1400
+    let max_px: u32 = std::env::var("MARITIM_SATELLIT").ok().and_then(|v| v.parse().ok()).unwrap_or(4096);
+    let img = load_png_mipmapped(&path, max_px)?;
     println!(
         "Satellitenbild {}x{} geladen in {:.2} s",
         img.width(),

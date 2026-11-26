@@ -236,12 +236,23 @@ pub struct Sun;
 pub struct NavLight;
 
 pub fn spawn_sun(mut commands: Commands) {
+    // Schatten scharf und bis 2,5 km (Gebaeude/Baeume am Ufer). Laptop: Standard 2048 px / 1 km reichte
+    // nicht fuer die Ferne, kostet hier ~4 x 4096^2 x 4 Byte = 256 MB Grafikspeicher (RTX 5060: genug).
+    commands.insert_resource(bevy::pbr::DirectionalLightShadowMap { size: 4096 });
     commands.spawn((
         DirectionalLight {
             illuminance: 6_000.0,
             shadows_enabled: true,
             ..default()
         },
+        bevy::pbr::CascadeShadowConfigBuilder {
+            num_cascades: 4,
+            minimum_distance: 0.1,
+            first_cascade_far_bound: 25.0,
+            maximum_distance: 2_500.0,
+            overlap_proportion: 0.2,
+        }
+        .build(),
         Transform::from_xyz(-40.0, 60.0, 30.0).looking_at(Vec3::ZERO, Vec3::Y),
         Sun,
     ));

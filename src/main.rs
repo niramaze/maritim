@@ -51,6 +51,27 @@ fn set_default_font(mut fonts: ResMut<Assets<Font>>) {
     }
 }
 
+/// MARITIM_FPS=1: Bildrate alle paar Sekunden in die Ausgabe schreiben (fuer Messungen).
+fn fps_log() -> impl PluginGroup {
+    use bevy::app::PluginGroupBuilder;
+    use bevy::diagnostic::{FrameTimeDiagnosticsPlugin, LogDiagnosticsPlugin};
+    struct Fps;
+    impl PluginGroup for Fps {
+        fn build(self) -> PluginGroupBuilder {
+            let g = PluginGroupBuilder::start::<Self>();
+            if std::env::var("MARITIM_FPS").is_ok() {
+                g.add(FrameTimeDiagnosticsPlugin::default()).add(LogDiagnosticsPlugin {
+                    wait_duration: std::time::Duration::from_secs(3),
+                    ..default()
+                })
+            } else {
+                g
+            }
+        }
+    }
+    Fps
+}
+
 fn main() {
     let started = std::time::Instant::now();
     let coast = coast::Coast::load_default()
@@ -84,6 +105,7 @@ fn main() {
             }),
             ..default()
         }))
+        .add_plugins(fps_log())
         .add_plugins(chart::ChartPlugin)
         .add_plugins(plotter_menu::PlotterMenuPlugin)
         .add_plugins(autotest::AutoTestPlugin)
