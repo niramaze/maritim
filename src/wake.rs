@@ -76,6 +76,10 @@ pub struct WakeSim {
     /// Daempfung je Gitterpunkt am Rand
     sponge: Vec<f32>,
     pub active: bool,
+    /// Zellen unter einem Rumpf (dort entsteht kein Brecher-Schaum)
+    under: Vec<bool>,
+    /// Laenge/Breite des eigenen Rumpfs im letzten Schritt (Schiffswechsel erkennen)
+    last_own: Vec2,
 }
 
 impl Default for WakeSim {
@@ -101,6 +105,8 @@ impl Default for WakeSim {
             fft: Fft::new(WN),
             sponge,
             active: false,
+            under: vec![false; WN * WN],
+            last_own: Vec2::ZERO,
         }
     }
 }
@@ -206,14 +212,18 @@ impl WakeSim {
         let t = ((lz / hl + 1.0) * 0.5).clamp(0.0, 1.0);
         let bow = ((t - 0.55) / 0.45).max(0.0);
         let hw = h.beam * 0.5 * (1.0 - bow * bow).max(0.02).sqrt();
-        let across = crate::ocean::smoothstep(hw + soft, hw - soft, lx.abs());
-        let along = crate::ocean::smoothstep(hl + soft, hl - soft, lz.abs());
+        // Uebergang ganz innerhalb des Rumpfs: neben der Bordwand bleibt das Wasser auf Hoehe
+        // (sonst laege das Schiff sichtbar in einer Mulde)
+        let across = crate::ocean::smoothstep(hw, hw - 2.0 * soft, lx.abs());
+        let along = crate::ocean::smoothstep(hl, hl - 2.0 * soft, lz.abs());
         // Rumpfquerschnitt: in der Mitte tief, zu den Seiten flacher
         let section = 1.0 - (lx / (hw + soft)).powi(2) * 0.5;
         h.draft * across * along * section.max(0.0)
     }
 
-    fn apply_pressure(field: &mut Field, hulls: &[Hull], origin: IVec2, dx: f32, dt: f32) {
+    /// Druck der Ruempfe. `settle`: statt Druck direkt die Ruhelage setzen (Absenkung = Tauchtiefe),
+    /// damit ein neu eingesetztes Schiff keine Ringwellen aussendet. `under` markiert Rumpfzellen.
+    fn apply_pressure(field: &mut Field, hulls: &[Hull], origin: IVec2, dx: f32, dt: f32, settle: bool, under: &mut [bool]) {
         for h in hulls {
             let r = h.length * 0.5 + h.beam + dx * 3.0;
             let i0 = (((h.pos.x - r) / dx).floor() as i32 - origin.x).clamp(0, WN as i32 - 1) as usize;
@@ -225,7 +235,12 @@ impl WakeSim {
                     let p = Vec2::new((origin.x + i as i32) as f32, (origin.y + j as i32) as f32) * dx;
                     let d = Self::hull_depth(h, p, dx);
                     if d > 0.0 {
-                        field.phi[j * WN + i] -= G * d * dt;
+                        if settle {
+                            field.h[j * WN + i] = -d;
+                        } else {
+                            field.phi[j * WN + i] -= G * d * dt;
+                        }
+                        under[j * WN + i] = true;
                     }
                 }
             }
@@ -313,8 +328,8 @@ impl WakeSim {
                 let gx = (h(k + 1) - h(k - 1)) / (2.0 * dx);
                 let gz = (h(k + n) - h(k - n)) / (2.0 * dx);
                 let steep = (gx * gx + gz * gz).sqrt();
-                // erst wirklich brechende Kaemme (Steigung > ~25 Grad) schaeumen
-                if steep > 0.45 {
+                // erst wirklich brechende Kaemme (Steigung > ~25 Grad) schaeumen, nicht unter Ruempfen
+                if steep > 0.45 && !self.under[k] {
                     self.foam[k] = (self.foam[k] + (steep - 0.45) * 4.0 * dt).min(1.0);
                 }
             }
@@ -375,7 +390,11 @@ impl WakeSim {
 
     /// Ganzer Schritt: Gitter nachfuehren, Druck, Wellen, Schaum.
     pub fn step(&mut self, center: Vec2, dx: f32, own: &[Hull], others: &[Hull], dt: f32) {
-        if (dx - self.dx).abs() > 1e-3 || !self.active {
+        // Schiffswechsel: Rumpf springt in der Groesse -> neu einschwingen lassen
+        let dims = own.first().map(|h| Vec2::new(h.length, h.beam)).unwrap_or(Vec2::ZERO);
+        let jumped = (dims - self.last_own).abs().max_element() > 0.1 * dims.max_element().max(1.0);
+        self.last_own = dims;
+        if (dx - self.dx).abs() > 1e-3 || !self.active || jumped {
             self.dx = dx;
             self.origin = IVec2::new((center.x / dx).round() as i32, (center.y / dx).round() as i32) - IVec2::splat(WN as i32 / 2);
             self.own.clear();
@@ -383,14 +402,19 @@ impl WakeSim {
             self.foam.fill(0.0);
             self.bubbles.fill(0.0);
             self.active = true;
+            // Ruhelage sofort setzen: kein "Hineinfallen" mit Ringwellen
+            self.under.fill(false);
+            Self::apply_pressure(&mut self.own, own, self.origin, self.dx, 0.0, true, &mut self.under);
+            Self::apply_pressure(&mut self.others, others, self.origin, self.dx, 0.0, true, &mut self.under);
         }
         self.recenter(center);
         let dt = dt.clamp(0.0, 0.05);
         if dt <= 0.0 {
             return;
         }
-        Self::apply_pressure(&mut self.own, own, self.origin, self.dx, dt);
-        Self::apply_pressure(&mut self.others, others, self.origin, self.dx, dt);
+        self.under.fill(false);
+        Self::apply_pressure(&mut self.own, own, self.origin, self.dx, dt, false, &mut self.under);
+        Self::apply_pressure(&mut self.others, others, self.origin, self.dx, dt, false, &mut self.under);
         let (fft, sponge, dx) = (&self.fft, &self.sponge, self.dx);
         let (a, b) = (&mut self.own, &mut self.others);
         std::thread::scope(|sc| {
