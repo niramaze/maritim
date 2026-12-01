@@ -1,3 +1,4 @@
+> **Status: Alpha-Phase** - fruehe Entwicklungsversion. Funktionen koennen fehlen, sich aendern oder fehlerhaft sein.
 # Maritim – Prototyp
 
 Eigener maritimer Simulator in **Rust** mit der Engine **Bevy** – aus echten, offenen Daten.
@@ -103,3 +104,27 @@ Befehle: Tasten (`W`, `K`, `ESC` …), `W+3` (halten), `shot:name`, `cursor:x,y`
 - **Luftbilder (DOP20) Küstenkacheln Kieler Förde:** © GeoBasis-DE/LVermGeo SH/CC BY 4.0 (`tools/fetch_dop.py`).
 - **Schrift Noto Sans:** © The Noto Project Authors, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
 - **Echte Schiffe:** Typen und Abmessungen sind frei; Logos und Farben von Reedereien sind Marken – dafür eigene Fantasie-Reedereien.
+
+## Datenquellen
+
+Die Spieldaten werden aus offenen Quellen erzeugt (Skripte in `tools/`):
+
+- Kuesten, Gebaeude, Seezeichen: (c) OpenStreetMap-Mitwirkende, ODbL - https://www.openstreetmap.org/copyright
+- Gelaende: Copernicus DEM GLO-30, (c) DLR e.V. / Airbus, bereitgestellt im Rahmen von Copernicus
+- Wassertiefen: EMODnet Bathymetry Consortium (CC BY 4.0)
+- Satellitenbild: Sentinel-2 cloudless by EOX IT Services GmbH - https://s2maps.eu (enthaelt veraenderte Copernicus-Sentinel-Daten, CC BY-NC-SA 4.0)
+- Luftbilder: Landesamt fuer Vermessung und Geoinformation Schleswig-Holstein (dl-de/by-2.0)
+- Schrift: Noto Sans (SIL Open Font License, siehe `assets/fonts/OFL.txt`)
+
+Diese Daten unterliegen ihren eigenen Lizenzen; die PolyForm-Lizenz gilt fuer den eigenen Code.
+## Lizenz
+
+Copyright (c) 2026 Nico Mazenauer ([niramze](https://github.com/niramze)).
+
+Freigegeben unter der **PolyForm Noncommercial License 1.0.0** ([LICENSE.md](LICENSE.md)):
+
+- Forken und verwenden ist frei erlaubt.
+- Namensnennung mit Verweis auf dieses Repository ist Pflicht: https://github.com/niramze/maritim
+- Keine kommerzielle Nutzung.
+
+Die Datei [NOTICE](NOTICE) muss bei jeder Weitergabe mitgegeben werden.
