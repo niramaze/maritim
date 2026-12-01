@@ -22,6 +22,8 @@ struct OceanParams {
     shallow: vec4<f32>,
     sss: vec4<f32>,
     wind: vec4<f32>,
+    refl_vp: mat4x4<f32>,
+    refl_info: vec4<f32>,
 }
 
 @group(2) @binding(100) var<uniform> ocean: OceanParams;
@@ -35,6 +37,8 @@ struct OceanParams {
 @group(2) @binding(108) var wake_tex: texture_2d<f32>;
 @group(2) @binding(109) var wake_samp: sampler;
 @group(2) @binding(110) var depth_tex: texture_2d<f32>;
+@group(2) @binding(111) var refl_tex: texture_2d<f32>;
+@group(2) @binding(112) var refl_samp: sampler;
 
 const HALF_TEXEL: f32 = 0.00390625; // 0.5 / 128: Texel i liegt bei i * L / N (wie in der Physik)
 
@@ -172,6 +176,10 @@ fn noise(p: vec2<f32>) -> f32 {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     let wpos = in.world_position.xyz;
+    // Spiegelkamera steht unter dem Wasserspiegel: Wasser fuer sie nicht zeichnen
+    if view_bindings::view.world_position.y < wpos.y - 0.5 {
+        discard;
+    }
     if inside_hull(wpos.xz) && above_floor(wpos.y) {
         discard;
     }
@@ -239,7 +247,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let lace = worley(q * 1.3 + vec2<f32>(t * 0.08, 0.0)) * 0.6 + worley(q * 4.7) * 0.4;
     let streak = noise(q * vec2<f32>(0.15, 1.2) + vec2<f32>(t * 0.02, 0.0));
     // dichter Schaum deckt, duenner Schaum zerfaellt zu Spitzen und Streifen
-    let coverage = smoothstep(0.25, 0.75, density * (1.25 - lace) + density * density * 0.5 - (1.0 - streak) * 0.25);
+    // weiche, durchscheinende Raender: breiter Uebergang statt harter Kante
+    let coverage = smoothstep(0.12, 0.85, density * (1.25 - lace) + density * density * 0.5 - (1.0 - streak) * 0.25);
     // Kielwasser: zusammenhaengender Schaumteppich, zu den Raendern spitzenartig
     let wf_c = clamp(wake_foam, 0.0, 1.0);
     let wake_cov = smoothstep(0.15, 0.7, wf_c * (1.45 - lace * 0.9) - (1.0 - streak) * 0.12);
@@ -263,17 +272,70 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     var pbr_input = pbr_input_from_standard_material(in, is_front);
-    let foam_col = vec3<f32>(0.82, 0.86, 0.88);
-    pbr_input.material.base_color = vec4<f32>(mix(col, foam_col, foam), 1.0);
+    // Schaum ist nicht einheitlich weiss: dichte Blasenhaufen hell, duenne Schleier grauer/gruenlicher
+    let foam_col = mix(vec3<f32>(0.55, 0.66, 0.66), vec3<f32>(0.86, 0.89, 0.9), clamp(1.15 - lace, 0.0, 1.0));
+    // Flachwasser ist klar: Grund sichtbar (Bildschirm-Durchsicht mit Brechung und Absorption).
+    // Bevy: Durchsicht wird mit base_color * specular_transmission gefaerbt, Streulicht mit
+    // base_color * (1 - specular_transmission) -> beides aus Koerperfarbe und Durchsichtfarbe aufteilen
+    let clear_w = (1.0 - smoothstep(0.2, 5.0, g.x)) * (1.0 - foam) * 0.9;
+    let body = mix(col, foam_col, foam);
+    let see = clear_w * vec3<f32>(0.52, 0.70, 0.60);
+    let base_rgb = body + see;
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    pbr_input.material.base_color = vec4<f32>(base_rgb, 1.0);
+    pbr_input.material.specular_transmission = dot(see, luma) / max(dot(base_rgb, luma), 1e-4);
+    pbr_input.material.thickness = clamp(g.x, 0.1, 6.0);
     // In der Ferne rauer (Wellen unter Pixelgroesse streuen das Licht breiter)
     let far_rough = mix(0.04, 0.16, smoothstep(40.0, 2500.0, dist));
-    pbr_input.material.perceptual_roughness = mix(far_rough, 0.75, foam);
-    let nn = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), foam * 0.6));
+    // Glitzern: einzelne Blasen spiegeln die Sonne (kleine glatte Punkte im rauen Schaum)
+    let sparkle = step(0.93, hash(floor(p * 9.0) + floor(t * 6.0)));
+    pbr_input.material.perceptual_roughness = mix(far_rough, mix(0.7, 0.12, sparkle), foam);
+    // Schaum hat Koerper: Blasenhaufen wolben die Oberflaeche (Normale aus dem Zellmuster)
+    let e = 0.08;
+    let l0 = worley(q * 4.7);
+    let lgx = (worley(q * 4.7 + vec2<f32>(e, 0.0)) - l0) / e;
+    let lgz = (worley(q * 4.7 + vec2<f32>(0.0, e)) - l0) / e;
+    let bump = vec3<f32>(wd.x * lgx - wd.y * lgz, 0.0, wd.y * lgx + wd.x * lgz) * 0.35;
+    let nn = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), foam * 0.5) + bump * foam);
     pbr_input.N = nn;
     pbr_input.world_normal = nn;
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
+
+    // Lichtnetz (Kaustik) am Grund im Flachwasser: Wellen buendeln das Sonnenlicht
+    if view_bindings::lights.n_directional_lights > 0u && clear_w > 0.01 {
+        let L = view_bindings::lights.directional_lights[0].direction_to_light;
+        let cp = p * 1.1 + nn.xz * 1.5;
+        let c1 = 1.0 - worley(cp + vec2<f32>(t * 0.21, t * 0.13));
+        let c2 = 1.0 - worley(cp * 1.37 - vec2<f32>(t * 0.17, -t * 0.11));
+        let caustic = pow(min(c1, c2), 8.0) * 3.0;
+        out.color = vec4<f32>(out.color.rgb * (1.0 + caustic * clear_w * clamp(L.y * 3.0, 0.0, 1.0) * 0.7), out.color.a);
+    }
+
+    // Spiegelung der Szene (Schiffe, Kueste, Kraene) aus der Spiegelkamera, mit den Wellen verzerrt
+    if ocean.refl_info.x > 0.5 {
+        let distort = vec3<f32>(nn.x, 0.0, nn.z) * clamp(dist * 0.04, 0.6, 6.0);
+        let clip = ocean.refl_vp * vec4<f32>(wpos + distort, 1.0);
+        if clip.w > 0.0 {
+            let ndc = clip.xy / clip.w;
+            let ruv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+            if all(ruv > vec2<f32>(0.001)) && all(ruv < vec2<f32>(0.999)) {
+                let r = textureSampleLevel(refl_tex, refl_samp, ruv, 0.0);
+                let a = clamp(r.a, 0.0, 1.0);
+                if a > 0.001 {
+                    // Anteil ohne Spiegelglanz (nur Wasserkoerper, Schaum, Streuung)
+                    var no_spec = pbr_input;
+                    no_spec.material.reflectance = vec3<f32>(0.0);
+                    let body = apply_pbr_lighting(no_spec);
+                    let ndv = max(dot(nn, pbr_input.V), 0.0);
+                    let fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+                    let mirrored = body.rgb + r.rgb * fres * (1.0 - foam);
+                    out.color = vec4<f32>(mix(out.color.rgb, mirrored, a), out.color.a);
+                }
+            }
+        }
+    }
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
 }

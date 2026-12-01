@@ -132,6 +132,10 @@ pub struct OceanParams {
     pub sss: Vec4,
     /// Windrichtung (wohin, x/z) fuer Schaumstreifen
     pub wind: Vec4,
+    /// Spiegelkamera: Welt -> Clip (reflection.rs)
+    pub refl_vp: Mat4,
+    /// x = Spiegelung aktiv
+    pub refl_info: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
@@ -156,6 +160,9 @@ pub struct OceanExt {
     pub wake: Handle<Image>,
     #[texture(110, sample_type = "float", filterable = false)]
     pub depth: Handle<Image>,
+    #[texture(111)]
+    #[sampler(112)]
+    pub refl: Handle<Image>,
 }
 
 impl MaterialExtension for OceanExt {
@@ -323,6 +330,7 @@ pub fn spawn_ocean(
     mut images: ResMut<Assets<Image>>,
     ocean: Res<Ocean>,
     coast: Res<Coast>,
+    reflection: Res<crate::reflection::Reflection>,
 ) {
     let t0 = std::time::Instant::now();
     let n = GRID + 1;
@@ -373,6 +381,13 @@ pub fn spawn_ocean(
             metallic: 0.0,
             // F0 = 0.16 * r^2 = 0.02 (Wasser)
             reflectance: 0.35,
+            // Durchsicht im Flachwasser (Wert je Pixel im Shader); hier nur einschalten
+            specular_transmission: 0.5,
+            thickness: 1.0,
+            ior: 1.33,
+            // Ostseewasser: Rot wird schnell geschluckt, gruenlich-blau bleibt
+            attenuation_distance: 1.8,
+            attenuation_color: Color::srgb(0.45, 0.78, 0.66),
             ..default()
         },
         extension: OceanExt {
@@ -385,6 +400,7 @@ pub fn spawn_ocean(
             der2: der[2].clone(),
             wake: wake.clone(),
             depth,
+            refl: reflection.image.clone(),
         },
     });
     commands.spawn((
@@ -433,7 +449,7 @@ pub fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 pub fn update_ocean_mesh(
     ocean: Res<Ocean>,
     boat: Query<(&Transform, &Boat), Without<OceanSurface>>,
-    camera: Query<&GlobalTransform, With<Camera3d>>,
+    camera: Query<&GlobalTransform, With<crate::camera::ChaseCam>>,
     mut surface: Query<(&OceanSurface, &mut Transform)>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<OceanMaterial>>,
@@ -496,5 +512,6 @@ pub fn update_ocean_mesh(
         p.hull_size = hull_size;
         let to = (ocean.wind_from_deg + 180.0).to_radians();
         p.wind = Vec4::new(to.sin(), -to.cos(), 0.0, 0.0);
+
     }
 }

@@ -368,7 +368,8 @@ impl WakeSim {
     fn update_bubbles(&mut self, dt: f32) {
         let decay_b = (-dt / 25.0).exp();
         for (b, f) in self.bubbles.iter_mut().zip(&self.foam) {
-            *b = (*b * decay_b).max(*f);
+            // nur kraeftiger Schaum (Schraubenwasser, Brecher) hinterlaesst eine Blasenspur
+            *b = (*b * decay_b).max(((*f - 0.3) / 0.7).max(0.0));
         }
     }
 

@@ -31,6 +31,7 @@ mod ocean;
 mod ocean_fft;
 mod plotter_menu;
 mod radar;
+mod reflection;
 mod region;
 mod savegame;
 mod seamarks;
@@ -40,6 +41,7 @@ mod shore;
 mod ships;
 mod sky;
 mod sound;
+mod spray;
 mod textures;
 mod traffic;
 mod trees;
@@ -137,7 +139,10 @@ fn main() {
         .add_plugins(radar::RadarPlugin)
         .add_plugins(sound::SoundPlugin)
         .add_plugins(instruments::InstrumentsPlugin)
-        .add_systems(PreStartup, set_default_font)
+        .add_systems(PreStartup, (set_default_font, reflection::spawn_reflection))
+        .add_systems(Update, reflection::follow_reflection.after(camera::camera_follow))
+        .add_systems(Startup, spray::spawn_spray)
+        .add_systems(Update, spray::update_spray.after(camera::camera_follow).after(traffic::move_traffic))
         .add_systems(PostStartup, cockpit::spawn_cockpit)
         .add_systems(Update, hud::hud_input.before(hud::update_hud))
         .add_systems(Startup, savegame::spawn_toast)

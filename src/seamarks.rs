@@ -627,7 +627,7 @@ pub fn spawn_seamarks(
 /// ausserhalb aller Sektoren ist das Feuer dunkel. Laeuft nach blink_lamps.
 #[allow(clippy::type_complexity)]
 pub fn sector_lamps(
-    camera: Query<&GlobalTransform, With<Camera3d>>,
+    camera: Query<&GlobalTransform, With<crate::camera::ChaseCam>>,
     mut lamps: Query<(
         &GlobalTransform,
         &SectorLamp,
@@ -722,7 +722,7 @@ pub fn blink_lamps(time: Res<Time>, daytime: Res<DayTime>, mut q: Query<(&Lamp, 
 }
 
 pub fn scale_lamps(
-    camera: Query<&GlobalTransform, With<Camera3d>>,
+    camera: Query<&GlobalTransform, With<crate::camera::ChaseCam>>,
     mut lamps: Query<(&GlobalTransform, &mut Transform, &Lamp)>,
 ) {
     let Ok(cam) = camera.single() else {
