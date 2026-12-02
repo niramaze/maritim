@@ -1,0 +1,4 @@
+use maritim_physik::{schiff::*, wasser::*, seegang::*};
+fn main(){ for id in ["kuemo_90","segelyacht_15","ropax_186"]{ let t=std::fs::read_to_string(format!("../Bootsplaene/daten/{id}.txt")).unwrap(); let mut s=Schiff::aus_plan(&t,&Umgebung::default()).unwrap();
+ for we in [false,true]{ let w=Umwelt{wellen: if we {Some(Wellenfeld::jonswap(2.0,7.0,3.3,0.5,2.0,f64::INFINITY,12,5,1))} else {None},..Default::default()};
+ let a=std::time::Instant::now(); for _ in 0..3600{s.schritt(1.0/60.0,&Steuer{hebel:1.0,..Default::default()},&w);} println!("{id} Wellen {we}: {:.3} ms je Bild", a.elapsed().as_secs_f64()*1e3/3600.0);} } }

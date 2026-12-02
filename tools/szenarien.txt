@@ -45,3 +45,5 @@ schiffdetail = 2:B;3:B;4:cam:140,0.25,28;7:shot:d_schlepper;7.5:B;8:B;9:B;10:B;1
 wasser = 2:cam:160,0.12,14;5:shot:s2_nah;5.5:cam:200,0.3,60;7:shot:s2_weit;7.5:4;8:cam:160,0.12,14;12:shot:s4_nah;12.5:cam:200,0.3,60;14:shot:s4_weit;14.5:6;15:cam:160,0.1,16;20:shot:s6_nah;20.5:cam:200,0.25,70;23:shot:s6_weit;23.5:cam:330,0.08,20;25:shot:s6_gegenlicht;25.5:quit
 # Spiegelung: gleiche Stelle, drei Blickrichtungen - das Spiegelbild muss mitdrehen (FEHLER.md Nr. 51)
 spiegel = 0.5:0;1:cam:0,0.15,20;4:shot:a0;4.5:cam:90,0.15,20;7:shot:a90;7.5:cam:180,0.15,20;10:shot:a180;10.5:quit
+# Neue Physik (Start mit MARITIM_PHYSIK=neu): Ruhelage, voll voraus, Drehkreis je Schiff
+physik = 1:B;2:B;4:cam:140,0.25,45;6:shot:p_schlepper;6.5:B;6.7:B;7:cam:140,0.22,40;9:shot:p_zoll;9.5:B;9.7:B;10:cam:140,0.2,190;13:shot:p_feeder;13.5:B;14:cam:140,0.2,240;17:shot:p_tanker;17.5:B;18:cam:140,0.2,240;21:shot:p_ropax;21.5:B;22:cam:140,0.2,55;25:shot:p_foerde;25.5:W+3;45:shot:p_foerde_voll;46:quit

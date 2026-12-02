@@ -596,6 +596,48 @@ fn build_hull(b: &mut Builder, t: &ShipType) -> Vec<(f32, f32, f32)> {
     deck_line
 }
 
+/// Rumpf aus den Spanten des Plans (gleiche Form wie in der Physik). Planrahmen: x ab Heck, z ab Basis.
+fn plan_hull(b: &mut Builder, t: &ShipType, id: &str) -> Option<Vec<(f32, f32, f32)>> {
+    const PUNKTE: usize = 24;
+    let sp = crate::planphysik::spanten(id, PUNKTE)?;
+    let (top, bottom) = (t.freeboard * 1.3, -t.draft);
+    let v_of = |y: f32| (top - y) / (top - bottom);
+    let mut line = Vec::new();
+    let mut rings: Vec<Vec<u32>> = Vec::new();
+    for (x, pts) in &sp {
+        let z = t.length * 0.5 - x;
+        let deck = pts[PUNKTE - 1];
+        line.push((z, deck.x.max(0.015), deck.y - t.draft));
+        // Ring: Bb-Deckskante -> Kiel -> Stb-Deckskante
+        let ring = (0..PUNKTE)
+            .rev()
+            .map(|k| (-1.0f32, k))
+            .chain((0..PUNKTE).map(|k| (1.0, k)))
+            .map(|(side, k)| {
+                let y = pts[k].y - t.draft;
+                b.vert(Vec3::new(side * pts[k].x, y, z), Vec3::new(side, 0.0, 0.0), Vec2::new(z / HULL_U, v_of(y)), Color::WHITE)
+            })
+            .collect();
+        rings.push(ring);
+    }
+    for w in rings.windows(2) {
+        for k in 0..w[0].len() - 1 {
+            b.tri(w[0][k], w[1][k], w[0][k + 1]);
+            b.tri(w[0][k + 1], w[1][k], w[1][k + 1]);
+        }
+    }
+    smooth_normals(b);
+    // Heckspiegel
+    let r0: Vec<Vec3> = rings[0].iter().map(|&i| Vec3::from(b.pos[i as usize])).collect();
+    let mid = Vec3::new(0.0, (line[0].2 + r0[PUNKTE].y) * 0.5, line[0].0);
+    let c = b.vert(mid, Vec3::Z, Vec2::new(0.0, v_of(mid.y)), Color::WHITE);
+    let ids: Vec<u32> = r0.iter().map(|p| b.vert(*p, Vec3::Z, Vec2::new(p.x / HULL_U, v_of(p.y)), Color::WHITE)).collect();
+    for k in 0..ids.len() {
+        b.tri(c, ids[k], ids[(k + 1) % ids.len()]);
+    }
+    Some(line)
+}
+
 /// Glatte Normalen aus den Dreiecken (nur fuer den Rumpf, der als letztes gebaut wurde).
 fn smooth_normals(b: &mut Builder) {
     let mut acc = vec![Vec3::ZERO; b.pos.len()];
@@ -863,7 +905,7 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
     let mut metal = Builder::default();
     let mut cargo = Builder::default();
     let (l, b, f) = (t.length, t.beam, t.freeboard);
-    let line = build_hull(&mut hull, t);
+    let line = t.plan.and_then(|id| plan_hull(&mut hull, t, id)).unwrap_or_else(|| build_hull(&mut hull, t));
     let deck_c = match t.role {
         Role::Segelboot => Color::srgb(0.72, 0.6, 0.42), // Teak
         Role::Tanker => Color::srgb(0.42, 0.22, 0.17), // typisches rotbraunes Tankdeck

@@ -41,12 +41,14 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 34. **Lichtwerte im Shader nie absolut addieren:** `light.color` ist schon mit Beleuchtungsstärke und Belichtung multipliziert. Zusätzliche Lichteffekte (Streuung, Glanz) als Albedo/Material einbringen oder auf eine vorhandene Größe beziehen. Neue Spektren/Statistik immer per Test gegen die Sollgröße prüfen (z. B. Hs = 4σ).
 35. **Neue Systemreihenfolgen gegen die große `.chain()` in main.rs prüfen** (Zyklen fallen erst beim Start auf). Zweite Kameras: alle `Query<…, With<Camera3d>>` mit `.single()` auf `ChaseCam` einschränken.
 36. **Auffälligkeiten in Fotos messen, nicht wegerklären.** Blickabhängige Effekte immer aus mindestens 3 Richtungen prüfen; fps nur mit `MARITIM_VSYNC=0`; „Autotest ok“ heißt nur „kein Absturz“, solange die Fotos nicht angesehen sind.
+37. **Fahr- und Regelmodelle immer mit kleiner Störung testen** (Seitenwind, Gierrate) – störungsfrei geradeaus sagt nichts über Stabilität. Fremde Lieferungen erst einzeln nachstellen, bevor man am Einbau sucht.
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
 
 | # | Datum | Symptom | Ursache | Behebung | Regel |
 |---|-------|---------|---------|----------|-------|
+| 54 | 02.12. | Neue Physik: Motorboot kentert bei Vollgas, „fliegt“ 400 m hoch, NaN | Fehler in der Physik 0.2.0 (ohne Spiel nachgestellt, schon bei 0,5 m/s Wind); deren Tests fahren störungsfrei | an Laptop-Sitzung gemeldet, Motorboot bleibt beim alten Modell; ungültige Werte schalten sichtbar zurück. Regel: Fahrmodelle immer mit kleiner Störung testen | 37 |
 | 53 | 02.12. | Testfotos mit offenem Einstellungsfenster und verstellter Uhrzeit | vermutlich Tastendrücke des Nutzers im Testfenster (`focused: false` verhindert das nicht) | Testlauf verwirft echte Eingaben (`drop_real_input`), Skript versetzt den echten Mauszeiger nicht mehr | 36 |
 | 52 | 02.12. | `pkill -f`/`pgrep -f`-Muster traf die eigene Shell (Exit 144) – **Wiederholung von Nr. 37** | Regel 30 bekannt, beim schnellen Abbrechen nicht beachtet | Prozesse mit `ps -eo pid,comm,args` auflisten, dann `kill <PID>` in einem zweiten Aufruf | 30 |
 | 51 | 02.12. | Spiegelung war eingefroren (immer dasselbe Heckbild) und wurde als fertig gemeldet; 60 fps dadurch ohne laufende Spiegelung gemessen | Zielbild nur `RENDER_WORLD` → nach dem 1. Bild aus `Assets<Image>` entfernt, Kamera hat kein `physical_target_size` mehr; auffällige Fotos (gleiche Flecken in verschiedenen Blickrichtungen) wegerklärt statt gemessen; fps durch VSync begrenzt | `MAIN_WORLD` + `RENDER_WORLD`; Szenario `spiegel` (3 Blickrichtungen); `MARITIM_VSYNC=0` für fps-Messung | 36 |

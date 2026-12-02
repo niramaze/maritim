@@ -41,26 +41,67 @@ pub struct ShipType {
     pub cruise_kn: f32,
     pub hull: Color,
     pub upper: Color,
+    /// Plan-id (assets/plaene): Rumpf und Physik daraus; nur mit neuer Physik gesetzt
+    pub plan: Option<&'static str>,
+}
+
+/// Plan zum Schiffstyp. Lotse, Seenotretter, Feuerloeschboot, Segelyacht und Motoryacht fehlen bewusst:
+/// ihre Plaene sind deutlich anders gross, darueber entscheidet Nico.
+fn plan_id(t: &ShipType) -> Option<&'static str> {
+    Some(match t.role {
+        Role::Schlepper => "schlepper_asd_32",
+        Role::Containerschiff => "feeder_140",
+        Role::Tanker => "produktentanker_183",
+        Role::Faehre if t.length > 100.0 => "ropax_186",
+        Role::Faehre => "foerdefaehre_38",
+        Role::Raddampfer => "raddampfer_59",
+        Role::Kursschiff => "kursschiff_see_56",
+        Role::Zoll => "zollkreuzer_28",
+        Role::Fischkutter => "fischkutter_20",
+        Role::Binnenschiff => "europaschiff_85",
+        _ => return None,
+    })
 }
 
 pub fn ship_types() -> Vec<ShipType> {
+    static MASSE: std::sync::OnceLock<Vec<ShipType>> = std::sync::OnceLock::new();
+    MASSE
+        .get_or_init(|| {
+            let mut v = base_types();
+            if crate::planphysik::plan_on() {
+                for t in &mut v {
+                    let Some(id) = plan_id(t) else { continue };
+                    let Some(s) = crate::planphysik::schiff_aus_plan(id) else { continue };
+                    t.length = s.l as f32;
+                    t.beam = s.b as f32;
+                    t.draft = s.t0 as f32;
+                    t.freeboard = (s.d - s.t0) as f32;
+                    t.plan = Some(id);
+                }
+            }
+            v
+        })
+        .clone()
+}
+
+fn base_types() -> Vec<ShipType> {
     let c = Color::srgb;
     vec![
-        ShipType { role: Role::Lotse, type_name: "Lotsenversetzboot", length: 20.0, beam: 5.6, freeboard: 1.6, draft: 1.6, cruise_kn: 20.0, hull: c(0.08, 0.08, 0.1), upper: c(0.95, 0.95, 0.95) },
-        ShipType { role: Role::Schlepper, type_name: "Hafenschlepper (ASD)", length: 32.0, beam: 12.0, freeboard: 2.2, draft: 5.0, cruise_kn: 11.0, hull: c(0.12, 0.12, 0.14), upper: c(0.85, 0.15, 0.1) },
-        ShipType { role: Role::Seenotretter, type_name: "Seenotrettungskreuzer 28 m", length: 28.0, beam: 6.5, freeboard: 2.0, draft: 1.8, cruise_kn: 18.0, hull: c(0.95, 0.95, 0.95), upper: c(0.92, 0.3, 0.05) },
-        ShipType { role: Role::Zoll, type_name: "Zollboot", length: 25.0, beam: 6.0, freeboard: 1.8, draft: 1.7, cruise_kn: 18.0, hull: c(0.1, 0.18, 0.35), upper: c(0.92, 0.92, 0.9) },
-        ShipType { role: Role::Feuerloeschboot, type_name: "Feuerloeschboot", length: 26.0, beam: 7.0, freeboard: 1.8, draft: 1.8, cruise_kn: 12.0, hull: c(0.78, 0.08, 0.06), upper: c(0.95, 0.95, 0.95) },
-        ShipType { role: Role::Containerschiff, type_name: "Containerfeeder", length: 140.0, beam: 22.0, freeboard: 6.0, draft: 8.0, cruise_kn: 14.0, hull: c(0.1, 0.15, 0.3), upper: c(0.95, 0.95, 0.93) },
-        ShipType { role: Role::Tanker, type_name: "Produktentanker", length: 180.0, beam: 32.0, freeboard: 5.0, draft: 10.0, cruise_kn: 13.0, hull: c(0.55, 0.08, 0.06), upper: c(0.95, 0.95, 0.93) },
-        ShipType { role: Role::Faehre, type_name: "RoPax-Faehre", length: 190.0, beam: 30.0, freeboard: 9.0, draft: 6.5, cruise_kn: 17.0, hull: c(0.08, 0.2, 0.45), upper: c(0.97, 0.97, 0.97) },
-        ShipType { role: Role::Faehre, type_name: "Fördefähre", length: 38.0, beam: 9.0, freeboard: 2.2, draft: 2.3, cruise_kn: 11.0, hull: c(0.1, 0.3, 0.55), upper: c(0.97, 0.97, 0.97) },
-        ShipType { role: Role::Binnenschiff, type_name: "Binnenschiff (Europaschiff)", length: 85.0, beam: 9.5, freeboard: 1.2, draft: 2.5, cruise_kn: 8.0, hull: c(0.12, 0.12, 0.12), upper: c(0.9, 0.88, 0.8) },
-        ShipType { role: Role::Raddampfer, type_name: "Raddampfer", length: 62.0, beam: 8.6, freeboard: 1.4, draft: 1.5, cruise_kn: 9.0, hull: c(0.96, 0.96, 0.95), upper: c(0.96, 0.96, 0.95) },
-        ShipType { role: Role::Kursschiff, type_name: "Kursschiff (Motorschiff)", length: 55.0, beam: 10.0, freeboard: 1.6, draft: 1.6, cruise_kn: 11.0, hull: c(0.12, 0.2, 0.42), upper: c(0.97, 0.97, 0.97) },
-        ShipType { role: Role::Motoryacht, type_name: "Motoryacht", length: 16.0, beam: 4.6, freeboard: 1.6, draft: 1.2, cruise_kn: 20.0, hull: c(0.95, 0.95, 0.96), upper: c(0.95, 0.95, 0.96) },
-        ShipType { role: Role::Fischkutter, type_name: "Fischkutter", length: 20.0, beam: 6.2, freeboard: 1.3, draft: 2.6, cruise_kn: 9.0, hull: c(0.12, 0.28, 0.55), upper: c(0.92, 0.92, 0.9) },
-        ShipType { role: Role::Segelboot, type_name: "Segelyacht", length: 11.0, beam: 3.6, freeboard: 1.0, draft: 1.9, cruise_kn: 6.0, hull: c(0.96, 0.96, 0.96), upper: c(0.85, 0.85, 0.85) },
+        ShipType { role: Role::Lotse, type_name: "Lotsenversetzboot", length: 20.0, beam: 5.6, freeboard: 1.6, draft: 1.6, cruise_kn: 20.0, hull: c(0.08, 0.08, 0.1), upper: c(0.95, 0.95, 0.95), plan: None },
+        ShipType { role: Role::Schlepper, type_name: "Hafenschlepper (ASD)", length: 32.0, beam: 12.0, freeboard: 2.2, draft: 5.0, cruise_kn: 11.0, hull: c(0.12, 0.12, 0.14), upper: c(0.85, 0.15, 0.1), plan: None },
+        ShipType { role: Role::Seenotretter, type_name: "Seenotrettungskreuzer 28 m", length: 28.0, beam: 6.5, freeboard: 2.0, draft: 1.8, cruise_kn: 18.0, hull: c(0.95, 0.95, 0.95), upper: c(0.92, 0.3, 0.05), plan: None },
+        ShipType { role: Role::Zoll, type_name: "Zollboot", length: 25.0, beam: 6.0, freeboard: 1.8, draft: 1.7, cruise_kn: 18.0, hull: c(0.1, 0.18, 0.35), upper: c(0.92, 0.92, 0.9), plan: None },
+        ShipType { role: Role::Feuerloeschboot, type_name: "Feuerloeschboot", length: 26.0, beam: 7.0, freeboard: 1.8, draft: 1.8, cruise_kn: 12.0, hull: c(0.78, 0.08, 0.06), upper: c(0.95, 0.95, 0.95), plan: None },
+        ShipType { role: Role::Containerschiff, type_name: "Containerfeeder", length: 140.0, beam: 22.0, freeboard: 6.0, draft: 8.0, cruise_kn: 14.0, hull: c(0.1, 0.15, 0.3), upper: c(0.95, 0.95, 0.93), plan: None },
+        ShipType { role: Role::Tanker, type_name: "Produktentanker", length: 180.0, beam: 32.0, freeboard: 5.0, draft: 10.0, cruise_kn: 13.0, hull: c(0.55, 0.08, 0.06), upper: c(0.95, 0.95, 0.93), plan: None },
+        ShipType { role: Role::Faehre, type_name: "RoPax-Faehre", length: 190.0, beam: 30.0, freeboard: 9.0, draft: 6.5, cruise_kn: 17.0, hull: c(0.08, 0.2, 0.45), upper: c(0.97, 0.97, 0.97), plan: None },
+        ShipType { role: Role::Faehre, type_name: "Fördefähre", length: 38.0, beam: 9.0, freeboard: 2.2, draft: 2.3, cruise_kn: 11.0, hull: c(0.1, 0.3, 0.55), upper: c(0.97, 0.97, 0.97), plan: None },
+        ShipType { role: Role::Binnenschiff, type_name: "Binnenschiff (Europaschiff)", length: 85.0, beam: 9.5, freeboard: 1.2, draft: 2.5, cruise_kn: 8.0, hull: c(0.12, 0.12, 0.12), upper: c(0.9, 0.88, 0.8), plan: None },
+        ShipType { role: Role::Raddampfer, type_name: "Raddampfer", length: 62.0, beam: 8.6, freeboard: 1.4, draft: 1.5, cruise_kn: 9.0, hull: c(0.96, 0.96, 0.95), upper: c(0.96, 0.96, 0.95), plan: None },
+        ShipType { role: Role::Kursschiff, type_name: "Kursschiff (Motorschiff)", length: 55.0, beam: 10.0, freeboard: 1.6, draft: 1.6, cruise_kn: 11.0, hull: c(0.12, 0.2, 0.42), upper: c(0.97, 0.97, 0.97), plan: None },
+        ShipType { role: Role::Motoryacht, type_name: "Motoryacht", length: 16.0, beam: 4.6, freeboard: 1.6, draft: 1.2, cruise_kn: 20.0, hull: c(0.95, 0.95, 0.96), upper: c(0.95, 0.95, 0.96), plan: None },
+        ShipType { role: Role::Fischkutter, type_name: "Fischkutter", length: 20.0, beam: 6.2, freeboard: 1.3, draft: 2.6, cruise_kn: 9.0, hull: c(0.12, 0.28, 0.55), upper: c(0.92, 0.92, 0.9), plan: None },
+        ShipType { role: Role::Segelboot, type_name: "Segelyacht", length: 11.0, beam: 3.6, freeboard: 1.0, draft: 1.9, cruise_kn: 6.0, hull: c(0.96, 0.96, 0.96), upper: c(0.85, 0.85, 0.85), plan: None },
     ]
 }
 

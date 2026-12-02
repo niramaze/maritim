@@ -29,6 +29,7 @@ mod instruments;
 mod missions;
 mod ocean;
 mod ocean_fft;
+mod planphysik;
 mod plotter_menu;
 mod profil;
 mod radar;

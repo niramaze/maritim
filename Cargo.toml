@@ -5,6 +5,8 @@ edition = "2021"
 
 [dependencies]
 bevy = "0.16"
+# Schiffsphysik (Lieferung, siehe tools/physik_holen.sh)
+maritim_physik = { path = "physik" }
 
 # Eigener Code leicht optimiert, Abhaengigkeiten (Bevy) voll optimiert:
 # schnelle Kompilierung beim Entwickeln, trotzdem fluessiges Spiel.

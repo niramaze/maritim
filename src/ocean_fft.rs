@@ -123,6 +123,8 @@ impl Fft {
 /// Eine Kaskade: Anfangsspektrum und die aktuell berechneten Felder.
 pub struct Cascade {
     pub size: f32,
+    /// mittlere Wellenzahl (nach Leistung gewichtet) dieser Kaskade
+    pub k_mean: f32,
     h0: Vec<C>,
     h0m_conj: Vec<C>,
     kvec: Vec<(f32, f32, f32, f32)>, // kx, kz, |k|, omega
@@ -139,6 +141,7 @@ impl Cascade {
     fn new(size: f32) -> Self {
         Self {
             size,
+            k_mean: 0.0,
             h0: vec![C::default(); N * N],
             h0m_conj: vec![C::default(); N * N],
             kvec: vec![(0.0, 0.0, 0.0, 0.0); N * N],
@@ -323,6 +326,8 @@ impl OceanFft {
                     variance += p[i] as f64;
                 }
             }
+            let (sk, sp) = p.iter().zip(&cas.kvec).fold((0.0, 0.0), |(a, b), (p, k)| (a + p * k.2, b + p));
+            cas.k_mean = if sp > 0.0 { sk / sp } else { 0.0 };
             spectra.push(p);
         }
         // auf Hs = 4 sigma normieren (Varianz = Summe der Leistungen)
@@ -390,6 +395,15 @@ impl OceanFft {
         }
         let (px, pz) = self.source_point(x, z);
         self.displacement(px, pz)[1]
+    }
+
+    /// Hoehe mit Druckabnahme e^(-k z) je Kaskade (mittlere Wellenzahl).
+    pub fn height_deep(&self, x: f32, z: f32, depth: f32) -> f32 {
+        if self.hs <= 0.0 {
+            return 0.0;
+        }
+        let (px, pz) = self.source_point(x, z);
+        self.cascades.iter().map(|c| c.sample4(&c.disp, px, pz)[1] * (-c.k_mean * depth.max(0.0)).exp()).sum()
     }
 
     /// Hoehe und Steigung (dh/dx, dh/dz) an (x, z).

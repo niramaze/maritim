@@ -6,6 +6,11 @@
 # Gebaut wird automatisch in der Distrobox "devbox" (tools/bauen.sh), gespielt auf dem Rechner selbst.
 set -e
 cd "$(dirname "$0")"
+# Neue Schiffsphysik ausprobieren (sonst altes Fahrmodell)
+if [ "$1" = "--physik-neu" ]; then
+  shift
+  export MARITIM_PHYSIK=neu
+fi
 if [ "$1" = "--entwickler" ]; then
   shift
   tools/bauen.sh >/dev/null || { echo "Bauen fehlgeschlagen - siehe build.log"; exit 1; }

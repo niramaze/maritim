@@ -2745,7 +2745,12 @@ name = "maritim"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "maritim_physik",
 ]
+
+[[package]]
+name = "maritim_physik"
+version = "0.2.0"
 
 [[package]]
 name = "matchers"

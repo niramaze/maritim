@@ -74,6 +74,11 @@ impl Ocean {
         self.fft.height(x, z) + self.wake.others_height(x, z)
     }
 
+    /// Wie `height`, mit Druckabnahme in der Tiefe (Physik grosser Ruempfe: kurze Wellen wirken kaum).
+    pub fn height_deep(&self, x: f32, z: f32, depth: f32) -> f32 {
+        self.fft.height_deep(x, z, depth) + self.wake.others_height(x, z)
+    }
+
     /// Nur Seegang (ohne Schiffswellen).
     pub fn base_height(&self, x: f32, z: f32) -> f32 {
         self.fft.height(x, z)

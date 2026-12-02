@@ -65,6 +65,8 @@ pub struct Boat {
     bow_point: Vec3,
     /// Laenge und Breite an der Wasserlinie (fuer die Bootsmaske im Wasser-Shader)
     pub size: Vec2,
+    /// neue Schiffsphysik (planphysik.rs), wenn eingeschaltet und ein Plan vorliegt
+    pub plan: Option<Box<crate::planphysik::PlanBoot>>,
 }
 
 /// Rumpfumriss an der Wasserlinie: 9 Stationen je Seite, Bug zugespitzt, plus Bug- und Heckmitte.
@@ -133,6 +135,7 @@ impl Boat {
             yaw_damp: 1.0,
             outline: outline_points(length, beam),
             size: Vec2::new(length, beam),
+            plan: None,
             bow_thrust: 0.0, // Aussenborder-Boot: kein Bugstrahlruder
             bow: 0.0,
             bow_point: Vec3::new(0.0, -0.3, -2.8),
@@ -199,6 +202,7 @@ impl Boat {
             yaw_damp: (6.5 / l).min(1.0),
             outline: outline_points(l, b),
             size: Vec2::new(l, b),
+            plan: t.plan.and_then(|id| crate::planphysik::PlanBoot::neu(id, 0.0)),
             // Bugstrahlruder ~20 % des Hauptschubs (Segelyacht: keins)
             bow_thrust: if t.role == Role::Segelboot {
                 0.0
@@ -348,6 +352,10 @@ impl Boat {
     /// Hoehe des Koerperursprungs im Gleichgewicht (ruhiges Wasser): verhindert,
     /// dass ein grosses Schiff beim Einsetzen hochgeschleudert wird oder absackt.
     pub fn rest_height(&self) -> f32 {
+        // Rumpf aus dem Plan: Modellursprung liegt auf der Wasserlinie
+        if self.plan.is_some() && self.size.x > 7.0 {
+            return 0.0;
+        }
         let n = self.hull_points.len().max(1) as f32;
         let total_area = self.point_area * n;
         let depth = (self.mass / (RHO * total_area)).min(self.max_depth);
@@ -356,7 +364,13 @@ impl Boat {
     }
 
     pub fn new_motorboat() -> Self {
-        Self::motorboat()
+        let mut b = Self::motorboat();
+        // motorboot_65 (Physik 0.2.0) kentert bei Vollgas mit Wind: gesperrt bis zur Korrektur.
+        // MARITIM_MOTORBOOT_NEU=1 schaltet es zum Nachstellen ein (FEHLER.md Nr. 54)
+        if crate::planphysik::plan_on() && std::env::var("MARITIM_MOTORBOOT_NEU").is_ok() {
+            b.plan = crate::planphysik::PlanBoot::neu("motorboot_65", b.rest_height());
+        }
+        b
     }
 }
 
@@ -419,7 +433,7 @@ pub fn spawn_boat(
             // auf den oertlichen Wasserspiegel (Fluss mit Gefaelle: weicht vom Bezug ab)
             Transform::from_xyz(0.0, coast.water_level(0.0, 0.0) + 0.3, 0.0),
             Visibility::default(),
-            Boat::motorboat(),
+            Boat::new_motorboat(),
         ))
         .with_children(|root| {
             root.spawn((Transform::default(), Visibility::default(), MotorboatModel))
@@ -530,6 +544,23 @@ pub fn boat_physics(
     let steps = (dt / SUBSTEP).ceil().max(1.0) as u32;
     let sub = dt / steps as f32;
     for (mut boat, mut tf) in &mut q {
+        let boat = &mut *boat;
+        if let Some(plan) = boat.plan.as_mut() {
+            let steuer = (boat.throttle, boat.rudder, boat.bow);
+            let _t = crate::profil::span("neue_physik");
+            let vorher = *tf;
+            let (v, w) = plan.step(&mut tf, &ocean, &coast, &boat.outline, steuer, dt);
+            if v.is_finite() && w.is_finite() && tf.is_finite() && (tf.translation.y - vorher.translation.y).abs() < 20.0 {
+                (boat.velocity, boat.ang_vel) = (v, w);
+                continue;
+            }
+            // ungueltiges Ergebnis: sichtbar melden, mit altem Modell weiterfahren
+            error!("Neue Physik lieferte ungueltige Werte ({}), altes Fahrmodell uebernimmt", plan.schiff.name);
+            *tf = vorher;
+            boat.velocity = Vec3::ZERO;
+            boat.ang_vel = Vec3::ZERO;
+            boat.plan = None;
+        }
         for _ in 0..steps {
             boat.step(&mut tf, &ocean, &coast, sub);
         }
