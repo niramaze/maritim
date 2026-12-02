@@ -124,6 +124,7 @@ pub fn update_spray(
     camera: Query<&GlobalTransform, With<ChaseCam>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
+    let _t = crate::profil::span("gischt");
     let dt = time.delta_secs().min(0.05);
     let to = (ocean.wind_from_deg + 180.0).to_radians();
     let hs = ocean.significant_height();

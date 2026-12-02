@@ -525,6 +525,7 @@ pub fn boat_physics(
     coast: Res<Coast>,
     mut q: Query<(&mut Boat, &mut Transform)>,
 ) {
+    let _t = crate::profil::span("bootsphysik");
     let dt = time.delta_secs().min(0.1);
     let steps = (dt / SUBSTEP).ceil().max(1.0) as u32;
     let sub = dt / steps as f32;

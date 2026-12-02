@@ -275,6 +275,7 @@ pub fn move_traffic(
     player: Query<&Transform, (With<Boat>, Without<AiShip>)>,
     mut ships: Query<(&mut AiShip, &mut Transform), Without<Boat>>,
 ) {
+    let _t = crate::profil::span("verkehr");
     let dt = time.delta_secs().min(0.1);
     let me = player.single().ok().map(|t| Vec2::new(t.translation.x, t.translation.z));
     for (mut s, mut tf) in &mut ships {

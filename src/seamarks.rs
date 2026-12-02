@@ -666,6 +666,7 @@ pub fn sector_lamps(
 
 /// Tonnen folgen der Welle (Hoehe und Neigung).
 pub fn float_buoys(ocean: Res<Ocean>, coast: Res<Coast>, mut q: Query<&mut Transform, With<Floating>>) {
+    let _t = crate::profil::span("tonnen");
     for mut tf in &mut q {
         let (x, z) = (tf.translation.x, tf.translation.z);
         let f = coast.wave_factor(x, z);

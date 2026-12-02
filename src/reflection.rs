@@ -117,6 +117,7 @@ pub fn spawn_reflection(mut commands: Commands, mut images: ResMut<Assets<Image>
         Camera {
             hdr: true,
             order: -1,
+            is_active: !crate::profil::off("spiegel"),
             target: RenderTarget::Image(image.clone().into()),
             clear_color: ClearColorConfig::Custom(Color::NONE),
             ..default()

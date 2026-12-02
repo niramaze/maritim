@@ -48,15 +48,19 @@ struct Field {
     h: Vec<f32>,
     phi: Vec<f32>,
     buf: Vec<C>,
+    tmp: Vec<C>,
+    /// noch nie eine Quelle: Feld ist leer, nichts zu rechnen
+    quiet: bool,
 }
 
 impl Field {
     fn new() -> Self {
-        Self { h: vec![0.0; WN * WN], phi: vec![0.0; WN * WN], buf: vec![C::default(); WN * WN] }
+        Self { h: vec![0.0; WN * WN], phi: vec![0.0; WN * WN], buf: vec![C::default(); WN * WN], tmp: vec![C::default(); WN * WN], quiet: true }
     }
     fn clear(&mut self) {
         self.h.fill(0.0);
         self.phi.fill(0.0);
+        self.quiet = true;
     }
 }
 
@@ -111,35 +115,45 @@ impl Default for WakeSim {
     }
 }
 
-/// 2D-FFT (inverse Richtung, ohne Normierung), Zeilen parallel, Spalten per Transponieren.
-fn fft2(fft: &Fft, d: &mut [C], tmp: &mut Vec<C>) {
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 16);
-    let rows_per = WN.div_ceil(threads);
-    let run_rows = |d: &mut [C]| {
-        std::thread::scope(|sc| {
-            for chunk in d.chunks_mut(rows_per * WN) {
-                sc.spawn(move || {
-                    for row in chunk.chunks_exact_mut(WN) {
-                        fft.run(row);
-                    }
-                });
-            }
-        });
-    };
-    run_rows(d);
-    transpose(d, tmp);
-    run_rows(d);
-    transpose(d, tmp);
+fn threads() -> usize {
+    // zwei Felder rechnen gleichzeitig: je die Haelfte der Kerne
+    (std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) / 2).clamp(1, 8)
 }
 
-fn transpose(d: &mut [C], tmp: &mut Vec<C>) {
-    tmp.resize(WN * WN, C::default());
-    for j in 0..WN {
-        for i in 0..WN {
-            tmp[i * WN + j] = d[j * WN + i];
+/// Zeilen parallel transformieren (inverse Richtung, ohne Normierung).
+fn fft_rows(fft: &Fft, d: &mut [C]) {
+    std::thread::scope(|sc| {
+        for chunk in d.chunks_mut(WN.div_ceil(threads()) * WN) {
+            sc.spawn(move || {
+                for row in chunk.chunks_exact_mut(WN) {
+                    fft.run(row);
+                }
+            });
         }
-    }
-    d.copy_from_slice(tmp);
+    });
+}
+
+/// Transponieren in 32er-Bloecken (schont den Zwischenspeicher), parallel.
+fn transpose(src: &[C], dst: &mut [C]) {
+    const B: usize = 32;
+    let rows = WN.div_ceil(threads()).next_multiple_of(B);
+    std::thread::scope(|sc| {
+        for (ci, chunk) in dst.chunks_mut(rows * WN).enumerate() {
+            sc.spawn(move || {
+                let j0 = ci * rows;
+                let n = chunk.len() / WN;
+                for jb in (0..n).step_by(B) {
+                    for ib in (0..WN).step_by(B) {
+                        for j in jb..(jb + B).min(n) {
+                            for i in ib..ib + B {
+                                chunk[j * WN + i] = src[i * WN + j0 + j];
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
 }
 
 impl WakeSim {
@@ -235,6 +249,7 @@ impl WakeSim {
                     let p = Vec2::new((origin.x + i as i32) as f32, (origin.y + j as i32) as f32) * dx;
                     let d = Self::hull_depth(h, p, dx);
                     if d > 0.0 {
+                        field.quiet = false;
                         if settle {
                             field.h[j * WN + i] = -d;
                         } else {
@@ -247,62 +262,79 @@ impl WakeSim {
         }
     }
 
-    /// Ein Zeitschritt fuer ein Feld (spektral exakt).
+    /// Ein Zeitschritt fuer ein Feld (spektral exakt). Im Spektrum bleibt das Feld transponiert
+    /// (kx/kz vertauscht, omega haengt nur von |k| ab) - das spart zwei Umsortierungen.
     fn evolve(field: &mut Field, fft: &Fft, sponge: &[f32], dx: f32, dt: f32) {
+        let _t = crate::profil::span("kw_wellen");
+        if field.quiet {
+            return;
+        }
         let n = WN;
-        let mut tmp = Vec::new();
+        let Field { h, phi, buf, tmp, .. } = field;
         // h + i phi -> Vorwaerts-FFT ueber konjugierte Inverse
-        for k in 0..n * n {
-            field.buf[k] = C::new(field.h[k], -field.phi[k]);
+        for ((c, h), p) in buf.iter_mut().zip(h.iter()).zip(phi.iter()) {
+            *c = C::new(*h, -*p);
         }
-        fft2(fft, &mut field.buf, &mut tmp);
-        for c in field.buf.iter_mut() {
-            *c = c.conj();
-        }
+        fft_rows(fft, buf);
+        transpose(buf, tmp);
+        fft_rows(fft, tmp);
         // Spektren trennen (h, phi reell), drehen, wieder zusammensetzen
         let dk = std::f32::consts::TAU / (n as f32 * dx);
-        let z = field.buf.clone();
         // Zaehigkeit: sehr kurze Wellen verschwinden in Sekunden, lange laufen weit
         let nu = 0.0025f32;
-        for m in 0..n {
-            let mm = if m < n / 2 { m as f32 } else { m as f32 - n as f32 };
-            let mi = (n - m) % n;
-            for l in 0..n {
-                let ll = if l < n / 2 { l as f32 } else { l as f32 - n as f32 };
-                let li = (n - l) % n;
-                let zk = z[m * n + l];
-                let zmk = z[mi * n + li].conj();
-                // H = (Z(k) + conj Z(-k)) / 2 ; P = (Z(k) - conj Z(-k)) / (2i)
-                let hk = zk.add(zmk).scale(0.5);
-                let pk = zk.sub(zmk).scale(0.5);
-                let pk = C::new(pk.im, -pk.re); // / i
-                let k = (ll * ll + mm * mm).sqrt() * dk;
-                let (h2, p2) = if k < 1e-6 {
-                    (hk, C::default())
-                } else {
-                    let w = (G * k).sqrt();
-                    let (s, c) = (w * dt).sin_cos();
-                    let damp = (-(nu * k * k + 0.01) * dt).exp();
-                    (
-                        hk.scale(c).add(pk.scale(k / w * s)).scale(damp),
-                        hk.scale(-w / k * s).add(pk.scale(c)).scale(damp),
-                    )
-                };
-                // Z' = H + i P
-                field.buf[m * n + l] = h2.add(p2.i());
+        let z: &[C] = tmp;
+        let rows = n.div_ceil(threads());
+        std::thread::scope(|sc| {
+            for (ci, chunk) in buf.chunks_mut(rows * n).enumerate() {
+                sc.spawn(move || {
+                    for (r, row) in chunk.chunks_exact_mut(n).enumerate() {
+                        let m = ci * rows + r;
+                        let mm = if m < n / 2 { m as f32 } else { m as f32 - n as f32 };
+                        let mi = (n - m) % n;
+                        for (l, out) in row.iter_mut().enumerate() {
+                            let ll = if l < n / 2 { l as f32 } else { l as f32 - n as f32 };
+                            let li = (n - l) % n;
+                            // tmp haelt conj(Z)
+                            let zk = z[m * n + l].conj();
+                            let zmk = z[mi * n + li];
+                            // H = (Z(k) + conj Z(-k)) / 2 ; P = (Z(k) - conj Z(-k)) / (2i)
+                            let hk = zk.add(zmk).scale(0.5);
+                            let pk = zk.sub(zmk).scale(0.5);
+                            let pk = C::new(pk.im, -pk.re);
+                            let k = (ll * ll + mm * mm).sqrt() * dk;
+                            let (h2, p2) = if k < 1e-6 {
+                                (hk, C::default())
+                            } else {
+                                let w = (G * k).sqrt();
+                                let (s, c) = (w * dt).sin_cos();
+                                // exp(-x) fuer kleines x (x < 0,03)
+                                let x = (nu * k * k + 0.01) * dt;
+                                let damp = 1.0 / (1.0 + x + 0.5 * x * x);
+                                (
+                                    hk.scale(c).add(pk.scale(k / w * s)).scale(damp),
+                                    hk.scale(-w / k * s).add(pk.scale(c)).scale(damp),
+                                )
+                            };
+                            *out = h2.add(p2.i());
+                        }
+                    }
+                });
             }
-        }
-        fft2(fft, &mut field.buf, &mut tmp);
+        });
+        fft_rows(fft, buf);
+        transpose(buf, tmp);
+        fft_rows(fft, tmp);
         let norm = 1.0 / (n * n) as f32;
-        for k in 0..n * n {
-            let s = sponge[k];
-            field.h[k] = field.buf[k].re * norm * s;
-            field.phi[k] = field.buf[k].im * norm * s;
+        for (k, c) in tmp.iter().enumerate() {
+            let s = sponge[k] * norm;
+            h[k] = c.re * s;
+            phi[k] = c.im * s;
         }
     }
 
     /// Schaum: Entstehung, Verlaufen, Zerfall.
     fn update_foam(&mut self, hulls: &[Hull], dt: f32) {
+    let _t = crate::profil::span("kw_schaum");
         // weisser Schaum zerfaellt in wenigen Sekunden, die Blasenspur bleibt lange
         let decay = (-dt / 2.5).exp();
         let n = WN;
@@ -467,6 +499,7 @@ pub fn step_wake(
     ships: Query<&AiShip>,
     player: Res<crate::ships::PlayerShip>,
 ) {
+    let _t = crate::profil::span("kielwasser");
     let Ok((tf, b)) = boat.single() else {
         return;
     };

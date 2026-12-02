@@ -415,6 +415,7 @@ pub fn spawn_ocean(
 
 /// Zeit weiterzaehlen und FFT-Felder fuer dieses Bild rechnen (vor der Bootsphysik).
 pub fn advance_time(time: Res<Time>, mut ocean: ResMut<Ocean>) {
+    let _t = crate::profil::span("fft");
     let dt = time.delta_secs();
     ocean.time += dt;
     let t = ocean.time;
@@ -454,6 +455,7 @@ pub fn update_ocean_mesh(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<OceanMaterial>>,
 ) {
+    let _t = crate::profil::span("wassertexturen");
     let Ok((surf, mut tf)) = surface.single_mut() else {
         return;
     };

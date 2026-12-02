@@ -30,6 +30,7 @@ mod missions;
 mod ocean;
 mod ocean_fft;
 mod plotter_menu;
+mod profil;
 mod radar;
 mod reflection;
 mod region;
