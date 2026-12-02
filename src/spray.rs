@@ -109,7 +109,9 @@ pub fn spawn_spray(
         cull_mode: None,
         ..default()
     });
-    commands.spawn((Mesh3d(handle.clone()), MeshMaterial3d(material), Transform::default(), NoFrustumCulling));
+    commands.spawn((Mesh3d(handle.clone()), MeshMaterial3d(material), Transform::default(), NoFrustumCulling,
+        // Tropfenwolken werfen keine (quadratischen) Schatten auf Schaum und sich selbst
+        bevy::pbr::NotShadowCaster, bevy::pbr::NotShadowReceiver));
     commands.insert_resource(Spray { rng: 0x1234_5678, mesh: Some(handle), ..default() });
 }
 
