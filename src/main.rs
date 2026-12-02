@@ -121,6 +121,12 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Maritim - Prototyp".into(),
+                // Messung der echten Reserve: MARITIM_VSYNC=0
+                present_mode: if std::env::var("MARITIM_VSYNC").is_ok_and(|v| v == "0") {
+                    bevy::window::PresentMode::AutoNoVsync
+                } else {
+                    bevy::window::PresentMode::default()
+                },
                 ..default()
             }),
             ..default()

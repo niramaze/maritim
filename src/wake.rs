@@ -515,6 +515,29 @@ mod tests {
 
     /// Motorboot faehrt 30 s geradeaus: es muessen Wellen entstehen, die ueberwiegend im
     /// Kelvin-Keil hinter dem Heck liegen, und die Rumpfabsenkung muss etwa der Tauchtiefe entsprechen.
+    /// Ein 60-m-Schiff faehrt in 30 m Abstand vorbei: die Physik muss dort Wellen spueren,
+    /// das eigene (stehende) Boot darf dagegen nicht auf seiner eigenen Absenkung liegen.
+    #[test]
+    fn fremde_wellen_kommen_an() {
+        let mut sim = WakeSim::default();
+        let dt = 1.0 / 30.0;
+        let dir = Vec2::new(0.0, -1.0);
+        let own = Hull { pos: Vec2::ZERO, dir, length: 6.5, beam: 2.4, draft: 0.45, speed: 0.0 };
+        let mut max = 0.0f32;
+        for i in 0..900 {
+            let z = 90.0 - i as f32 * dt * 6.0;
+            let ship = Hull { pos: Vec2::new(30.0, z), dir, length: 60.0, beam: 10.0, draft: 2.4, speed: 6.0 };
+            sim.step(Vec2::ZERO, 0.5, &[own], &[ship], dt);
+            let h = sim.others_height(0.0, 0.0);
+            if i == 0 {
+                assert!(h.abs() < 0.02, "eigene Absenkung in den fremden Wellen: {h}");
+            }
+            max = max.max(h.abs());
+        }
+        println!("fremde Wellen am Boot: {max:.2} m");
+        assert!(max > 0.05 && max < 1.5, "unplausibel: {max}");
+    }
+
     #[test]
     fn kelvin_keil_entsteht() {
         keil(6.0, 6.5, 0.35, true);

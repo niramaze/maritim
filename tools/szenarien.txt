@@ -43,3 +43,5 @@ rhein = 2:cam:180,0.2,40;3:shot:r1_start;3.5:cam:0,0.2,30;3.6:W+8;12:shot:r2_fah
 schiffdetail = 2:B;3:B;4:cam:140,0.25,28;7:shot:d_schlepper;7.5:B;8:B;9:B;10:B;10.5:cam:140,0.18,85;14:shot:d_container;14.5:cam:215,0.35,55;17:shot:d_container_heck;17.5:cam:20,0.3,70;20:shot:d_container_bug;20.5:B;21:cam:150,0.2,95;24:shot:d_tanker;24.5:quit
 # Wasser: Seegang 2, 4, 6 nah und weit, Gegenlicht
 wasser = 2:cam:160,0.12,14;5:shot:s2_nah;5.5:cam:200,0.3,60;7:shot:s2_weit;7.5:4;8:cam:160,0.12,14;12:shot:s4_nah;12.5:cam:200,0.3,60;14:shot:s4_weit;14.5:6;15:cam:160,0.1,16;20:shot:s6_nah;20.5:cam:200,0.25,70;23:shot:s6_weit;23.5:cam:330,0.08,20;25:shot:s6_gegenlicht;25.5:quit
+# Spiegelung: gleiche Stelle, drei Blickrichtungen - das Spiegelbild muss mitdrehen (FEHLER.md Nr. 51)
+spiegel = 0.5:0;1:cam:0,0.15,20;4:shot:a0;4.5:cam:90,0.15,20;7:shot:a90;7.5:cam:180,0.15,20;10:shot:a180;10.5:quit

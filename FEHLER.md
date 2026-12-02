@@ -40,12 +40,14 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 33. **Rasterauflösung gegen Objektgröße prüfen:** Was schmaler als 2 Rasterzellen ist (Molen, Kaizungen), geht im Raster verloren – dann vektoriell nachbilden (shore.rs).
 34. **Lichtwerte im Shader nie absolut addieren:** `light.color` ist schon mit Beleuchtungsstärke und Belichtung multipliziert. Zusätzliche Lichteffekte (Streuung, Glanz) als Albedo/Material einbringen oder auf eine vorhandene Größe beziehen. Neue Spektren/Statistik immer per Test gegen die Sollgröße prüfen (z. B. Hs = 4σ).
 35. **Neue Systemreihenfolgen gegen die große `.chain()` in main.rs prüfen** (Zyklen fallen erst beim Start auf). Zweite Kameras: alle `Query<…, With<Camera3d>>` mit `.single()` auf `ChaseCam` einschränken.
+36. **Auffälligkeiten in Fotos messen, nicht wegerklären.** Blickabhängige Effekte immer aus mindestens 3 Richtungen prüfen; fps nur mit `MARITIM_VSYNC=0`; „Autotest ok“ heißt nur „kein Absturz“, solange die Fotos nicht angesehen sind.
 15. **Overpass-Ausgabe:** `out tags` liefert keine Koordinaten. Für Knoten `out body`, für Wege `out geom`. Neue Abfragen erst mit kleinem Ausschnitt testen.
 
 ## Protokoll
 
 | # | Datum | Symptom | Ursache | Behebung | Regel |
 |---|-------|---------|---------|----------|-------|
+| 51 | 02.12. | Spiegelung war eingefroren (immer dasselbe Heckbild) und wurde als fertig gemeldet; 60 fps dadurch ohne laufende Spiegelung gemessen | Zielbild nur `RENDER_WORLD` → nach dem 1. Bild aus `Assets<Image>` entfernt, Kamera hat kein `physical_target_size` mehr; auffällige Fotos (gleiche Flecken in verschiedenen Blickrichtungen) wegerklärt statt gemessen; fps durch VSync begrenzt | `MAIN_WORLD` + `RENDER_WORLD`; Szenario `spiegel` (3 Blickrichtungen); `MARITIM_VSYNC=0` für fps-Messung | 36 |
 | 50 | 26.11. | Spiegelung zeigte dunkle Rumpfunterseiten unter Booten | Spiegelkamera unter Wasser sieht auch alles unterhalb der Wasserlinie | schräge Nahebene (Lengyel) auf der Wasseroberfläche, an Bevys umgekehrte Tiefe angepasst (`reflection.rs`) | 35 |
 | 49 | 26.11. | Spielstart: „System dependencies contain cycle(s)“ | neues System `after(camera_follow).before(update_ocean_mesh)`, in der großen Kette steht `update_ocean_mesh` aber *vor* `camera_follow` | Abhängigkeit über das Material statt Reihenfolge lösen; neue `before/after` immer gegen die bestehende `.chain()` in main.rs prüfen | 35 |
 | 48 | 26.11. | Neues FFT-Wasser leuchtete grell türkis | Streulicht im Shader mit `light.color` addiert – das ist schon Lux × Belichtung (≈ 100-fach) | Streulicht als Albedo-Anteil, der normal beleuchtet wird | 34 |

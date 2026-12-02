@@ -106,7 +106,9 @@ pub fn spawn_reflection(mut commands: Commands, mut images: ResMut<Assets<Image>
         TextureDimension::D2,
         &[0u8; 8],
         TextureFormat::Rgba16Float,
-        RenderAssetUsages::RENDER_WORLD,
+        // auch im Hauptspeicher halten: Bevy liest dort jedes Mal die Zielgroesse, sonst bleibt die
+        // Kamera nach dem ersten Bild stehen (FEHLER.md Nr. 51)
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     );
     img.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::RENDER_ATTACHMENT;
     let image = images.add(img);
