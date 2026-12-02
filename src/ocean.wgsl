@@ -24,6 +24,8 @@ struct OceanParams {
     wind: vec4<f32>,
     refl_vp: mat4x4<f32>,
     refl_info: vec4<f32>,
+    hull_fwd: vec4<f32>,
+    hull_up: vec4<f32>,
 }
 
 @group(2) @binding(100) var<uniform> ocean: OceanParams;
@@ -116,15 +118,19 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     return out;
 }
 
-// Liegt der Punkt im Rumpf des eigenen Bootes? (Umriss wie boat.rs: Bug zugespitzt)
-fn inside_hull(p: vec2<f32>) -> bool {
+// Liegt der Punkt im Innenraum des eigenen Bootes? In Bootskoordinaten gerechnet (Stampfen und
+// Rollen zaehlen mit): Umriss wie boat.rs, nur zwischen Cockpitboden und Oberkante Bordwand.
+fn inside_hull(p: vec3<f32>) -> bool {
     if ocean.hull_size.z < 0.5 {
         return false;
     }
-    let rel = p - ocean.hull.xy;
-    let fwd = ocean.hull.zw;
-    let lz = dot(rel, fwd);
-    let lx = dot(rel, vec2<f32>(-fwd.y, fwd.x));
+    let rel = p - ocean.hull.xyz;
+    let ly = dot(rel, ocean.hull_up.xyz);
+    if ly < ocean.hull_size.w || ly > ocean.hull_up.w {
+        return false;
+    }
+    let lz = dot(rel, ocean.hull_fwd.xyz);
+    let lx = dot(rel, cross(ocean.hull_fwd.xyz, ocean.hull_up.xyz));
     let hl = ocean.hull_size.x;
     if abs(lz) > hl {
         return false;
@@ -133,11 +139,6 @@ fn inside_hull(p: vec2<f32>) -> bool {
     let bow = max((t - 0.55) / 0.45, 0.0);
     let hw = ocean.hull_size.y * sqrt(max(1.0 - bow * bow, 0.0));
     return abs(lx) < hw;
-}
-
-// Nur Wasser ueber dem Boden im Boot ausblenden (darunter verdeckt ohnehin der Rumpf)
-fn above_floor(y: f32) -> bool {
-    return y > ocean.hull_size.w;
 }
 
 fn hash(p: vec2<f32>) -> f32 {
@@ -161,6 +162,27 @@ fn worley(p: vec2<f32>) -> f32 {
     return d;
 }
 
+// Abstand zur Zellgrenze (F2 - F1): 0 auf der Grenze
+fn worley_edge(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    var d1 = 9.0;
+    var d2 = 9.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let o = vec2<f32>(f32(x), f32(y));
+            let d = length(o + vec2<f32>(hash(i + o), hash(i + o + 17.3)) - f);
+            if d < d1 {
+                d2 = d1;
+                d1 = d;
+            } else if d < d2 {
+                d2 = d;
+            }
+        }
+    }
+    return d2 - d1;
+}
+
 // Wertrauschen 0..1 (fuer aufgebrochenen Schaum)
 fn noise(p: vec2<f32>) -> f32 {
     let i = floor(p);
@@ -180,7 +202,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if view_bindings::view.world_position.y < wpos.y - 0.5 {
         discard;
     }
-    if inside_hull(wpos.xz) && above_floor(wpos.y) {
+    if inside_hull(wpos) {
         discard;
     }
 #ifdef VERTEX_UVS_A
@@ -247,12 +269,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let lace = worley(q * 1.3 + vec2<f32>(t * 0.08, 0.0)) * 0.6 + worley(q * 4.7) * 0.4;
     let streak = noise(q * vec2<f32>(0.15, 1.2) + vec2<f32>(t * 0.02, 0.0));
     // dichter Schaum deckt, duenner Schaum zerfaellt zu Spitzen und Streifen
-    // weiche, durchscheinende Raender: breiter Uebergang statt harter Kante
-    let coverage = smoothstep(0.12, 0.85, density * (1.25 - lace) + density * density * 0.5 - (1.0 - streak) * 0.25);
+    // Schaumgewebe: Faeden zwischen den Blasen in drei Groessen (grob -> handbreit); die feinen
+    // Stufen verschwinden mit der Entfernung im Mittelwert (sonst Flimmern)
+    let near1 = 1.0 - smoothstep(60.0, 220.0, dist);
+    let near2 = 1.0 - smoothstep(12.0, 60.0, dist);
+    let web = worley(q * 1.1) * 0.40
+        + mix(0.45, worley(q * 3.7 + vec2<f32>(3.1, 7.7)), near1) * 0.35
+        + mix(0.45, worley(q * 12.0 + vec2<f32>(9.2, 1.3)), near2) * 0.25;
+    // Dichte frisst das Gewebe von den Raendern her auf: duenn = nur Faeden, dicht = Decke
+    let d_eff = density * (0.75 + 0.35 * streak);
+    let coverage = smoothstep(0.0, 0.55, web + d_eff * 1.15 - 0.78) * smoothstep(0.02, 0.45, density);
     // Kielwasser: zusammenhaengender Schaumteppich, zu den Raendern spitzenartig
     let wf_c = clamp(wake_foam, 0.0, 1.0);
     let wake_cov = smoothstep(0.15, 0.7, wf_c * (1.45 - lace * 0.9) - (1.0 - streak) * 0.12);
-    let foam = clamp(max(coverage, wake_cov), 0.0, 1.0) * 0.92;
+    // Potenz: auf dunklem Wasser wirkt schon wenig Weiss hart, der Auslauf braucht mehr Weg
+    let foam = pow(clamp(max(coverage, wake_cov), 0.0, 1.0), 1.8) * 0.9;
     density = max(density, wf_c);
     // Blasen unter der Oberflaeche: tuerkis aufgehellt, wo Schaum ist oder war
     let bubbles = clamp(max(density * 1.4, wake_bub * 0.9), 0.0, 1.0);
@@ -279,7 +310,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // base_color * (1 - specular_transmission) -> beides aus Koerperfarbe und Durchsichtfarbe aufteilen
     let clear_w = (1.0 - smoothstep(0.2, 5.0, g.x)) * (1.0 - foam) * 0.9;
     let body = mix(col, foam_col, foam);
-    let see = clear_w * vec3<f32>(0.52, 0.70, 0.60);
+    let see = clear_w * vec3<f32>(0.40, 0.54, 0.44);
     let base_rgb = body + see;
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
     pbr_input.material.base_color = vec4<f32>(base_rgb, 1.0);
@@ -307,9 +338,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if view_bindings::lights.n_directional_lights > 0u && clear_w > 0.01 {
         let L = view_bindings::lights.directional_lights[0].direction_to_light;
         let cp = p * 1.1 + nn.xz * 1.5;
-        let c1 = 1.0 - worley(cp + vec2<f32>(t * 0.21, t * 0.13));
-        let c2 = 1.0 - worley(cp * 1.37 - vec2<f32>(t * 0.17, -t * 0.11));
-        let caustic = pow(min(c1, c2), 8.0) * 3.0;
+        // helle Linien dort, wo zwei Zellen aneinanderstossen (Netz statt Punkte)
+        let c1 = worley_edge(cp + vec2<f32>(t * 0.21, t * 0.13));
+        let c2 = worley_edge(cp * 1.37 - vec2<f32>(t * 0.17, -t * 0.11));
+        let line = exp(-c1 * 7.0) * 0.6 + exp(-(c1 + c2) * 5.0) * 0.9;
+        let caustic = line * (1.0 - smoothstep(25.0, 90.0, dist));
         out.color = vec4<f32>(out.color.rgb * (1.0 + caustic * clear_w * clamp(L.y * 3.0, 0.0, 1.0) * 0.7), out.color.a);
     }
 
@@ -322,7 +355,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let ruv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
             if all(ruv > vec2<f32>(0.001)) && all(ruv < vec2<f32>(0.999)) {
                 let r = textureSampleLevel(refl_tex, refl_samp, ruv, 0.0);
-                let a = clamp(r.a, 0.0, 1.0);
+                // Die Spiegelung gilt fuer eine ebene Flaeche: bei hohen Wellen (und hoch ueber/unter der
+                // Ruhelage) stimmt sie nicht mehr und blendet in den Himmel aus
+                let calm = (1.0 - smoothstep(0.8, 3.0, hs)) * (1.0 - smoothstep(0.5, 1.8, abs(height)));
+                let a = clamp(r.a, 0.0, 1.0) * calm;
                 if a > 0.001 {
                     // Anteil ohne Spiegelglanz (nur Wasserkoerper, Schaum, Streuung)
                     var no_spec = pbr_input;

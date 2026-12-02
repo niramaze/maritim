@@ -591,6 +591,8 @@ fn build_hull(b: &mut Builder, t: &ShipType) -> Vec<(f32, f32, f32)> {
     for k in 0..ids.len() - 1 {
         b.tri(cidx, ids[k], ids[k + 1]);
     }
+    // oben zwischen den Deckskanten schliessen (sonst klafft ein Dreieck im Spiegel)
+    b.tri(cidx, ids[ids.len() - 1], ids[0]);
     deck_line
 }
 

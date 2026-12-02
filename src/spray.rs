@@ -212,7 +212,8 @@ pub fn update_spray(
             for _ in 0..3 {
                 let jitter = Vec3::new(spray.rand() - 0.5, 0.0, spray.rand() - 0.5) * 1.5;
                 let base = coast.water_level(q.x, q.y) + h;
-                let vel = wind * (0.5 + spray.rand() * 0.6) + Vec3::Y * (0.5 + spray.rand() * 1.2);
+                // flach ueber den Kamm geweht, steigt kaum
+                let vel = wind * (0.4 + spray.rand() * 0.4) + Vec3::Y * spray.rand() * 0.8;
                 let d = Drop { pos: Vec3::new(q.x, base + 0.1, q.y) + jitter, vel, age: 0.0, life: 1.2 + spray.rand(), size: 0.5 + spray.rand() * 0.8 };
                 spray.spawn(d);
             }
@@ -255,7 +256,9 @@ pub fn update_spray(
     for (i, d) in spray.drops.iter().enumerate() {
         let t = d.age / d.life;
         let s = d.size * (1.0 + t * 1.8);
-        let a = (1.0 - t).powf(1.3) * (t * 12.0).min(1.0) * 0.85;
+        // direkt vor der Kamera ausblenden (sonst grosse Scheiben im Bild)
+        let near = cam_tf.map(|g| crate::ocean::smoothstep(3.0, 14.0, g.translation().distance(d.pos))).unwrap_or(1.0);
+        let a = (1.0 - t).powf(1.3) * (t * 12.0).min(1.0) * 0.85 * near;
         let r = cr * s;
         let u = cu * s;
         let to_cam = cam_tf.map(|g| (g.translation() - d.pos).normalize_or(Vec3::Y)).unwrap_or(Vec3::Y);

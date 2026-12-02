@@ -88,6 +88,33 @@ fn fps_log() -> impl PluginGroup {
     Fps
 }
 
+/// Testlauf (MARITIM_SCRIPT) oder MARITIM_MONITOR=2: Fenster auf den zweiten Monitor.
+fn second_monitor() -> bool {
+    std::env::var("MARITIM_SCRIPT").is_ok() || std::env::var("MARITIM_MONITOR").is_ok_and(|v| v == "2")
+}
+
+/// Mitte des ersten Monitors, der nicht der Hauptmonitor ist (Linux: aus `xrandr --listmonitors`,
+/// Zeilen wie ` 1: +HDMI-1 1920/530x1080/300+0+209  HDMI-1`, Hauptmonitor mit `*`).
+fn test_position() -> WindowPosition {
+    if !second_monitor() {
+        return WindowPosition::Automatic;
+    }
+    let Ok(out) = std::process::Command::new("xrandr").arg("--listmonitors").output() else {
+        return WindowPosition::Automatic;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let pos = text.lines().skip(1).filter(|l| !l.contains('*')).find_map(|l| {
+        let geo = l.split_whitespace().nth(2)?;
+        let (size, off) = geo.split_once('+')?;
+        let (w, h) = size.split_once('x')?;
+        let num = |s: &str| s.split('/').next()?.parse::<i32>().ok();
+        let (x, y) = off.split_once('+')?;
+        let (x, y): (i32, i32) = (x.parse().ok()?, y.parse().ok()?);
+        Some(IVec2::new(x + (num(w)? - 1280).max(0) / 2, y + (num(h)? - 720).max(0) / 2))
+    });
+    pos.map_or(WindowPosition::Automatic, WindowPosition::At)
+}
+
 fn main() {
     let started = std::time::Instant::now();
     let coast = coast::Coast::load_default()
@@ -122,6 +149,9 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Maritim - Prototyp".into(),
+                // Testlaeufe stoeren nicht: zweiter Monitor, ohne Tastaturfokus
+                position: test_position(),
+                focused: !second_monitor(),
                 // Messung der echten Reserve: MARITIM_VSYNC=0
                 present_mode: if std::env::var("MARITIM_VSYNC").is_ok_and(|v| v == "0") {
                     bevy::window::PresentMode::AutoNoVsync

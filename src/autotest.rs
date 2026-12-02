@@ -206,6 +206,7 @@ impl Plugin for AutoTestPlugin {
             dir,
         })
         // nach der Eingabeverarbeitung, damit just_pressed im Update sichtbar ist
+        .add_systems(PreUpdate, drop_real_input.before(bevy::input::InputSystem))
         .add_systems(PreUpdate, run_script.after(bevy::input::InputSystem));
     }
 }
@@ -235,7 +236,7 @@ fn run_script(
     // Laufendes Ziehen mit der linken Maustaste
     if let Some(d) = &mut script.drag {
         let t = ((now - d.start) / d.dur.max(0.01)).clamp(0.0, 1.0);
-        win.set_cursor_position(Some(d.from.lerp(d.to, t) * win_size));
+        win.bypass_change_detection().set_cursor_position(Some(d.from.lerp(d.to, t) * win_size));
         if !d.pressed {
             mouse.press(MouseButton::Left);
             d.pressed = true;
@@ -247,7 +248,7 @@ fn run_script(
     }
     // Rechtsklick in Schritten: Zeiger steht (Bild 0) -> druecken (Bild 1) -> loslassen (Bild 2)
     if let Some((p, stage, button)) = script.rclick {
-        win.set_cursor_position(Some(p * win_size));
+        win.bypass_change_detection().set_cursor_position(Some(p * win_size));
         match stage {
             0 => script.rclick = Some((p, 1, button)),
             1 => {
@@ -300,7 +301,7 @@ fn run_script(
             }
             Action::Cursor(p) => {
                 let p = *p;
-                win.set_cursor_position(Some(p * win_size));
+                win.bypass_change_detection().set_cursor_position(Some(p * win_size));
             }
             Action::Wheel(n) => {
                 let n = *n;
@@ -313,7 +314,7 @@ fn run_script(
             }
             Action::Drag(from, to, dur) => {
                 let (from, to, dur) = (*from, *to, *dur);
-                win.set_cursor_position(Some(from * win_size));
+                win.bypass_change_detection().set_cursor_position(Some(from * win_size));
                 script.drag = Some(DragState {
                     from,
                     to,
@@ -344,12 +345,12 @@ fn run_script(
             }
             Action::RightClick(p) => {
                 let p = *p;
-                win.set_cursor_position(Some(p * win_size));
+                win.bypass_change_detection().set_cursor_position(Some(p * win_size));
                 script.rclick = Some((p, 0, MouseButton::Right));
             }
             Action::LeftClick(p) => {
                 let p = *p;
-                win.set_cursor_position(Some(p * win_size));
+                win.bypass_change_detection().set_cursor_position(Some(p * win_size));
                 script.rclick = Some((p, 0, MouseButton::Left));
             }
             Action::Cam(yaw, pitch, dist) => {
@@ -372,4 +373,17 @@ fn run_script(
             }
         }
     }
+}
+
+/// Testlauf: echte Tastatur und Maus ignorieren (der Nutzer arbeitet nebenher am Rechner).
+fn drop_real_input(
+    mut keys: ResMut<Events<bevy::input::keyboard::KeyboardInput>>,
+    mut buttons: ResMut<Events<bevy::input::mouse::MouseButtonInput>>,
+    mut motion: ResMut<Events<bevy::input::mouse::MouseMotion>>,
+    mut wheel: ResMut<Events<MouseWheel>>,
+) {
+    keys.clear();
+    buttons.clear();
+    motion.clear();
+    wheel.clear();
 }

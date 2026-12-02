@@ -123,9 +123,9 @@ pub struct OceanParams {
     pub grid_dims: Vec4,
     /// Kielwasser-Textur: Ursprung x/z, Kantenlaenge, aktiv
     pub wake_rect: Vec4,
-    /// eigenes Boot: Position x/z, Vorausrichtung x/z
+    /// eigenes Boot: Position
     pub hull: Vec4,
-    /// halbe Laenge, halbe Breite, aktiv, Bodenhoehe im Boot (Welt-y)
+    /// halbe Laenge, halbe Breite, aktiv, Boden im Boot (Bootskoordinaten)
     pub hull_size: Vec4,
     pub deep: Vec4,
     pub shallow: Vec4,
@@ -136,6 +136,9 @@ pub struct OceanParams {
     pub refl_vp: Mat4,
     /// x = Spiegelung aktiv
     pub refl_info: Vec4,
+    /// Bootsachsen: voraus; oben (w = Oberkante Bordwand ueber dem Bootsursprung)
+    pub hull_fwd: Vec4,
+    pub hull_up: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
@@ -370,7 +373,7 @@ pub fn spawn_ocean(
         grid_dims: dims,
         // Ostsee: dunkel blaugruen; Flachwasser heller, gruenlich; Streulicht tuerkis (linear)
         deep: Vec4::new(0.006, 0.026, 0.034, 1.0),
-        shallow: Vec4::new(0.025, 0.085, 0.075, 1.0),
+        shallow: Vec4::new(0.013, 0.048, 0.040, 1.0),
         sss: Vec4::new(0.012, 0.06, 0.05, 1.0),
         ..default()
     };
@@ -491,17 +494,18 @@ pub fn update_ocean_mesh(
         wake_rect = Vec4::new((w.origin.x as f32 - 0.5) * w.dx, (w.origin.y as f32 - 0.5) * w.dx, w.size(), 1.0);
     }
 
-    let (hull, hull_size) = match boat.single() {
+    let (hull, hull_size, hull_fwd, hull_up) = match boat.single() {
         Ok((btf, b)) => {
             let fwd = btf.rotation * Vec3::NEG_Z;
-            let f2 = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::NEG_Y);
             (
-                Vec4::new(btf.translation.x, btf.translation.z, f2.x, f2.y),
+                btf.translation.extend(0.0),
                 // Boden im Boot ~ 0,1 m ueber der Wasserlinie in Ruhelage
-                Vec4::new(b.size.x * 0.5 - 0.05, b.size.y * 0.5 - 0.05, 1.0, btf.translation.y + 0.1),
+                Vec4::new(b.size.x * 0.5 - 0.05, b.size.y * 0.5 - 0.05, 1.0, 0.1),
+                fwd.extend(0.0),
+                (btf.rotation * Vec3::Y).extend(b.size.y * 0.5),
             )
         }
-        Err(_) => (Vec4::ZERO, Vec4::ZERO),
+        Err(_) => (Vec4::ZERO, Vec4::ZERO, Vec4::ZERO, Vec4::ZERO),
     };
 
     if let Some(m) = materials.get_mut(&surf.material) {
@@ -511,6 +515,8 @@ pub fn update_ocean_mesh(
         p.grid_dims.w = 1.0;
         p.wake_rect = wake_rect;
         p.hull = hull;
+        p.hull_fwd = hull_fwd;
+        p.hull_up = hull_up;
         p.hull_size = hull_size;
         let to = (ocean.wind_from_deg + 180.0).to_radians();
         p.wind = Vec4::new(to.sin(), -to.cos(), 0.0, 0.0);
