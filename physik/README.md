@@ -4,7 +4,7 @@
 
 Schiffsphysik in Rust fuer den Simulator Maritim: Hydrostatik, Seegang, Widerstand, Wind, Stroemung, Flachwasser, Manoevrieren, Antrieb und Kollision. Keine externen Abhaengigkeiten.
 
-Version 0.4.0 (Dezember 2026). Stand, Quellen, Schätzungen und bekannte Mängel: [PHYSIK.md](PHYSIK.md).
+Version 0.4.1 (Dezember 2026). Stand, Quellen, Schätzungen und bekannte Mängel: [PHYSIK.md](PHYSIK.md).
 
 ```bash
 cargo test --release

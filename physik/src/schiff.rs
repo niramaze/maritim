@@ -119,6 +119,8 @@ pub struct Schiff {
     pub anzeige: Anzeige,
     /// externe Kräfte für den nächsten Schritt (Körperrahmen X, Y, N) – z. B. Fender, Schlepper
     pub extern_kraft: (f64, f64, f64),
+    /// Groesste Kiel-Eindringung in den Grund im vorigen Teilschritt (m), um Spruenge zu erkennen
+    grund_e_alt: f64,
 }
 
 impl Schiff {
@@ -288,7 +290,7 @@ impl Schiff {
         } else { None };
         let n_ruder = ruder.len();
         Ok(Self { name, l, b, d, t0, th0, cb, masse, lcg, kg, ixx, iyy, izz: iyy, rho, clarke, mx, my, jz, widerstand, gleit, flosse, aufkimmung, nass: 1.0, stoerungen: 0, wasser_innen: 0.0, raum, oeffnung, schub, ruder, bugstrahl_w, isher, wind_z, segel,
-            v_entwurf, awl: ee.awl, gm, gml, rumpf, zustand: Zustand { delta: vec![0.0; n_ruder], ..Default::default() }, anzeige: Anzeige::default(), extern_kraft: (0.0, 0.0, 0.0) })
+            v_entwurf, awl: ee.awl, gm, gml, rumpf, zustand: Zustand { delta: vec![0.0; n_ruder], ..Default::default() }, anzeige: Anzeige::default(), extern_kraft: (0.0, 0.0, 0.0), grund_e_alt: 0.0 })
     }
 
     pub fn widerstand_bei(&self, v: f64) -> f64 {
@@ -349,6 +351,14 @@ impl Schiff {
         self.schritt_felder(dt, steuer, welt, &Felder { wellen: feld, stroemung, tiefe: None })
     }
 
+    /// Kielpunkte fuer die Grundberuehrung: 7 Punkte laengs (x im Plan), Kielhoehe aus dem naechsten Spant
+    fn kielpunkte(&self) -> Vec<(f64, f64)> {
+        let sp = &self.rumpf.spanten;
+        let (x0, x1) = (sp.first().map(|s| s.x).unwrap_or(0.0), sp.last().map(|s| s.x).unwrap_or(self.l));
+        (0..7).map(|i| { let xp = x0 + (i as f64 + 0.5) / 7.0 * (x1 - x0);
+            (xp, sp.iter().min_by(|a, b| (a.x - xp).abs().total_cmp(&(b.x - xp).abs())).map(|s| s.kiel_z()).unwrap_or(0.0)) }).collect()
+    }
+
     /// Wie `schritt_voll`, zusaetzlich mit Tiefenfeld: Flachwasser nach der Tiefe unter G, Grundberuehrung je Kielpunkt
     /// (7 Punkte laengs, Kielhoehe aus den Spanten). `welt.umgebung.tiefe` wird dann nicht benutzt.
     pub fn schritt_felder(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, felder: &Felder) {
@@ -359,6 +369,18 @@ impl Schiff {
     }
 
     fn teilschritt(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, wellen: Option<&dyn seegang::Wasserflaeche>, stroemfeld: Option<&dyn Stroemungsfeld>, tiefenfeld: Option<&dyn Tiefenfeld>) {
+        // Tief im Grund entsteht nicht durch Bewegung, sondern durch Versetzen, Laden oder einen Sprung im Tiefenfeld:
+        // dann das Schiff ohne Energie bis auf die Grenze anheben (unelastischer Stoss) (sonst schleudert die Grundfeder es heraus)
+        if let Some(feld) = tiefenfeld {
+            let e = self.kielpunkte().iter().map(|&(xp, kz)| { let [pn, po, ph] = self.punkt_erde(xp, 0.0, kz); -ph - feld.tiefe(pn, po) }).fold(f64::MIN, f64::max);
+            // Grenze: dreifache statische Eindringung (Grund traegt dann hoechstens ~3-faches Gewicht, kein Wegschleudern)
+            let k_ges = welt.grund.unwrap_or(kollision::Grund::Sand).steifigkeit() * self.l * self.b * 0.3;
+            let e_lim = 3.0 * self.masse * G / k_ges;
+            // Nur bei einem Sprung (> 0,1 m in einem Teilschritt, d. h. > 5 m/s senkrecht): Hangauffahrt bleibt Physik (Hubarbeit, Reibung)
+            let sprung = e > e_lim && e - self.grund_e_alt.max(0.0) > 0.1;
+            if sprung { self.zustand.zeta -= e - e_lim; self.zustand.w = self.zustand.w.min(0.0); }
+            self.grund_e_alt = if sprung { e_lim } else { e };
+        }
         let rho = self.rho; let (l, b) = (self.l, self.b);
         let z = self.zustand.clone();
         let (c, s) = (z.psi.cos(), z.psi.sin());
@@ -539,16 +561,13 @@ impl Schiff {
         if let Some(feld) = tiefenfeld {
             // Je Kielpunkt eigene Tiefe: der Bug laeuft zuerst auf, das Heck schwimmt noch
             let gr = welt.grund.unwrap_or(kollision::Grund::Sand);
-            let (x0, x1) = (self.rumpf.spanten.first().map(|s| s.x).unwrap_or(0.0), self.rumpf.spanten.last().map(|s| s.x).unwrap_or(l));
-            const NP: usize = 7;
-            for i in 0..NP {
-                let xp = x0 + (i as f64 + 0.5) / NP as f64 * (x1 - x0);
-                let kz = self.rumpf.spanten.iter().min_by(|a, b| (a.x - xp).abs().total_cmp(&(b.x - xp).abs())).map(|s| s.kiel_z()).unwrap_or(0.0);
+            let kp = self.kielpunkte(); let np = kp.len() as f64;
+            for &(xp, kz) in &kp {
                 let [pn, po, ph] = self.punkt_erde(xp, 0.0, kz);
                 let e = -ph - feld.tiefe(pn, po);
                 if e > 0.0 {
                     let vz = z.w + (xp - self.lcg) * z.q;
-                    let (fz, reib) = kollision::grundkraft(gr, e, l * b * 0.3 / NP as f64, vz, (ur * ur + vr * vr).sqrt());
+                    let (fz, reib) = kollision::grundkraft(gr, e, l * b * 0.3 / np, vz, (ur * ur + vr * vr).sqrt());
                     f_grund += fz; m_grund_pitch += fz * (xp - self.lcg);
                     let uu = (ur * ur + vr * vr).sqrt().max(1e-6);
                     xx += reib * ur / uu; yy += reib * vr / uu;
@@ -1096,5 +1115,19 @@ mod tests {
             let ([_, _, gh], _) = s.lage_g(); hmax = hmax.max(gh - (s.kg - s.t0)); }
         println!("aufgesetzt: G max {hmax:.2} m, erwartet etwa {soll:.2} m");
         assert!(hmax < soll + 0.5 && hmax > soll - 0.5 && s.stoerungen == 0);
+    }
+
+    #[test]
+    fn auf_land_versetzt_wird_nicht_geschleudert() {
+        // Meldung Spiel (Szenario bruecke): Motorboot mit zeta 0 auf Land 2,7 m ueber Wasser versetzt -> flog 9 m und stand auf dem Heck.
+        // Erwartung vorher festgelegt: es liegt nach 5 s ruhig auf dem Land (G hoechstens 0,3 m ueber der Endlage, Trimm < 10 Grad).
+        struct Land; impl Tiefenfeld for Land { fn tiefe(&self, _n: f64, _o: f64) -> f64 { -2.7 } }
+        let mut s = Schiff::aus_plan(&plan("motorboot_65").unwrap(), &see()).unwrap(); let w = Umwelt::default();
+        let mut hmax = f64::MIN; let mut tmax = 0f64;
+        for _ in 0..500 { s.schritt_felder(0.01, &Steuer::default(), &w, &Felder { tiefe: Some(&Land), ..Default::default() });
+            let ([_, _, gh], [_, nick, _]) = s.lage_g(); hmax = hmax.max(gh); tmax = tmax.max(nick.abs()); }
+        let ([_, _, gh], _) = s.lage_g();
+        println!("auf Land: G Ende {gh:.2} m, G max {hmax:.2} m, Nicken max {:.1} Grad", tmax.to_degrees());
+        assert!(hmax < gh + 0.3 && tmax < 10f64.to_radians() && s.stoerungen == 0);
     }
 }
