@@ -371,3 +371,58 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod suche {
+    use super::*;
+
+    /// Sucht einen Startpunkt fuer den Auflauf-Test: 3 m Wasser, in Fahrtrichtung binnen 60-150 m
+    /// unter 0,2 m (Strand), ohne Mole/Steg dazwischen. Gibt goto-Werte aus.
+    #[test]
+    #[ignore]
+    fn flache_stelle() {
+        let coast = crate::coast::Coast::load_default().unwrap();
+        let mut gefunden = 0;
+        'aussen: for r in (1500..9000).step_by(100) {
+            for k in 0..72 {
+                let a = k as f32 * 5f32.to_radians();
+                let p = Vec2::new(a.sin(), -a.cos()) * r as f32;
+                let d0 = coast.depth(p.x, p.y);
+                if !(2.5..3.5).contains(&d0) {
+                    continue;
+                }
+                for h in 0..36 {
+                    let kurs = h as f32 * 10f32.to_radians();
+                    let dir = Vec2::new(kurs.sin(), -kurs.cos());
+                    let mut ok = false;
+                    let mut frei = true;
+                    let mut vorher = d0;
+                    for s in 1..30 {
+                        let q = p + dir * (s as f32 * 5.0);
+                        let d = coast.depth(q.x, q.y);
+                        // Strand: gleichmaessig flacher (keine Mauer, keine Mole, kein Kai-Uferstreifen)
+                        if coast.obstacle_push(q).is_some() || coast.walkway_near(q, 8.0) || d > vorher + 0.05 || vorher - d > 0.4 {
+                            frei = false;
+                            break;
+                        }
+                        vorher = d;
+                        if coast.depth(q.x, q.y) < 0.2 && s >= 12 {
+                            ok = true;
+                            break;
+                        }
+                    }
+                    if ok && frei {
+                        let (lat, lon) = crate::geo::local_to_latlon(p.x, p.y);
+                        println!("goto:{lat:.5},{lon:.5},{} (Tiefe {d0:.1}, r {r})", h * 10);
+                        gefunden += 1;
+                        if gefunden >= 3 {
+                            break 'aussen;
+                        }
+                        continue 'aussen;
+                    }
+                }
+            }
+        }
+        assert!(gefunden > 0);
+    }
+}

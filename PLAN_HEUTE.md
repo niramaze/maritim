@@ -228,6 +228,6 @@ Kräne als Fachwerk, Uferkanten mit Steinschüttung, Gras/Büsche am Boden, Wolk
 - Geprüft: Lage Spiel = Physik (Test `lage_wie_physik`), Gesamttest 29 Szenarien ohne Absturz, Fahrtests `crashstopp`, `drehkreis`.
 - Offen:
   - **Pirouette:** Motorboot bei Vollgas + Hartruder dreht auf der Stelle (Ursache laut Physik-Sitzung: Clarke-Rumpfmodell für Gleiter; erster Punkt der nächsten Physik-Runde). Nicht im Spiel kaschieren.
-  - **Auflauf-Test:** braucht festen flachen Startpunkt.
+  - **Auflaufen:** Szenario `auflaufen` (Startpunkt per Test `flache_stelle` aus den Tiefendaten). Boot springt bei 29 kn auf Sand 2 m hoch – Physik kennt nur eine Tiefe fürs ganze Schiff; Tiefenfeld je Punkt bei der Physik-Sitzung angefragt.
   - **Planmaße:** Lotse, Seenotretter, Feuerlöschboot, Segler, Motoryacht weichen stark ab – Entscheidung Nico.
   - **Hauptzweig:** erst nach Nicos Probefahrt umstellen.

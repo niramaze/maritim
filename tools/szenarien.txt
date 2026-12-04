@@ -50,5 +50,5 @@ physik = 1:B;2:B;4:cam:140,0.25,45;6:shot:p_schlepper;6.5:B;6.7:B;7:cam:140,0.22
 # Fahrtests neue Physik (MARITIM_PHYSIK=neu): Werte stehen im log.txt (Zeilen FAHRT)
 crashstopp = 1:W+4;20:shot:cs1_voll;21:S+6;23:shot:cs2_umsteuern;35:shot:cs3_steht;36:quit
 drehkreis = 1:W+4;12:D+40;20:cam:90,0.6,80;30:shot:dk1;45:shot:dk2;55:quit
-# OFFEN (04.12.): Auflauf-Test braucht eine feste flache Stelle mit Kurs aufs Ufer (3 Versuche ohne Grund: Start N, Start 020, Einsatzziel zufaellig)
-auflaufen = 2:J;3:F6;4:goto_target;5:X;6:W+2;7:cam:160,0.2,20;20:shot:af1_anlauf;35:shot:af2_grund;36:quit
+# Auflaufen: Startpunkt aus den Tiefendaten gesucht (Test planphysik::suche::flache_stelle): 2,7 m Wasser, Strand ~70-150 m voraus
+auflaufen = 1:goto:54.38349,10.16500,130;2:W+2;2.5:cam:200,0.25,18;9:shot:af1_anlauf;18:shot:af2_grund;19:quit
