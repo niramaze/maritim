@@ -10,7 +10,7 @@
 //! Daten: (c) OpenStreetMap-Mitwirkende, ODbL 1.0
 
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
@@ -25,22 +25,10 @@ const RING_MAX: i32 = 6; // exakte Distanz bis RING_MAX * BUCKET
 const MAX_DIST: f32 = 1_500.0;
 const OUTSIDE: f32 = -MAX_DIST; // ausserhalb des Rasters: offenes Wasser
 const MESH_STEP: f32 = 30.0; // Gitterweite des Gelaendes (wie Copernicus DEM)
-const DATA_FILE: &str = "assets/coast/kiel.coast";
-const DEPTH_FILE: &str = "assets/coast/kiel.depth";
-/// Feine Landhoehen (Copernicus DEM GLO-30), optional
-const LAND_FILE: &str = "assets/coast/kiel.land";
-/// Kartenlinien (Molen, Stege, Kaimauern) fuer die Kollision
-const CHART_FILE: &str = "assets/coast/kiel.chart";
-/// Satellitenbild (Sentinel-2 cloudless 2016 von EOX, CC BY 4.0), optional
-const SAT_FILE: &str = "assets/coast/kiel_sat.png";
-/// Ausschnitt des Satellitenbilds: Sued, West, Nord, Ost
-const SAT_BBOX: [f64; 4] = [54.30, 10.02, 54.56, 10.42];
-
-fn find_file(file: &str) -> Option<PathBuf> {
-    [PathBuf::from(file), Path::new(env!("CARGO_MANIFEST_DIR")).join(file)]
-        .into_iter()
-        .find(|p| p.exists())
-}
+// Dateien kommen aus der aktiven Region (region.rs): <praefix>.coast (Ufer), .depth (Tiefen),
+// .land (Copernicus DEM GLO-30, optional), .chart (Molen/Stege fuer die Kollision),
+// <praefix>_sat.png (Sentinel-2 cloudless 2016 von EOX, CC BY 4.0, deckt den Regions-Ausschnitt ab)
+use crate::region::region;
 
 /// Hoehenraster von EMODnet (Wassertiefe und Landhoehe, ~70 x 115 m).
 /// Quelle: EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM), CC BY 4.0
@@ -128,10 +116,14 @@ pub struct Coast {
     w: usize,
     h: usize,
     sdf: Vec<f32>,
+    /// vom Startpunkt (Ursprung) aus per Boot erreichbare Wasserzellen (Flutfuellung, mind. 5 m vom Ufer)
+    reach: Vec<bool>,
     /// Echte Tiefen/Hoehen (EMODnet), falls vorhanden
     elev: Option<ElevationGrid>,
     /// Feine Landhoehen (Copernicus 30 m), falls vorhanden
     land: Option<ElevationGrid>,
+    /// Wasserspiegel je Ort (Fluesse mit Gefaelle, <praefix>.pegel), relativ zum Bezug der Region
+    level: Option<ElevationGrid>,
     /// Kuestenlinien in (Ost, Nord) Metern - fuer die Seekarte
     pub coastlines: Vec<Vec<Vec2>>,
     /// Unterwasser-Gefahren (Steine, Wracks, Hindernisse) aus OpenSeaMap
@@ -141,6 +133,23 @@ pub struct Coast {
     /// Strecken a-b mit Radius (Punkt: a == b), Weltkoordinaten (x, z)
     obstacles: Vec<(Vec2, Vec2, f32)>,
     obstacle_buckets: HashMap<(i32, i32), Vec<u32>>,
+    /// Begehbare Flaechen ueber Wasser (Stege, Molen, Buhnen, Kaimauern) - 3D und zu Fuss (walk.rs)
+    pub walkways: Vec<Walkway>,
+    walkway_buckets: HashMap<(i32, i32), Vec<u32>>,
+    /// Als Flaeche erfasste Stege/Plattformen/Kais (geschlossene OSM-Wege): Umriss, Oberkante, Art
+    pub walk_areas: Vec<(Vec<Vec2>, f32, &'static str)>,
+    area_buckets: HashMap<(i32, i32), Vec<u32>>,
+    /// exakter Uferstreifen an Kais und schmalen Landzungen (shore.rs)
+    pub shore: crate::shore::Shore,
+}
+
+/// Steg/Mole als Band entlang einer OSM-Linie: Breite 2 * half, Oberkante deck (m ueber dem Wasser).
+pub struct Walkway {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub half: f32,
+    pub deck: f32,
+    pub kind: &'static str,
 }
 
 /// Gefahrenstelle unter Wasser. Die OSM-Daten enthalten meist keine Tiefe,
@@ -180,25 +189,34 @@ pub fn terrain_height(d: f32) -> f32 {
 
 impl Coast {
     pub fn load_default() -> Result<Self, String> {
-        let find = find_file;
-        let path = find(DATA_FILE)
-            .ok_or_else(|| format!("{DATA_FILE} nicht gefunden (tools/fetch_coast.py ausfuehren)"))?;
+        let r = region();
+        let path = r
+            .find("coast")
+            .ok_or_else(|| format!("{} nicht gefunden (tools/region_bauen.py ausfuehren)", r.file("coast")))?;
         let mut coast = Self::load(&path)?;
-        match find(DEPTH_FILE) {
+        match r.find("depth") {
             Some(p) => match ElevationGrid::load(&p) {
                 Ok(g) => coast.elev = Some(g),
                 Err(e) => eprintln!("Tiefendaten fehlerhaft, nutze Schaetzung: {e}"),
             },
-            None => eprintln!("{DEPTH_FILE} fehlt (tools/fetch_depth.py), nutze geschaetzte Tiefen"),
+            None => eprintln!("{} fehlt, nutze geschaetzte Tiefen", r.file("depth")),
         }
-        if let Some(p) = find(LAND_FILE) {
+        if let Some(p) = r.find("land") {
             match ElevationGrid::load(&p) {
                 Ok(g) => coast.land = Some(g),
                 Err(e) => eprintln!("Landhoehen fehlerhaft: {e}"),
             }
         }
+        if let Some(p) = r.find("pegel") {
+            match ElevationGrid::load(&p) {
+                Ok(g) => coast.level = Some(g),
+                Err(e) => eprintln!("Pegel fehlerhaft: {e}"),
+            }
+        }
         coast.load_hazards();
         coast.load_obstacles();
+        coast.add_shore();
+        coast.compute_reach();
         Ok(coast)
     }
 
@@ -373,13 +391,20 @@ impl Coast {
             min,
             w: gw,
             h: gh,
+            reach: Vec::new(),
             sdf,
             elev: None,
             land: None,
+            level: None,
             coastlines: lines,
             hazards: Vec::new(),
             hazard_buckets: HashMap::new(),
             obstacles: Vec::new(),
+            walkways: Vec::new(),
+            walkway_buckets: HashMap::new(),
+            walk_areas: Vec::new(),
+            area_buckets: HashMap::new(),
+            shore: Default::default(),
             obstacle_buckets: HashMap::new(),
         })
     }
@@ -404,7 +429,7 @@ impl Coast {
     /// Molen/Stege aus kiel.chart und Seezeichen als Kollisionshindernisse.
     fn load_obstacles(&mut self) {
         let mut segs = 0;
-        if let Some(text) = find_file(CHART_FILE).and_then(|p| std::fs::read_to_string(p).ok()) {
+        if let Some(text) = region().find("chart").and_then(|p| std::fs::read_to_string(p).ok()) {
             for line in text.lines() {
                 let f: Vec<&str> = line.split('|').collect();
                 if f.len() < 3 || f[0] != "L" || !matches!(f[1], "pier" | "breakwater" | "groyne" | "quay") {
@@ -419,12 +444,72 @@ impl Coast {
                     })
                     .collect();
                 let r = if f[1] == "breakwater" { 3.0 } else { 1.5 };
+                // Begehbar: Holzsteg 3 m breit, 1 m ueber Wasser; Mole 6 m, 2 m; Buhne 2 m, 0,6 m; Kai 4 m, 1,2 m
+                let (kind, half, deck) = match f[1] {
+                    "breakwater" => ("breakwater", 3.0, 2.0),
+                    "groyne" => ("groyne", 1.0, 0.6),
+                    "quay" => ("quay", 2.0, 1.2),
+                    _ => ("pier", 1.5, 1.0),
+                };
+                // geschlossener Weg = Flaeche (Plattform, breiter Steg): Deck ausfuellen
+                if pts.len() >= 4 && pts[0].distance(pts[pts.len() - 1]) < 0.5 {
+                    let c = pts.iter().copied().sum::<Vec2>() / pts.len() as f32;
+                    let area_deck = deck + self.water_level(c.x, c.y);
+                    self.add_area(pts.clone(), area_deck, kind);
+                }
                 for w in pts.windows(2) {
                     self.add_obstacle(w[0], w[1], r);
+                    let m = (w[0] + w[1]) * 0.5;
+                    let deck = deck + self.water_level(m.x, m.y);
+                    self.add_walkway(Walkway { a: w[0], b: w[1], half, deck, kind });
                     segs += 1;
                 }
             }
         }
+        // Bruecken ueber Wasser: begehbar, Deck zwischen den Gelaendehoehen der Enden, mind. 3 m Durchfahrt
+        let mut bridges = 0;
+        if let Some(text) = region().find("chart").and_then(|p| std::fs::read_to_string(p).ok()) {
+            for line in text.lines() {
+                let f: Vec<&str> = line.splitn(3, '|').collect();
+                if f.len() < 3 || f[0] != "R" {
+                    continue;
+                }
+                let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                let pts: Vec<Vec2> = v
+                    .chunks_exact(2)
+                    .map(|c| {
+                        let (x, z) = geo::latlon_to_local(c[0], c[1]);
+                        Vec2::new(x, z)
+                    })
+                    .collect();
+                if pts.len() < 2 || !pts.iter().any(|p| self.signed_distance(p.x, p.y) < -2.0) {
+                    continue;
+                }
+                let half = match f[1] {
+                    "motorway" | "trunk" => 7.0,
+                    "primary" | "secondary" | "tertiary" => 5.0,
+                    "railway" => 3.5,
+                    "footway" | "path" | "cycleway" | "pedestrian" | "steps" => 1.6,
+                    _ => 3.5,
+                };
+                let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>().max(0.1);
+                let h0 = self.ground_height(pts[0].x, pts[0].y).max(0.0) + 0.4;
+                let h1 = self.ground_height(pts[pts.len() - 1].x, pts[pts.len() - 1].y).max(0.0) + 0.4;
+                let mut run = 0.0;
+                for w in pts.windows(2) {
+                    let len = w[0].distance(w[1]);
+                    let t = (run + len * 0.5) / total;
+                    run += len;
+                    let mid = (w[0] + w[1]) * 0.5;
+                    let over_water = self.signed_distance(mid.x, mid.y) < 0.0;
+                    let deck = h0 + (h1 - h0) * t;
+                    let deck = if over_water { deck.max(self.water_level(mid.x, mid.y) + 3.0) } else { deck };
+                    self.add_walkway(Walkway { a: w[0], b: w[1], half, deck, kind: "bridge" });
+                }
+                bridges += 1;
+            }
+        }
+        self.connect_detached_walkways();
         let mut marks = 0;
         for d in crate::seamarks::load_data() {
             let r = match d.kind.as_str() {
@@ -439,10 +524,309 @@ impl Coast {
             self.add_obstacle(p, p, r);
             marks += 1;
         }
-        println!("Kollision: {segs} Molen-/Stegstuecke, {marks} Seezeichen");
+        println!("Kollision: {segs} Molen-/Stegstuecke, {marks} Seezeichen; {bridges} Bruecken ueber Wasser");
+    }
+
+    /// Stege/Kais ohne Landverbindung (OSM-Luecke, Ponton ohne erfasste Gangway, grobe Kuestenlinie):
+    /// zusammenhaengende Gruppen bilden; beruehrt keine das Ufer, bekommt sie einen Zugangssteg
+    /// vom landnaechsten Punkt zum Ufer (bis 250 m). Molen/Buhnen duerfen frei im Wasser stehen.
+    fn connect_detached_walkways(&mut self) {
+        let n = self.walkways.len();
+        let mut parent: Vec<usize> = (0..n).collect();
+        fn find(p: &mut Vec<usize>, mut i: usize) -> usize {
+            while p[i] != i {
+                p[i] = p[p[i]];
+                i = p[i];
+            }
+            i
+        }
+        let seg_dist = |a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2| -> f32 {
+            let pd = |p: Vec2, a: Vec2, b: Vec2| {
+                let d = b - a;
+                let t = ((p - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                p.distance(a + d * t)
+            };
+            let cross = |o: Vec2, a: Vec2, b: Vec2| (a - o).perp_dot(b - o);
+            let (d1, d2) = (cross(a0, a1, b0), cross(a0, a1, b1));
+            let (d3, d4) = (cross(b0, b1, a0), cross(b0, b1, a1));
+            if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+                return 0.0;
+            }
+            pd(a0, b0, b1).min(pd(a1, b0, b1)).min(pd(b0, a0, a1)).min(pd(b1, a0, a1))
+        };
+        for i in 0..n {
+            let wi = &self.walkways[i];
+            let (lo, hi) = (wi.a.min(wi.b), wi.a.max(wi.b));
+            let (i0, j0) = Self::hazard_key(lo.x - 10.0, lo.y - 10.0);
+            let (i1, j1) = Self::hazard_key(hi.x + 10.0, hi.y + 10.0);
+            let mut cand = Vec::new();
+            for bi in i0..=i1 {
+                for bj in j0..=j1 {
+                    if let Some(l) = self.walkway_buckets.get(&(bi, bj)) {
+                        cand.extend(l.iter().map(|&k| k as usize).filter(|&k| k > i));
+                    }
+                }
+            }
+            cand.sort_unstable();
+            cand.dedup();
+            for k in cand {
+                let wk = &self.walkways[k];
+                if seg_dist(wi.a, wi.b, wk.a, wk.b) < wi.half + wk.half + 1.0 {
+                    let (ra, rb) = (find(&mut parent, i), find(&mut parent, k));
+                    parent[ra] = rb;
+                }
+            }
+        }
+        // je Gruppe: beruehrt sie Land? sonst landnaechster Eckpunkt
+        let mut groups: HashMap<usize, (bool, bool, Vec2, f32)> = HashMap::new();
+        for i in 0..n {
+            let r = find(&mut parent, i);
+            let w = &self.walkways[i];
+            let needs = matches!(w.kind, "pier" | "quay");
+            let land = w.kind == "bridge"
+                || (0..=4).any(|k| {
+                    let p = w.a.lerp(w.b, k as f32 / 4.0);
+                    self.signed_distance(p.x, p.y) > -w.half - 1.0
+                });
+            let e = groups.entry(r).or_insert((false, false, Vec2::ZERO, f32::MIN));
+            e.0 |= land;
+            e.1 |= needs;
+            for p in [w.a, w.b] {
+                let d = self.signed_distance(p.x, p.y);
+                if d > e.3 {
+                    e.2 = p;
+                    e.3 = d;
+                }
+            }
+        }
+        let (mut joined, mut left) = (0, 0);
+        let mut drop = std::collections::HashSet::new();
+        for (root, (land, needs, p, _)) in groups {
+            if land || !needs {
+                continue;
+            }
+            // dem Gradienten der Abstandsfunktion zum Ufer folgen
+            let mut q = p;
+            let mut ok = false;
+            for _ in 0..40 {
+                let d = self.signed_distance(q.x, q.y);
+                if d > 2.0 {
+                    ok = true;
+                    break;
+                }
+                let e = 5.0;
+                let g = Vec2::new(
+                    self.signed_distance(q.x + e, q.y) - self.signed_distance(q.x - e, q.y),
+                    self.signed_distance(q.x, q.y + e) - self.signed_distance(q.x, q.y - e),
+                );
+                if g.length() < 1e-4 {
+                    break;
+                }
+                q += g.normalize() * (-d).max(0.0).mul_add(0.8, 3.0).min(40.0);
+                if q.distance(p) > 250.0 {
+                    break;
+                }
+            }
+            if !ok || q.distance(p) > 250.0 {
+                // flache Abstandsfunktion (Teich, Rand): Ufer ringweise suchen
+                'ring: for r in (5..=250).step_by(5) {
+                    let r = r as f32;
+                    let steps = (r * 0.5).max(16.0) as usize;
+                    for k in 0..steps {
+                        let a = k as f32 / steps as f32 * std::f32::consts::TAU;
+                        let c = p + Vec2::new(a.cos(), a.sin()) * r;
+                        if self.signed_distance(c.x, c.y) > 2.0 && self.ground_height(c.x, c.y) > self.water_level(c.x, c.y) {
+                            q = c;
+                            ok = true;
+                            break 'ring;
+                        }
+                    }
+                }
+            }
+            if ok && q.distance(p) <= 250.0 {
+                let m = (p + q) * 0.5;
+                let deck = 1.0 + self.water_level(m.x, m.y);
+                self.add_obstacle(p, q, 1.0);
+                self.add_walkway(Walkway { a: p, b: q, half: 1.0, deck, kind: "pier" });
+                joined += 1;
+            } else {
+                left += 1;
+                drop.insert(root);
+                if std::env::var("MARITIM_WALK_DEBUG").is_ok() {
+                    let (la, lo) = geo::local_to_latlon(p.x, p.y);
+                    println!("  Steg frei im Wasser: {la:.5}, {lo:.5} (Ufer {:.0} m)", -self.signed_distance(p.x, p.y));
+                }
+            }
+        }
+        // ohne erreichbares Ufer (ausserhalb der Daten): nicht zeichnen statt frei schwebend.
+        // Kleine Plattformen (Leuchtturm, Dalben) bleiben: die stehen wirklich frei im Wasser.
+        let mut ext: HashMap<usize, (Vec2, Vec2)> = HashMap::new();
+        for i in 0..n {
+            let r = find(&mut parent, i);
+            let w = &self.walkways[i];
+            let e = ext.entry(r).or_insert((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)));
+            e.0 = e.0.min(w.a.min(w.b));
+            e.1 = e.1.max(w.a.max(w.b));
+        }
+        drop.retain(|r| ext.get(r).is_some_and(|(lo, hi)| (*hi - *lo).max_element() > 60.0));
+        let mut hidden_pts = Vec::new();
+        for i in 0..n {
+            if drop.contains(&find(&mut parent, i)) {
+                self.walkways[i].half = 0.0;
+                hidden_pts.push(self.walkways[i].a);
+            }
+        }
+        // zugehoerige Flaechen ebenfalls ausblenden
+        for area in &mut self.walk_areas {
+            if hidden_pts.iter().any(|p| p.distance(area.0[0]) < 0.01) {
+                area.2 = "hidden";
+            }
+        }
+        println!("Stege ohne Landverbindung: {joined} mit Zugangssteg verbunden, {left} ohne Ufer ausgeblendet");
     }
 
     /// Eindringen in ein Hindernis: (Richtung nach aussen, Tiefe in m) - das tiefste.
+    fn add_walkway(&mut self, w: Walkway) {
+        let idx = self.walkways.len() as u32;
+        let (lo, hi) = (w.a.min(w.b) - Vec2::splat(w.half), w.a.max(w.b) + Vec2::splat(w.half));
+        let (i0, j0) = Self::hazard_key(lo.x, lo.y);
+        let (i1, j1) = Self::hazard_key(hi.x, hi.y);
+        self.walkways.push(w);
+        if (i1 - i0 + 1) * (j1 - j0 + 1) > 4000 {
+            return;
+        }
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                self.walkway_buckets.entry((i, j)).or_default().push(idx);
+            }
+        }
+    }
+
+    /// Uferstreifen berechnen und begehbar/fest machen (Boote prallen an der Kaimauer ab).
+    fn add_shore(&mut self) {
+        let shore = crate::shore::build(self);
+        for q in &shore.quads {
+            let poly = vec![Vec2::new(q.a.x, q.a.z), Vec2::new(q.b.x, q.b.z), Vec2::new(q.bi.x, q.bi.z), Vec2::new(q.ai.x, q.ai.z)];
+            self.add_area(poly, q.a.y, if q.hard { "shore" } else { "land" });
+            let (a, b) = (Vec2::new(q.a.x, q.a.z), Vec2::new(q.b.x, q.b.z));
+            let m = (a + b) * 0.5;
+            if self.signed_distance(m.x, m.y) < 3.0 {
+                self.add_obstacle(a, b, 1.0);
+            }
+        }
+        self.shore = shore;
+    }
+
+    /// Liegt ein Steg/Kai/eine Mole naeher als r Meter?
+    pub fn walkway_near(&self, p: Vec2, r: f32) -> bool {
+        let (i0, j0) = Self::hazard_key(p.x - r, p.y - r);
+        let (i1, j1) = Self::hazard_key(p.x + r, p.y + r);
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                let Some(list) = self.walkway_buckets.get(&(i, j)) else { continue };
+                for &k in list {
+                    let w = &self.walkways[k as usize];
+                    if w.half <= 0.0 || w.kind == "bridge" {
+                        continue;
+                    }
+                    let ab = w.b - w.a;
+                    let t = if ab.length_squared() > 1e-6 { ((p - w.a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+                    if p.distance(w.a + ab * t) <= r + w.half {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn add_area(&mut self, poly: Vec<Vec2>, deck: f32, kind: &'static str) {
+        let idx = self.walk_areas.len() as u32;
+        let lo = poly.iter().fold(Vec2::splat(f32::MAX), |m, p| m.min(*p));
+        let hi = poly.iter().fold(Vec2::splat(f32::MIN), |m, p| m.max(*p));
+        let (i0, j0) = Self::hazard_key(lo.x, lo.y);
+        let (i1, j1) = Self::hazard_key(hi.x, hi.y);
+        self.walk_areas.push((poly, deck, kind));
+        if (i1 - i0 + 1) * (j1 - j0 + 1) > 4000 {
+            return;
+        }
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                self.area_buckets.entry((i, j)).or_default().push(idx);
+            }
+        }
+    }
+
+    /// Liegt (x, z) auf einer Steg-/Plattformflaeche? Dann deren Oberkante.
+    fn area_deck(&self, p: Vec2) -> Option<f32> {
+        let list = self.area_buckets.get(&Self::hazard_key(p.x, p.y))?;
+        let mut best: Option<f32> = None;
+        for &i in list {
+            let (poly, deck, kind) = &self.walk_areas[i as usize];
+            if *kind == "hidden" {
+                continue;
+            }
+            let mut inside = false;
+            let mut j = poly.len() - 1;
+            for k in 0..poly.len() {
+                let (a, b) = (poly[k], poly[j]);
+                if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                    inside = !inside;
+                }
+                j = k;
+            }
+            if inside {
+                best = Some(best.map_or(*deck, |b: f32| b.max(*deck)));
+            }
+        }
+        best
+    }
+
+    /// Oberkante eines Stegs/einer Mole an der Stelle (x, z), falls dort einer ist.
+    pub fn deck_height(&self, x: f32, z: f32) -> Option<f32> {
+        let p = Vec2::new(x, z);
+        let area = self.area_deck(p);
+        let Some(list) = self.walkway_buckets.get(&Self::hazard_key(x, z)) else {
+            return area;
+        };
+        let mut best: Option<f32> = area;
+        for &i in list {
+            let w = &self.walkways[i as usize];
+            let ab = w.b - w.a;
+            let t = if ab.length_squared() > 1e-6 { ((p - w.a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+            if p.distance(w.a + ab * t) <= w.half {
+                best = Some(best.map_or(w.deck, |b| b.max(w.deck)));
+            }
+        }
+        best
+    }
+
+    /// Hoehe des gezeichneten Gelaendenetzes (30-m-Raster wie spawn_terrain, bilinear). Am Ufer zieht
+    /// das grobe Netz den Hang ueber flaches Wasser - zu Fuss zaehlt, was man sieht (FEHLER.md Nr. 39).
+    pub fn rendered_height(&self, x: f32, z: f32) -> f32 {
+        let fx = ((x - self.min.x) / MESH_STEP).max(0.0);
+        let fz = ((z - self.min.y) / MESH_STEP).max(0.0);
+        let (i, j) = (fx.floor(), fz.floor());
+        let (tx, tz) = (fx - i, fz - j);
+        let g = |i: f32, j: f32| self.ground_height(self.min.x + i * MESH_STEP, self.min.y + j * MESH_STEP);
+        let a = g(i, j) * (1.0 - tx) + g(i + 1.0, j) * tx;
+        let b = g(i, j + 1.0) * (1.0 - tx) + g(i + 1.0, j + 1.0) * tx;
+        a * (1.0 - tz) + b * tz
+    }
+
+    /// Hoehe, auf der man zu Fuss steht (Steg oder Land), None = Wasser.
+    pub fn walk_height(&self, x: f32, z: f32) -> Option<f32> {
+        let deck = self.deck_height(x, z);
+        let shown = self.rendered_height(x, z);
+        // bis 0,5 m Wassertiefe kann man waten (Uferstreifen zwischen Stegende und Land)
+        let lv = self.water_level(x, z);
+        let ground = (self.signed_distance(x, z) > 0.0 || shown > lv - 0.5).then(|| shown.max(lv - 0.5));
+        match (deck, ground) {
+            (Some(d), Some(g)) => Some(d.max(g)),
+            (d, g) => d.or(g),
+        }
+    }
+
     pub fn obstacle_push(&self, p: Vec2) -> Option<(Vec2, f32)> {
         let (ki, kj) = Self::hazard_key(p.x, p.y);
         let mut best: Option<(Vec2, f32)> = None;
@@ -513,15 +897,65 @@ impl Coast {
 
     /// Wassertiefe ueber dem hoechsten harten Punkt (Steine/Wracks eingerechnet).
     pub fn hard_depth(&self, x: f32, z: f32) -> f32 {
-        -self.hard_height(x, z)
+        self.water_level(x, z) - self.hard_height(x, z)
     }
 
     /// Abstand zur Kueste in Metern (positiv = Land), bilinear interpoliert.
+    /// Flutfuellung der Wasserzellen ab dem Startpunkt (Spielursprung).
+    fn compute_reach(&mut self) {
+        let (w, h) = (self.w, self.h);
+        self.reach = vec![false; w * h];
+        let wet = |k: usize, sdf: &[f32]| sdf[k] < -5.0;
+        let i0 = ((0.0 - self.min.x) / CELL).round() as i64;
+        let j0 = ((0.0 - self.min.y) / CELL).round() as i64;
+        if i0 < 0 || j0 < 0 || i0 >= w as i64 || j0 >= h as i64 {
+            return;
+        }
+        // Startzelle: naechste nasse Zelle um den Ursprung
+        let mut start = None;
+        'search: for r in 0..20i64 {
+            for dj in -r..=r {
+                for di in -r..=r {
+                    let (i, j) = (i0 + di, j0 + dj);
+                    if i >= 0 && j >= 0 && i < w as i64 && j < h as i64 && wet(j as usize * w + i as usize, &self.sdf) {
+                        start = Some(j as usize * w + i as usize);
+                        break 'search;
+                    }
+                }
+            }
+        }
+        let Some(k0) = start else {
+            return;
+        };
+        let mut queue = VecDeque::from([k0]);
+        self.reach[k0] = true;
+        while let Some(k) = queue.pop_front() {
+            let (i, j) = (k % w, k / w);
+            for (ok, nk) in [(i > 0, k.wrapping_sub(1)), (i + 1 < w, k + 1), (j > 0, k.wrapping_sub(w)), (j + 1 < h, k + w)] {
+                if ok && !self.reach[nk] && wet(nk, &self.sdf) {
+                    self.reach[nk] = true;
+                    queue.push_back(nk);
+                }
+            }
+        }
+    }
+
+    /// Mit dem Boot vom Startpunkt aus erreichbar (gleiches zusammenhaengendes Gewaesser)?
+    pub fn reachable(&self, x: f32, z: f32) -> bool {
+        let i = ((x - self.min.x) / CELL).round();
+        let j = ((z - self.min.y) / CELL).round();
+        if i < 0.0 || j < 0.0 || i >= self.w as f32 || j >= self.h as f32 || self.reach.is_empty() {
+            return false;
+        }
+        self.reach[j as usize * self.w + i as usize]
+    }
+
     pub fn signed_distance(&self, x: f32, z: f32) -> f32 {
         let fx = (x - self.min.x) / CELL;
         let fz = (z - self.min.y) / CELL;
         if fx < 0.0 || fz < 0.0 || fx >= (self.w - 1) as f32 || fz >= (self.h - 1) as f32 {
-            return OUTSIDE;
+            // ausserhalb der Daten: Meer offen, Binnengewaesser (See/Fluss) von Land umgeben (FEHLER.md Nr. 43)
+            return if region().inland() { MAX_DIST } else { OUTSIDE };
         }
         let (i, j) = (fx as usize, fz as usize);
         let (tx, tz) = (fx - i as f32, fz - j as f32);
@@ -536,29 +970,63 @@ impl Coast {
     /// Die OSM-Kuestenlinie (25 m) bestimmt, wo Land und Wasser ist.
     /// EMODnet (~70-115 m) liefert Tiefe und Hoehe. Weil EMODnet groeber ist,
     /// wird es an der Kueste passend begrenzt: Wasser bleibt unter NN, Land darueber.
+    /// Wasserspiegel an der Stelle (0 = Bezug der Region; Fluesse mit Pegelraster abweichend).
+    pub fn water_level(&self, x: f32, z: f32) -> f32 {
+        self.level.as_ref().and_then(|g| g.sample(x, z)).unwrap_or(0.0)
+    }
+
+    /// Stroemung (m/s, Welt x/z): im Fluss bergab entlang des Pegelgefaelles, Staerke nach Neigung
+    /// (Faktor 3500: 0,5 m/km -> 1,75 m/s, hoechstens 2,5 m/s), zum Ufer hin schwaecher. Ohne Pegel keine.
+    pub fn current(&self, x: f32, z: f32) -> Vec2 {
+        if self.level.is_none() {
+            return Vec2::ZERO;
+        }
+        let d = self.signed_distance(x, z);
+        if d >= 0.0 {
+            return Vec2::ZERO;
+        }
+        let e = 60.0;
+        let gx = (self.water_level(x + e, z) - self.water_level(x - e, z)) / (2.0 * e);
+        let gz = (self.water_level(x, z + e) - self.water_level(x, z - e)) / (2.0 * e);
+        let g = Vec2::new(gx, gz);
+        let slope = g.length();
+        if slope < 1e-6 {
+            return Vec2::ZERO;
+        }
+        let speed = (slope * 3500.0).min(2.5) * smoothstep(0.0, 40.0, -d);
+        -g / slope * speed
+    }
+
     pub fn ground_height(&self, x: f32, z: f32) -> f32 {
         let d = self.signed_distance(x, z);
+        // Tiefen und Uferprofil gelten relativ zum oertlichen Wasserspiegel (Fluss mit Gefaelle)
+        let lv = self.water_level(x, z);
         // an Land: feines Copernicus-Modell bevorzugen
         if d >= 0.0 {
             if let Some(l) = self.land.as_ref().and_then(|g| g.sample(x, z)) {
-                return l.max(land_profile(d));
+                return l.max(lv + land_profile(d));
             }
         }
         match self.elev.as_ref().and_then(|g| g.sample(x, z)) {
-            None => terrain_height(d),
-            Some(e) if d >= 0.0 => e.max(land_profile(d)),
-            Some(e) => e.min(d * 0.02),
+            None => lv + terrain_height(d),
+            Some(e) if d >= 0.0 => e.max(lv + land_profile(d)),
+            Some(e) => lv + e.min(d * 0.02),
         }
     }
 
     /// Wassertiefe bei Normalnull (negativ = Land).
     pub fn depth(&self, x: f32, z: f32) -> f32 {
-        -self.ground_height(x, z)
+        self.water_level(x, z) - self.ground_height(x, z)
     }
 
     /// Wellen werden im Flachwasser und an der Kueste kleiner.
     pub fn wave_factor(&self, x: f32, z: f32) -> f32 {
         smoothstep(0.3, 6.0, self.depth(x, z))
+    }
+
+    /// Raster fuer den Wasser-Shader: Ursprung, Breite, Hoehe, Zellgroesse.
+    pub fn grid_info(&self) -> (Vec2, usize, usize, f32) {
+        (self.min, self.w, self.h, CELL)
     }
 
     pub fn extent(&self) -> Vec2 {
@@ -568,19 +1036,16 @@ impl Coast {
 
 /// Wasseroberflaeche inklusive Kuesteneinfluss (fuer Physik und Grafik).
 pub fn water_height(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
-    ocean.height(x, z) * coast.wave_factor(x, z)
+    coast.water_level(x, z) + ocean.height(x, z) * coast.wave_factor(x, z)
+}
+
+/// Wie `water_height`, aber ohne die Bug-/Heckwellen-Simulation (fuer Schiffe, die selbst Quelle sind).
+pub fn water_height_base(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
+    coast.water_level(x, z) + ocean.base_height(x, z) * coast.wave_factor(x, z)
 }
 
 pub fn water_vertical_velocity(ocean: &Ocean, coast: &Coast, x: f32, z: f32) -> f32 {
     ocean.vertical_velocity(x, z) * coast.wave_factor(x, z)
-}
-
-/// Farbe fuer Wasser je nach Tiefe (linear RGBA fuer Vertex-Farben).
-pub fn water_color(depth: f32) -> [f32; 4] {
-    let shallow = Vec3::new(0.10, 0.34, 0.34);
-    let deep = Vec3::new(0.03, 0.15, 0.23);
-    let c = shallow.lerp(deep, smoothstep(0.0, 10.0, depth));
-    Color::srgb(c.x, c.y, c.z).to_linear().to_f32_array()
 }
 
 fn land_color(h: f32) -> [f32; 4] {
@@ -600,10 +1065,12 @@ fn land_color(h: f32) -> [f32; 4] {
 
 /// Satellitenbild laden und Mipmaps erzeugen (sonst flimmert es in der Ferne).
 fn load_satellite() -> Option<Image> {
-    let path = find_file(SAT_FILE)?;
+    let path = region().find("sat")?;
     let started = std::time::Instant::now();
-    // nur noch fuer die Ferne (nah: Luftbilder) - halbe Groesse spart ~30 MB Grafikspeicher
-    let img = load_png_mipmapped(&path, 1400)?;
+    // fuer die Ferne (nah: Luftbilder). Volle Groesse 2600 x 2900 (~40 MB mit Mipmaps);
+    // Laptop: halbe Groesse (FEHLER.md Nr. 28), einstellbar mit MARITIM_SATELLIT=1400
+    let max_px: u32 = std::env::var("MARITIM_SATELLIT").ok().and_then(|v| v.parse().ok()).unwrap_or(4096);
+    let img = load_png_mipmapped(&path, max_px)?;
     println!(
         "Satellitenbild {}x{} geladen in {:.2} s",
         img.width(),
@@ -692,10 +1159,9 @@ struct DopTile {
     z1: f32,
 }
 
-const DOP_INDEX: &str = "assets/dop/kacheln.txt";
 
 fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
-    let Some(index) = find_file(DOP_INDEX) else {
+    let Some(index) = region().find("dop") else {
         return Vec::new();
     };
     let Ok(text) = std::fs::read_to_string(&index) else {
@@ -703,12 +1169,12 @@ fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
     };
     let dir = index.parent().map(Path::to_path_buf).unwrap_or_default();
     let started = std::time::Instant::now();
-    // Grafikspeicher (FEHLER.md Nr. 28): 512 px je 2-km-Kachel (~4 m/Pixel) als Standard,
-    // MARITIM_LUFTBILD=1024 fuer volle Schaerfe auf Rechnern mit eigener Grafikkarte
+    // Grafikspeicher (FEHLER.md Nr. 28/32): Standard 1024 px je 2-km-Kachel (~2 m/Pixel, Linux-PC
+    // mit RTX 5060: ~1,5 GB Grafikspeicher gesamt); MARITIM_LUFTBILD=512 fuer schwache Rechner
     let max_px: u32 = std::env::var("MARITIM_LUFTBILD")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(512)
+        .unwrap_or(1024)
         .clamp(128, 1024);
     let mut tiles = Vec::new();
     for line in text.lines().filter(|l| !l.starts_with('#')) {
@@ -745,7 +1211,9 @@ fn load_dop_tiles(images: &mut Assets<Image>) -> Vec<DopTile> {
 }
 
 /// Einfache Mipmap-Kette (2x2-Mittelwert) fuer ein RGBA8-Bild.
-fn add_mipmaps(img: &mut Image) {
+/// Mipmaps fuer RGBA8-Bilder (auch fuer selbst erzeugte Texturen: Fenster, Planken - ohne sie
+/// flimmern sie in der Ferne und wirken grau).
+pub fn add_mipmaps(img: &mut Image) {
     let (mut w, mut h) = (img.width() as usize, img.height() as usize);
     let Some(data) = img.data.as_mut() else {
         return;
@@ -784,7 +1252,7 @@ pub fn spawn_terrain(
     mut images: ResMut<Assets<Image>>,
 ) {
     let satellite = load_satellite().map(|i| images.add(i));
-    let [s_lat, w_lon, n_lat, e_lon] = SAT_BBOX;
+    let [s_lat, w_lon, n_lat, e_lon] = region().bbox;
     let sat_uv = |x: f32, z: f32| {
         let (lat, lon) = geo::local_to_latlon(x, z);
         [
@@ -880,7 +1348,7 @@ pub fn spawn_terrain(
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(materials.add(StandardMaterial {
                 // Luftbilder sind heller als das Satellitenmosaik: kaum aufhellen
-                base_color: Color::srgb(1.05, 1.05, 1.05),
+                base_color: Color::srgb(0.95, 0.95, 0.95),
                 base_color_texture: Some(tile.image.clone()),
                 perceptual_roughness: 0.95,
                 ..default()
@@ -899,12 +1367,89 @@ pub fn spawn_terrain(
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(materials.add(StandardMaterial {
-            // Satellitenbilder sind eher dunkel: leicht aufhellen
-            base_color: if satellite.is_some() { Color::srgb(1.35, 1.35, 1.3) } else { Color::WHITE },
+            // Sentinel-2 cloudless ist an Land etwa halb so hell wie die DOP-Luftbilder (gemessen 26.11.)
+            base_color: if satellite.is_some() { Color::srgb(1.75, 1.75, 1.7) } else { Color::WHITE },
             base_color_texture: satellite,
             perceptual_roughness: 0.95,
             ..default()
         })),
         Transform::default(),
     ));
+}
+
+/// Ferne rund um die Region (Copernicus ~90 m + Satellitenbild, tools/region_bauen.py): grobes Gelaende
+/// bis 20 km hinter den Rand, damit die Welt nicht am Ausschnitt aufhoert. Quadrate, die ganz im
+/// Hauptgelaende liegen, werden weggelassen; am Rand ueberlappen beide (Ferne 1 m tiefer, kein Spalt).
+pub fn spawn_far_terrain(
+    mut commands: Commands,
+    coast: Res<Coast>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let r = region();
+    let Some(grid) = r.find("fern").and_then(|p| ElevationGrid::load(&p).map_err(|e| eprintln!("Ferne: {e}")).ok())
+    else {
+        return;
+    };
+    let started = std::time::Instant::now();
+    let image = r.find("fern_sat").and_then(|p| load_png_mipmapped(&p, 4096)).map(|i| images.add(i));
+    let (w, h) = (grid.w, grid.h);
+    // Hauptgelaende (etwas verkleinert): dort keine Ferne
+    let inner_min = coast.min + Vec2::splat(grid.dx.abs().max(grid.dz.abs()));
+    let inner_max = coast.min + coast.extent() - Vec2::splat(grid.dx.abs().max(grid.dz.abs()));
+    let at = |i: usize, j: usize| -> Vec3 {
+        let v = grid.vals[j * w + i];
+        let y = if v.is_finite() { v.max(-3.0) } else { -3.0 } - 1.0;
+        Vec3::new(grid.x0 + i as f32 * grid.dx, y, grid.z0 + j as f32 * grid.dz)
+    };
+    let mut pos = Vec::with_capacity(w * h);
+    let mut nrm = Vec::with_capacity(w * h);
+    let mut uv = Vec::with_capacity(w * h);
+    for j in 0..h {
+        for i in 0..w {
+            let p = at(i, j);
+            let l = at(i.saturating_sub(1), j);
+            let rr = at((i + 1).min(w - 1), j);
+            let u = at(i, j.saturating_sub(1));
+            let d = at(i, (j + 1).min(h - 1));
+            let n = (d - u).cross(rr - l).normalize_or(Vec3::Y);
+            pos.push(p.to_array());
+            nrm.push(if n.y < 0.0 { (-n).to_array() } else { n.to_array() });
+            uv.push([(i as f32 + 0.5) / w as f32, (j as f32 + 0.5) / h as f32]);
+        }
+    }
+    let mut idx = Vec::with_capacity(w * h * 6);
+    for j in 0..h - 1 {
+        for i in 0..w - 1 {
+            let a = at(i, j);
+            let d = at(i + 1, j + 1);
+            let (lo, hi) = (a.xz().min(d.xz()), a.xz().max(d.xz()));
+            if lo.x >= inner_min.x && hi.x <= inner_max.x && lo.y >= inner_min.y && hi.y <= inner_max.y {
+                continue;
+            }
+            let a = (j * w + i) as u32;
+            let b = a + 1;
+            let c = a + w as u32;
+            let d = c + 1;
+            idx.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+    let n_tris = idx.len() / 3;
+    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nrm)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(idx));
+    commands.spawn((
+        Mesh3d(meshes.add(mesh)),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: if image.is_some() { Color::srgb(1.75, 1.75, 1.7) } else { Color::srgb(0.45, 0.55, 0.35) },
+            base_color_texture: image,
+            perceptual_roughness: 0.95,
+            ..default()
+        })),
+        Transform::default(),
+    ));
+    println!("Ferne {w} x {h}, {n_tris} Dreiecke in {:.2} s", started.elapsed().as_secs_f32());
 }

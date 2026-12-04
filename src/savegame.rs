@@ -39,6 +39,11 @@ pub fn spawn_toast(mut commands: Commands) {
     ));
 }
 
+/// Kurze Meldung unten in der Mitte (auch fuer andere Module, z. B. walk.rs).
+pub fn show_toast(toast: &mut Query<(&mut Text, &mut Node, &mut Toast)>, now: f32, msg: String) {
+    show(toast, now, msg);
+}
+
 fn show(toast: &mut Query<(&mut Text, &mut Node, &mut Toast)>, now: f32, msg: String) {
     if let Ok((mut t, mut n, mut toast)) = toast.single_mut() {
         t.0 = msg;

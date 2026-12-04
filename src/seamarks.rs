@@ -10,7 +10,6 @@
 
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
-use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
@@ -21,7 +20,7 @@ use crate::daynight::DayTime;
 use crate::geo;
 use crate::ocean::Ocean;
 
-const FILE: &str = "assets/coast/kiel.seamarks";
+
 const SEGMENTS: usize = 16;
 const MAX_PIECE: f32 = 0.2; // Profil wird fein unterteilt, damit Farbbaender sauber sind
 
@@ -105,11 +104,9 @@ const LAMP_MIN_ANGULAR: f32 = 0.006;
 // ---------------------------------------------------------------------------
 
 fn load() -> Vec<Data> {
-    let path = [PathBuf::from(FILE), Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE)]
-        .into_iter()
-        .find(|p| p.exists());
+    let path = crate::region::region().find("seamarks");
     let Some(path) = path else {
-        eprintln!("{FILE} fehlt (tools/fetch_seamarks.py ausfuehren), keine Seezeichen");
+        eprintln!("{} fehlt, keine Seezeichen", crate::region::region().file("seamarks"));
         return Vec::new();
     };
     let Ok(text) = std::fs::read_to_string(&path) else {
@@ -405,6 +402,14 @@ pub fn spawn_seamarks(
         double_sided: true,
         ..default()
     });
+    // Laternenhaus der Leuchttuerme: getoentes Glas, damit das Feuer darin sichtbar bleibt
+    let lantern_glass = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.6, 0.75, 0.8, 0.25),
+        perceptual_roughness: 0.05,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        ..default()
+    });
     let lamp_mesh = meshes.add(Sphere::new(0.25));
     let mut lamp_mats: HashMap<String, Handle<StandardMaterial>> = HashMap::new();
     let mut plain_mats: HashMap<String, Handle<StandardMaterial>> = HashMap::new();
@@ -452,7 +457,12 @@ pub fn spawn_seamarks(
                 _ => (3.5, 0.12, 0.12),
             };
             let height = ground.max(0.0) + above - ground;
-            let profile = vec![v(0.0, 0.0), v(r0, 0.0), v(r1, height), v(0.0, height)];
+            // Turm leicht konkav (Leuchtturm), Sockel etwas breiter
+            let profile = if above >= 18.0 {
+                vec![v(0.0, 0.0), v(r0 * 1.15, 0.0), v(r0 * 1.15, 1.2), v(r0, 1.4), v((r0 + r1) * 0.5 - 0.1, height * 0.55), v(r1, height), v(0.0, height)]
+            } else {
+                vec![v(0.0, 0.0), v(r0, 0.0), v(r1, height), v(0.0, height)]
+            };
             (meshes.add(lathe(&profile, &colours, vertical)), ground, height, false)
         };
 
@@ -473,6 +483,38 @@ pub fn spawn_seamarks(
                 }
             }
 
+            // Leuchtturm: Galerie mit Umgang, Laternenhaus (dunkle Verglasung), Kuppel
+            let tower_r = if top >= 18.0 && !floating {
+                let r1 = if d.light_colour.is_empty() { 1.2 } else { 1.8 };
+                let grey = colour_rgb("grey");
+                let dark = Vec3::new(0.08, 0.1, 0.12);
+                let dome = colour_rgb("red");
+                let parts = [
+                    (vec![v(0.0, 0.0), v(r1 + 0.9, 0.0), v(r1 + 0.9, 0.35), v(0.0, 0.35)], grey, 0.0, false),
+                    (vec![v(r1 * 0.75, 0.0), v(r1 * 0.7, 2.6)], dark, 0.35, true),
+                    (vec![v(0.0, 0.0), v(r1 * 0.85, 0.0), v(r1 * 0.55, 1.0), v(r1 * 0.15, 1.6), v(0.0, 1.9)], dome, 2.95, false),
+                ];
+                for (prof, c, dy, glass) in parts {
+                    p.spawn((
+                        Mesh3d(meshes.add(lathe(&prof, &[c], false))),
+                        MeshMaterial3d(if glass { lantern_glass.clone() } else { painted.clone() }),
+                        Transform::from_xyz(0.0, top + dy, 0.0),
+                    ));
+                }
+                // Gelaender um die Galerie
+                let rail = meshes.add(Cylinder::new(0.04, 1.0));
+                for k in 0..16 {
+                    let a = k as f32 / 16.0 * TAU;
+                    p.spawn((
+                        Mesh3d(rail.clone()),
+                        MeshMaterial3d(painted.clone()),
+                        Transform::from_xyz((r1 + 0.8) * a.cos(), top + 0.85, (r1 + 0.8) * a.sin()),
+                    ));
+                }
+                Some(r1)
+            } else {
+                None
+            };
             // Topzeichen
             let mut lamp_y = top + 0.3;
             let top_colour = match d.kind.as_str() {
@@ -502,6 +544,9 @@ pub fn spawn_seamarks(
                     ));
                 }
                 lamp_y = top + 1.1;
+            }
+            if tower_r.is_some() {
+                lamp_y = top + 1.6; // im Laternenhaus
             }
 
             // Leuchtfeuer
@@ -582,7 +627,7 @@ pub fn spawn_seamarks(
 /// ausserhalb aller Sektoren ist das Feuer dunkel. Laeuft nach blink_lamps.
 #[allow(clippy::type_complexity)]
 pub fn sector_lamps(
-    camera: Query<&GlobalTransform, With<Camera3d>>,
+    camera: Query<&GlobalTransform, With<crate::camera::ChaseCam>>,
     mut lamps: Query<(
         &GlobalTransform,
         &SectorLamp,
@@ -621,11 +666,12 @@ pub fn sector_lamps(
 
 /// Tonnen folgen der Welle (Hoehe und Neigung).
 pub fn float_buoys(ocean: Res<Ocean>, coast: Res<Coast>, mut q: Query<&mut Transform, With<Floating>>) {
+    let _t = crate::profil::span("tonnen");
     for mut tf in &mut q {
         let (x, z) = (tf.translation.x, tf.translation.z);
         let f = coast.wave_factor(x, z);
         let (h, gx, gz) = ocean.height_and_gradient(x, z);
-        tf.translation.y = h * f;
+        tf.translation.y = coast.water_level(x, z) + h * f;
         let n = Vec3::new(-gx * f * 0.7, 1.0, -gz * f * 0.7).normalize();
         tf.rotation = Quat::from_rotation_arc(Vec3::Y, n);
     }
@@ -677,7 +723,7 @@ pub fn blink_lamps(time: Res<Time>, daytime: Res<DayTime>, mut q: Query<(&Lamp, 
 }
 
 pub fn scale_lamps(
-    camera: Query<&GlobalTransform, With<Camera3d>>,
+    camera: Query<&GlobalTransform, With<crate::camera::ChaseCam>>,
     mut lamps: Query<(&GlobalTransform, &mut Transform, &Lamp)>,
 ) {
     let Ok(cam) = camera.single() else {

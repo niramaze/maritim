@@ -5,6 +5,54 @@ nichts als fertig melden ohne Autotest mit Bildschirmfotos. Nie zwei Builds glei
 **Nicht festbeißen:** Kommt ein Punkt nach 2–3 ernsthaften Versuchen nicht weiter, wird er hier als „offen“ notiert
 (mit Grund) und der nächste Punkt begonnen.
 
+## Plan 26.11.2026 (Linux-PC, Nico weg bis ca. 15:00 – durcharbeiten ohne Pause)
+
+Rechner jetzt: 32 GB RAM, 12 Kerne, RTX 5060 (8 GB). Build in Distrobox `devbox` (~2,5 min voll, Sekunden inkrementell).
+Ablauf je Punkt: kurz planen + Risiken → bauen → `cargo test` → passende Autotest-Szenarien → Fotos ansehen →
+FEHLER.md bei Fehlern → Commit. Nach 2–3 Fehlversuchen: als „offen“ notieren, nächster Punkt.
+
+| Zeit (ca.) | Punkt | Risiken |
+|---|---|---|
+| 09:00 | 0. Aufräumen: FEHLER-Regeln auf Linux anpassen, IDEEN.md abhaken (Nachtpalette, Kompass/Echolot sind fertig) | – |
+| 09:15 | 1. Instrumententafel höher (verdeckt Horizont in der Ego-Ansicht) | Überdeckung mit HUD oben links |
+| 09:30 | 2. **Plotter-Menü** im Steuerstand, mit der Maus bedienbar (Zoom +/−, Norden/Kurs oben, Modus Karte/Radar) | Mauskoordinaten auf 3D-Bildschirm abbilden (Raycast auf Plotter-Fläche); Konflikt mit Kamera-Drehen per Maus |
+| 10:30 | 3. Grafik-Budget lockern ✔ (09:01: 109 547 Bäume, Satellit voll, Schatten 2,5 km; 1,95 GB, 60 fps) | – |
+| 11:00 | 4. Himmel: physikalische Atmosphäre ✔ (09:05) – Sterne/Mond später | – |
+
+**Neu von Nico (09:05): ganz Europa befahrbar** – alle Gewässer, die man befahren kann (Meer + Seen ab
+Türlersee-Größe ≈ 0,5 km², Flüsse/Kanäle), mit Umgebung, Häfen, Stegen, Marinas; Gefühl „es geht weiter“.
+Das wird der Hauptblock für den Rest des Tages (wichtiger als Stadtlicht/Kaimauern/Ozean):
+
+| Schritt | Inhalt | Risiken |
+|---|---|---|
+| E1 ✔ 09:10 | **Regionen im Spiel:** `src/region.rs`, `assets/regions/<name>/region.txt` (Ausschnitt, Ursprung, Wasserspiegel, Dateien); `MARITIM_REGION=...`; Kiel läuft unverändert weiter | überall feste `kiel.*`-Pfade → per Grep alle finden; Autotest Kiel komplett |
+| E2 ✔ 09:35 | **Ein Werkzeug baut jede Region:** `tools/region_bauen.py <name> <süd> <west> <nord> <ost>` – Ufer (OSM Küste + Seeflächen inkl. Multipolygone, richtig orientiert), Gelände (Copernicus 30 m, mehrere Kacheln, relativ zum Seespiegel), Häfen/Stege/Molen/Marinas, Seezeichen, Gebäude/Landnutzung, Satellitenbild (PNG direkt) | Overpass braucht User-Agent (sonst 406); Multipolygone zusammensetzen; COG mit mehreren Kacheln; nur Standardbibliothek (kein numpy) |
+| E3 ✔ 10:05 | **Test Türlersee** (kleinste Größe, 643 m ü. M.), dann **Zürichsee** (echte Tiefen vorhanden) | Wasserspiegel ≠ 0; Seetiefe ohne Daten → Schätzung aus Uferabstand |
+| E4 ✔ 09:33 (Seen; Küste = beliebiger Klick ins Meer) | **Europa-Katalog:** alle Seen ≥ 0,5 km² (HydroLAKES, CC BY 4.0) + Häfen/Marinas (OSM) als Liste und auf der Europa-Karte | große Dateien → vorher Größe prüfen, nur Europa ausschneiden |
+| E5 ✔ 09:54 | **Region wählen im Spiel:** auf der Europa-Karte anklicken → Region wird (falls nötig) erzeugt und geladen | Neuaufbau der Welt → einfachster sicherer Weg: Spiel startet sich mit neuer Region neu |
+| E6 ✔ 10:15 | **„Es geht weiter“:** Gelände-Rand größer als das Fahrgebiet, grobe Ferne bis zum Horizont, Atmosphäre/Dunst | Grafikspeicher (messen) |
+| E7 ✔ 10:25 (Stege/Molen/Kais in 3D + Laufen; Gebäude noch ohne Kollision) | **Begehbar (Nico, 09:15):** zu Fuß aussteigen (Taste G), auf Stegen/Piers/Kais/Land laufen (Ego-Ansicht, WASD + Maus), wieder einsteigen | Bodenhöhe = Gelände bzw. Stegfläche; Kollision mit Gebäuden; Kamera-/Steuerungsumschaltung |
+
+**Danach (Nico, 09:15): genaue 3D-Modelle** statt Klötzen – Häuser (Dachformen aus OSM `roof:shape`, Fenster,
+Stockwerke), Hafenkräne, Schiffe (Rumpfform aus Spanten, Aufbauten, Details), Tonnen, Leuchttürme, Stege mit Pfählen.
+Reihenfolge: Schiffe (sieht man immer) → Häuser am Ufer → Kräne/Hafen → Rest.
+✔ 10:12 Schiffe · ✔ 10:15 Motorboot · ✔ 10:23 Häuser (Fenster, Satteldächer, Kollision zu Fuß) · ✔ 10:32 Kräne (OSM man_made=crane)
+✔ 10:27 Stege (Planken/Pfähle) · ✔ 10:30 Leuchttürme · ✔ 10:31 Bäume · ✔ 10:35 Nachtlichter (Häuser/Schiffe) · ✔ 10:38 Helligkeitsnaht · ✔ 10:40 FEHLER 40 · ✔ 10:43 Brücken · ✔ 10:48 Sterne + Mond
+
+**Rest bis 15:00 (Plan 10:50):**
+| Zeit | Punkt | Risiken |
+|---|---|---|
+| 10:50 ✔ 10:53 | O1 Ozean: Bug- und Heckwelle, Schaumspur hinter dem Schiff | Shader/Mesh-Kosten; nur nahe Kamera |
+| 11:40 ✔ 11:05 | V1 Verkehr + Aufträge in allen Regionen (OSM-Fährlinien, Anleger/Orte als Ziele) | Routen über Land → nur Stücke im Wasser |
+| 12:30 ✔ 11:00 | F1 Fernglas (Taste Z, Zoom am Steuerstand und zu Fuß) | – |
+| 12:45 ✔ 11:05 | W1 Wetter: Nebel (Sichtweite) und Regen | Partikelzahl/VRAM |
+| 13:45 | puffer / Fehler aus den Tests |  |
+| 14:30 ✔ 14:24 | R1 Release-Build + Startskript `starten.sh` ohne Distrobox-Wissen | Release-Build dauert (nicht parallel zu Debug-Build) |
+| 14:45 | Aufräumen, alle Tests, „Stand 15:00“ | – |
+✔ 11:25 **Flüsse mit Gefälle** (Pegelraster je Region, `--pegel`, Test Mittelrhein/Loreley). ✔ Strömung (aus dem Pegelgefälle, im HUD), ✔ Flüsse auf der Europa-Karte anwählbar. Offen: Schleusen/Staustufen (Pegelsprünge). Früher: (Rhein, Elbe, NOK mit Schleusen) – braucht Wasserspiegel je Abschnitt statt einem pro Region.
+
+Danach / falls Zeit übrig: Maßstabsabhängige Detailstufen, Wetter (Nebel/Regen), Zürichsee-Umbau (REGIONEN.md).
+
 ## Phase A – Stand zum Laufen bringen (höchste Priorität)
 1. Build fertig (läuft mit `-j 2`); stürzt rustc wieder ab → Debug-Infos der Abhängigkeiten aus (Regel 18).
 2. Kompilierfehler im eigenen Code beheben.
@@ -109,11 +157,68 @@ und in Git; die letzte kleine, nicht mehr testbare Änderung habe ich zurückgen
 - Zürichsee: Seetiefen sind fertig umgerechnet, der Umbau auf mehrere Regionen ist in [REGIONEN.md](REGIONEN.md)
   geplant (Ufer als Seeflächen, Wasserspiegel 406 m, Binnensee-Wellen).
 - Plotter-Menü (mit der Maus am Bildschirm im Steuerstand bedienbar).
-- Bugstrahlruder großer Schiffe evtl. etwas stärker; Luftbilder volle Schärfe nur mit `MARITIM_LUFTBILD=1024`
-  (dieser PC hat zu wenig Grafikspeicher dafür).
+- Bugstrahlruder großer Schiffe evtl. etwas stärker.
+- **26.11. Umzug auf Linux erledigt:** Build in Distrobox `devbox` (Bazzite ohne Dev-Header), 4 Tests grün,
+  Autotest 13/13 ohne Fehler auf RTX 5060 (Vulkan). Luftbilder jetzt standardmäßig 1024 px (~1,5 GB Grafikspeicher).
 - Fehlerprotokoll: 29 Einträge, 27 Regeln ([FEHLER.md](FEHLER.md)).
 
 **Starten:** `.\starten.ps1` im Ordner `maritim` (der Build ist aktuell, startet in Sekunden).
 
 ## Zum Schluss (vor 22:00)
 - Alles committen, kurze Zusammenfassung in diese Datei („Ergebnis heute“), Spiel nicht laufen lassen.
+
+
+## Stand 15:00 (26.11.2026) – für Nico
+
+**Alles getestet und in Git** (git status sauber): `cargo test` 5/5 grün, `tools/autotest.sh` 25/25 Szenarien
+ohne Fehler, alle mit Fotos (welt, europa, route, nacht, alarm, kueste, auftrag, schiffe, einsatz, kollision, radar,
+bugstrahl, spielstand, plotter, ziel, laufen, modelle, steg, leuchtturm, bruecke, himmel, welle, fernglas, wetter, rhein).
+Grafik: ~2,2 GB von 8 GB, 60 Bilder/s (Kiel und Zürichsee).
+
+**Starten:** `./starten.sh` (schnelle Version, gebaut und getestet 14:24, 60 Bilder/s; baut bei Codeänderungen selbst neu), Region wählen auf der
+Europa-Karte (K, herauszoomen, Ziel anklicken, Enter) oder `MARITIM_REGION=zuerichsee ./starten.sh`.
+
+**Neu heute (Tasten):**
+- Ganz Europa befahrbar: 37 579 Seen ab Türlersee-Größe, jede Küstenstelle, Flüsse/Kanäle (mit Gefälle und Strömung);
+  fehlende Regionen werden aus offenen Daten gebaut (einige Minuten). Fertig gebaut: Kiel, Türlersee, Zürichsee,
+  Plöner See, Mittelrhein (Loreley). Rundherum 20 km Landschaft bis zum Horizont.
+- Zu Fuß (G): aussteigen, auf Stegen/Molen/Kais/Brücken/Land laufen, Häuser sind fest. Fernglas (Z). Wetter (Y).
+- Genauere 3D-Modelle: Schiffe (glatte Rümpfe, Fenster, Reling, Container), Motorboot, Häuser (Fenster, Satteldächer),
+  Kräne, Holzstege mit Pfählen, Leuchttürme, Brücken, Bäume; neue Typen Raddampfer, Kursschiff, Motoryacht, Fischkutter.
+- Himmel: physikalische Atmosphäre, Sterne, Mond mit Phase; nachts leuchten Fenster in Häusern und auf Schiffen.
+- Bug-/Heckwelle mit Schaumspur; Plotter am Steuerstand mit der Maus bedienbar.
+- Verkehr und Aufträge in jeder Region (passend zum Gewässer).
+
+**Offen / nächste Schritte:** Schleusen und Staustufen (Pegelsprünge); Gezeiten; Wolken; Brücken mit Bögen/Hängeseilen;
+Gebäudeformen über Satteldach hinaus (Walm-, Flachdach mit Aufbauten, Kirchtürme); Kopfbewegung in der Ego-Ansicht;
+UKW-Funk; Ausbildungsmodus. Fehlerprotokoll: FEHLER.md Nr. 33–43 heute (alle behoben).
+
+## Stand 11:15 (26.11.) – Nutzungslimit erreicht, Arbeit hier unterbrochen
+Fertig und getestet (alles committet): Umzug Linux, Plotter-Menü, Grafik ausgereizt, Atmosphäre, E1–E7 (Regionen,
+region_bauen.py, Europa-Katalog 37 579 Seen, Zielwahl auf der Karte, Ferne, begehbar), 3D-Modelle (Schiffe, Motorboot,
+Häuser, Kräne, Stege, Leuchttürme, Bäume, Brücken), Nachtlichter, Sterne/Mond, Bug-/Heckwelle, Verkehr+Aufträge überall,
+Fernglas (Z), Wetter (Y), Flüsse mit Pegel und Strömung (Loreley), neue Schiffstypen Raddampfer/Kursschiff/Motoryacht/
+Fischkutter (Rechentests grün; Fotos noch nicht angesehen).
+Offen: Fotos der neuen Schiffstypen prüfen, passender Verkehr je Gewässer (Raddampfer auf Seen, Binnenschiffe auf
+Flüssen), Schleusen/Staustufen, Release-Build + Startskript, kompletter Autotest-Durchlauf.
+
+## Stand Abend 26.11. – Grafik-Runde „wie ein Foto“ (Nicos Auftrag nach dem Probespielen)
+
+Nico: „Steg steht mitten im Wasser ohne Verbindung zum Land“ und „sieht noch aus wie Roblox“.
+
+Erledigt (je mit Testfotos, alle 25 Szenarien grün, 60 fps im Release-Build):
+- Stege: Flächen-Stege (Plattformen) werden ausgefüllt statt als Rahmen gezeichnet; Stege ohne
+  Landverbindung bekommen einen Zugangssteg zum nächsten Ufer, lange Stege ohne Ufer werden ausgeblendet.
+- Uferstreifen (`shore.rs`): schmale Molen/Kaizungen (10–20 m) fehlten im 25-m-Raster → exakt entlang der
+  OSM-Küstenlinie mit Kaimauer (Steinquader), Betonkai, begehbar, Boote prallen ab.
+- Licht: Himmels-Umgebungskarte (`envmap.rs`, Glanz/Spiegelung passend zum Sonnenstand), SSAO, SMAA.
+- Texturen (`textures.rs`, `facades.rs`): Beton, Kaimauer, Holzbohlen, Wasserbausteine, Wiese,
+  Klinker/Putz-Fassaden mit Fensterlaibung, Gardinen, spiegelndem Glas, Dachziegel, Flachdach, Trapezblech –
+  alle mit Normalenkarten, prozedural (keine fremden Bilder).
+- Schiffe: Rumpftextur mit Plattennähten, Schmutzrand, Rostläufern; Aufbauten mit runden Kanten.
+- Eigenes Boot: GFK-Konsole, Polstersitze, Fender, Klampen, Außenborder mit Propeller, Gelcoat-Glanz.
+- Bäume (`trees.rs`): nahe Bäume aus Blattkarten mit Rinde und Ästen; Jahreszeiten (kahl ab November).
+
+Ehrliche Einschätzung: deutlich näher am Foto, aber noch nicht „kein Unterschied erkennbar“.
+Nächste Hebel: Schiffsrümpfe/Aufbauten im Detail (Fensterrahmen, Türen, Lüfter, Rettungsinseln),
+Kräne als Fachwerk, Uferkanten mit Steinschüttung, Gras/Büsche am Boden, Wolken, Wasser-Schaum an Ufern.

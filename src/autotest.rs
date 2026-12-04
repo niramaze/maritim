@@ -7,6 +7,9 @@
 //!   4:cursor:0.5,0.5          Mauszeiger setzen (Anteil der Fensterbreite/-hoehe)
 //!   4:wheel:-3                Mausrad drehen (positiv = hinein)
 //!   4:drag:0.5,0.5,0.3,0.5,1  mit linker Maustaste von A nach B ziehen (Dauer in s)
+//!   4:cam:90,0.2,40           Verfolgerkamera: Winkel um das Schiff (Grad), Neigung, Abstand
+//!   4:look:0,0.6              Blick am Steuerstand (nach V): Drehung Grad, Neigung rad
+//!   4:click:0.5,0.9           Linksklick (z. B. Plotter-Tasten), rclick:x,y = Rechtsklick
 //!   9:quit       Spiel beenden
 //! Beispiel: MARITIM_SCRIPT="1:W+5;3:M;3.3:M;7:shot:karte;8:quit"
 
@@ -28,8 +31,14 @@ enum Action {
     Drag(Vec2, Vec2, f32),
     /// Rechtsklick an einer Stelle (Anteil der Fenstergroesse)
     RightClick(Vec2),
+    /// Linksklick an einer Stelle (Anteil der Fenstergroesse)
+    LeftClick(Vec2),
     /// Boot versetzen: Breite, Laenge, Kurs
     Goto(f64, f64, f32),
+    /// Verfolgerkamera: Drehung um das Schiff (Grad), Neigung (rad), Abstand (m)
+    Cam(f32, f32, f32),
+    /// Blick am Steuerstand: Drehung (Grad), Neigung (rad, positiv = nach oben)
+    Look(f32, f32),
     /// Boot 80 m suedlich vor das aktuelle Auftragsziel setzen (Blick nach Norden)
     GotoTarget,
     Quit,
@@ -50,8 +59,8 @@ struct Script {
     next: usize,
     holds: Vec<(KeyCode, f32)>,
     taps: Vec<KeyCode>,
-    /// Rechtsklick: erst Zeiger setzen, im naechsten Bild druecken, dann loslassen
-    rclick: Option<(Vec2, u8)>,
+    /// Klick: erst Zeiger setzen, im naechsten Bild druecken, dann loslassen
+    rclick: Option<(Vec2, u8, MouseButton)>,
     drag: Option<DragState>,
     dir: PathBuf,
 }
@@ -96,6 +105,18 @@ fn key(name: &str) -> Option<KeyCode> {
         "PGUP" => KeyCode::PageUp,
         "PGDN" => KeyCode::PageDown,
         "SPACE" => KeyCode::Space,
+        "ENTER" => KeyCode::Enter,
+        "G" => KeyCode::KeyG,
+        "Z" => KeyCode::KeyZ,
+        "Y" => KeyCode::KeyY,
+        "SHIFT" => KeyCode::ShiftLeft,
+        "0" => KeyCode::Digit0,
+        "1" => KeyCode::Digit1,
+        "2" => KeyCode::Digit2,
+        "3" => KeyCode::Digit3,
+        "4" => KeyCode::Digit4,
+        "5" => KeyCode::Digit5,
+        "6" => KeyCode::Digit6,
         _ => return None,
     })
 }
@@ -140,6 +161,21 @@ impl Plugin for AutoTestPlugin {
                     [x, y] => Action::RightClick(Vec2::new(x, y)),
                     _ => continue,
                 }
+            } else if let Some(v) = cmd.strip_prefix("look:") {
+                match floats(v)[..] {
+                    [y, p] => Action::Look(y, p),
+                    _ => continue,
+                }
+            } else if let Some(v) = cmd.strip_prefix("cam:") {
+                match floats(v)[..] {
+                    [y, p, d] => Action::Cam(y, p, d),
+                    _ => continue,
+                }
+            } else if let Some(v) = cmd.strip_prefix("click:") {
+                match floats(v)[..] {
+                    [x, y] => Action::LeftClick(Vec2::new(x, y)),
+                    _ => continue,
+                }
             } else if let Some(v) = cmd.strip_prefix("drag:") {
                 match floats(v)[..] {
                     [x0, y0, x1, y1, d] => Action::Drag(Vec2::new(x0, y0), Vec2::new(x1, y1), d),
@@ -170,6 +206,7 @@ impl Plugin for AutoTestPlugin {
             dir,
         })
         // nach der Eingabeverarbeitung, damit just_pressed im Update sichtbar ist
+        .add_systems(PreUpdate, drop_real_input.before(bevy::input::InputSystem))
         .add_systems(PreUpdate, run_script.after(bevy::input::InputSystem));
     }
 }
@@ -187,6 +224,8 @@ fn run_script(
     mut exit: EventWriter<AppExit>,
     mut boat: Query<(&mut crate::boat::Boat, &mut Transform)>,
     missions: Option<Res<crate::missions::Missions>>,
+    mut cams: Query<&mut crate::camera::ChaseCam>,
+    coast: Option<Res<crate::coast::Coast>>,
 ) {
     let now = time.elapsed_secs();
     let Ok((win_entity, mut win)) = window.single_mut() else {
@@ -197,7 +236,7 @@ fn run_script(
     // Laufendes Ziehen mit der linken Maustaste
     if let Some(d) = &mut script.drag {
         let t = ((now - d.start) / d.dur.max(0.01)).clamp(0.0, 1.0);
-        win.set_cursor_position(Some(d.from.lerp(d.to, t) * win_size));
+        win.bypass_change_detection().set_cursor_position(Some(d.from.lerp(d.to, t) * win_size));
         if !d.pressed {
             mouse.press(MouseButton::Left);
             d.pressed = true;
@@ -208,16 +247,16 @@ fn run_script(
         }
     }
     // Rechtsklick in Schritten: Zeiger steht (Bild 0) -> druecken (Bild 1) -> loslassen (Bild 2)
-    if let Some((p, stage)) = script.rclick {
-        win.set_cursor_position(Some(p * win_size));
+    if let Some((p, stage, button)) = script.rclick {
+        win.bypass_change_detection().set_cursor_position(Some(p * win_size));
         match stage {
-            0 => script.rclick = Some((p, 1)),
+            0 => script.rclick = Some((p, 1, button)),
             1 => {
-                mouse.press(MouseButton::Right);
-                script.rclick = Some((p, 2));
+                mouse.press(button);
+                script.rclick = Some((p, 2, button));
             }
             _ => {
-                mouse.release(MouseButton::Right);
+                mouse.release(button);
                 script.rclick = None;
             }
         }
@@ -262,7 +301,7 @@ fn run_script(
             }
             Action::Cursor(p) => {
                 let p = *p;
-                win.set_cursor_position(Some(p * win_size));
+                win.bypass_change_detection().set_cursor_position(Some(p * win_size));
             }
             Action::Wheel(n) => {
                 let n = *n;
@@ -275,7 +314,7 @@ fn run_script(
             }
             Action::Drag(from, to, dur) => {
                 let (from, to, dur) = (*from, *to, *dur);
-                win.set_cursor_position(Some(from * win_size));
+                win.bypass_change_detection().set_cursor_position(Some(from * win_size));
                 script.drag = Some(DragState {
                     from,
                     to,
@@ -289,7 +328,8 @@ fn run_script(
                 if let Ok((mut b, mut tf)) = boat.single_mut() {
                     b.reset(&mut tf);
                     let (x, z) = crate::geo::latlon_to_local(lat, lon);
-                    *tf = Transform::from_xyz(x, 0.3, z).with_rotation(Quat::from_rotation_y(-hdg.to_radians()));
+                    let y = coast.as_ref().map_or(0.0, |c| c.water_level(x, z)) + 0.3;
+                    *tf = Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(-hdg.to_radians()));
                 }
             }
             Action::GotoTarget => {
@@ -305,12 +345,45 @@ fn run_script(
             }
             Action::RightClick(p) => {
                 let p = *p;
-                win.set_cursor_position(Some(p * win_size));
-                script.rclick = Some((p, 0));
+                win.bypass_change_detection().set_cursor_position(Some(p * win_size));
+                script.rclick = Some((p, 0, MouseButton::Right));
+            }
+            Action::LeftClick(p) => {
+                let p = *p;
+                win.bypass_change_detection().set_cursor_position(Some(p * win_size));
+                script.rclick = Some((p, 0, MouseButton::Left));
+            }
+            Action::Cam(yaw, pitch, dist) => {
+                let (yaw, pitch, dist) = (*yaw, *pitch, *dist);
+                for mut c in &mut cams {
+                    c.yaw_offset = yaw.to_radians();
+                    c.pitch = pitch;
+                    c.distance = dist;
+                }
+            }
+            Action::Look(yaw, pitch) => {
+                let (yaw, pitch) = (*yaw, *pitch);
+                for mut c in &mut cams {
+                    c.helm_yaw = -yaw.to_radians();
+                    c.helm_pitch = pitch;
+                }
             }
             Action::Quit => {
                 exit.write(AppExit::Success);
             }
         }
     }
+}
+
+/// Testlauf: echte Tastatur und Maus ignorieren (der Nutzer arbeitet nebenher am Rechner).
+fn drop_real_input(
+    mut keys: ResMut<Events<bevy::input::keyboard::KeyboardInput>>,
+    mut buttons: ResMut<Events<bevy::input::mouse::MouseButtonInput>>,
+    mut motion: ResMut<Events<bevy::input::mouse::MouseMotion>>,
+    mut wheel: ResMut<Events<MouseWheel>>,
+) {
+    keys.clear();
+    buttons.clear();
+    motion.clear();
+    wheel.clear();
 }

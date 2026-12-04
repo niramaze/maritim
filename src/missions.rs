@@ -81,6 +81,8 @@ pub struct Missions {
     /// letzte Meldung (Text, Ablaufzeit)
     pub message: Option<(String, f32)>,
     rng: u32,
+    /// Auftragsorte ausserhalb Kiels: OSM-Orte am Wasser (Position im Wasser, Name)
+    region_places: Vec<(Vec2, String)>,
 }
 
 pub struct Active {
@@ -173,7 +175,104 @@ fn place(coast: &Coast, idx: usize) -> (Vec2, &'static str) {
     (snap_to_water(coast, Vec2::new(x, z)), p.name)
 }
 
+/// Orte der Region aus der Seekarte (P-Zeilen mit Namen), auf freies Wasser gezogen;
+/// nur Orte, die hoechstens 800 m vom Wasser entfernt liegen.
+fn load_region_places(coast: &Coast) -> Vec<(Vec2, String)> {
+    let Some(text) = crate::region::region().find("chart").and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(Vec2, String)> = Vec::new();
+    for line in text.lines() {
+        let f: Vec<&str> = line.split('|').collect();
+        if f.len() < 5 || f[0] != "P" || f[4].is_empty() {
+            continue;
+        }
+        let (Ok(lat), Ok(lon)) = (f[2].parse::<f64>(), f[3].parse::<f64>()) else {
+            continue;
+        };
+        let (x, z) = geo::latlon_to_local(lat, lon);
+        let p = Vec2::new(x, z);
+        let w = snap_to_water(coast, p);
+        // snap_to_water gibt ohne Fund den Originalpunkt zurueck: wirklich im Wasser? (FEHLER.md Nr. 42)
+        let wet = coast.signed_distance(w.x, w.y) < -10.0 && coast.reachable(w.x, w.y);
+        if wet && w.distance(p) < 800.0 && !out.iter().any(|(q, _)| q.distance(w) < 400.0) {
+            out.push((w, f[4].to_string()));
+        }
+    }
+    out
+}
+
 impl Missions {
+    fn region_place(&mut self) -> (Vec2, String) {
+        if self.region_places.is_empty() {
+            return (Vec2::ZERO, "Startpunkt".into());
+        }
+        let i = self.pick(self.region_places.len());
+        self.region_places[i].clone()
+    }
+
+    /// Auftraege fuer beliebige Regionen (Seen, Kuesten): Orte aus OSM.
+    fn generate_generic(&mut self, coast: &Coast, kind: Kind) -> Mission {
+        let step = |pos: Vec2, radius: f32, max_kn: f32, hold: f32, text: String| Step { pos, radius, max_kn, hold, text };
+        match kind {
+            Kind::Feuer => {
+                let (p, n) = self.region_place();
+                Mission {
+                    kind,
+                    title: "Brand an Bord".into(),
+                    brief: format!("Feuer auf einem Boot bei {n}. Sofort ausrücken und löschen."),
+                    steps: vec![step(p, 70.0, 4.0, 25.0, format!("Löschen bei {n}: 25 s in Wurfweite bleiben"))],
+                    reward: 3_000.0,
+                    time_limit: 900.0,
+                }
+            }
+            Kind::Sar => {
+                let (base, n) = self.region_place();
+                let off = Vec2::new((self.rand() % 1600) as f32 - 800.0, (self.rand() % 1600) as f32 - 800.0);
+                let pos = snap_to_water(coast, base + off);
+                Mission {
+                    kind,
+                    title: "Person im Wasser".into(),
+                    brief: format!("Notruf: Person im Wasser in der Nähe von {n}."),
+                    steps: vec![step(pos, 10.0, 1.5, 4.0, "Person aufnehmen: ganz langsam heranfahren (max. 1,5 kn)".into())],
+                    reward: 4_000.0,
+                    time_limit: 1_200.0,
+                }
+            }
+            Kind::Faehre => {
+                let mut steps = Vec::new();
+                let mut names: Vec<String> = Vec::new();
+                for _ in 0..3 {
+                    let (p, n) = self.region_place();
+                    if names.last() == Some(&n) {
+                        continue;
+                    }
+                    steps.push(step(p, 45.0, 2.0, 10.0, format!("Anleger {n}: festmachen, 10 s Fahrgastwechsel")));
+                    names.push(n);
+                }
+                Mission {
+                    kind,
+                    title: "Kursschiff / Wassertaxi".into(),
+                    brief: format!("Linie {}", names.join(" - ")),
+                    steps,
+                    reward: 1_500.0,
+                    time_limit: 2_400.0,
+                }
+            }
+            _ => {
+                let (p, n) = self.region_place();
+                Mission {
+                    kind: Kind::Zoll,
+                    title: "Kontrolle eines Bootes".into(),
+                    brief: format!("Ein Boot ohne Kennzeichen wurde bei {n} gemeldet. Hinfahren und kontrollieren."),
+                    steps: vec![step(p, 35.0, 3.0, 12.0, format!("Kontrolle bei {n}: 12 s langsam nebenher"))],
+                    reward: 1_200.0,
+                    time_limit: 1_200.0,
+                }
+            }
+        }
+    }
+
     fn rand(&mut self) -> u32 {
         // xorshift: reicht fuer Spielzufall
         let mut x = self.rng.max(1);
@@ -338,6 +437,19 @@ fn setup(mut commands: Commands, mut missions: ResMut<Missions>) {
 
 fn refresh_offers(coast: Res<Coast>, mut missions: ResMut<Missions>) {
     if !missions.offers.is_empty() {
+        return;
+    }
+    // ausserhalb Kiels: Orte aus OSM, Auftraege ohne Kiel-Bezug
+    if !crate::region::region().is_kiel() {
+        if missions.region_places.is_empty() {
+            missions.region_places = load_region_places(&coast);
+            if missions.region_places.is_empty() {
+                return;
+            }
+        }
+        const GENERIC: [Kind; 4] = [Kind::Zoll, Kind::Feuer, Kind::Sar, Kind::Faehre];
+        let offers: Vec<Mission> = GENERIC.iter().map(|&k| missions.generate_generic(&coast, k)).collect();
+        missions.offers = offers;
         return;
     }
     const KINDS: [Kind; 6] = [Kind::Lotse, Kind::Schlepper, Kind::Zoll, Kind::Feuer, Kind::Sar, Kind::Faehre];

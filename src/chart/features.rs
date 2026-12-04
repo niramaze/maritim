@@ -1,7 +1,6 @@
 //! Inhalt der Seekarte: Grundkarte, Linien, Seezeichen, Namen, Tiefenzahlen.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -14,7 +13,7 @@ use crate::coast::Coast;
 use crate::geo;
 use crate::seamarks::{self, ascii};
 
-const CHART_FILE: &str = "assets/coast/kiel.chart";
+
 
 // Zeichenreihenfolge (z) innerhalb der Karte
 const Z_BASE: f32 = 0.0;
@@ -326,11 +325,9 @@ type ChartLines = Vec<(String, Vec<Vec2>)>;
 type ChartPlaces = Vec<(String, f64, f64, String)>;
 
 fn load_chart_file() -> (ChartLines, ChartPlaces) {
-    let path = [PathBuf::from(CHART_FILE), Path::new(env!("CARGO_MANIFEST_DIR")).join(CHART_FILE)]
-        .into_iter()
-        .find(|p| p.exists());
+    let path = crate::region::region().find("chart");
     let Some(text) = path.and_then(|p| std::fs::read_to_string(p).ok()) else {
-        eprintln!("{CHART_FILE} fehlt (tools/fetch_chartdata.py ausfuehren)");
+        eprintln!("{} fehlt", crate::region::region().file("chart"));
         return (Vec::new(), Vec::new());
     };
     let mut lines = Vec::new();

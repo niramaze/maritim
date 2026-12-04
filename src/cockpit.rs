@@ -19,6 +19,32 @@ pub const PLOTTER_SCREEN: Vec3 = Vec3::new(0.3, 1.342, 1.018);
 
 const PLOTTER_POS: Vec3 = Vec3::new(0.3, 1.33, 1.0);
 const PANEL_TILT: f32 = -0.6; // Oberkante zum Bug geneigt
+/// Breite des Plotterbildschirms (m)
+pub const SCREEN_W: f32 = 0.46;
+/// Hoehe der Tastenleiste unter dem Bildschirm (m)
+pub const KEY_STRIP_H: f32 = 0.048;
+/// Spalt zwischen Bildschirm und Tastenleiste (m)
+const KEY_GAP: f32 = 0.008;
+/// Abstand der Bildflaeche vor der Gehaeusemitte (m)
+const SCREEN_OFFSET: f32 = 0.0205;
+
+/// Hoehe des Plotterbildschirms (m)
+pub fn screen_h() -> f32 {
+    SCREEN_W * CHART_H as f32 / CHART_W as f32
+}
+
+/// Mitte und Drehung von Bildschirm bzw. Tastenleiste im Bootssystem.
+pub fn panel_frame(part: crate::plotter_menu::PanelPart) -> (Vec3, Quat) {
+    let tilt = Quat::from_rotation_x(PANEL_TILT);
+    let base = PLOTTER_POS + tilt * Vec3::Z * SCREEN_OFFSET;
+    let center = match part {
+        crate::plotter_menu::PanelPart::Screen => base,
+        crate::plotter_menu::PanelPart::Keys => {
+            base + tilt * Vec3::Y * -(screen_h() / 2.0 + KEY_GAP + KEY_STRIP_H / 2.0)
+        }
+    };
+    (center, tilt)
+}
 const WHEEL_POS: Vec3 = Vec3::new(-0.22, 1.36, 1.12);
 const LEVER_POS: Vec3 = Vec3::new(0.66, 1.17, 0.98);
 
@@ -62,20 +88,24 @@ pub fn spawn_cockpit(
     });
     let knob = materials.add(Color::srgb(0.7, 0.05, 0.05));
 
-    let screen_w = 0.46;
-    let screen_h = screen_w * CHART_H as f32 / CHART_W as f32;
+    let screen_w = SCREEN_W;
+    let screen_h = screen_h();
+    // Gehaeuse reicht unten ueber die Tastenleiste (plotter_menu.rs)
+    let below = KEY_GAP + KEY_STRIP_H + 0.012;
+    let housing_h = screen_h + 0.025 + below;
+    let housing_shift = tilt * Vec3::Y * ((0.025 - below) / 2.0);
 
     commands.entity(boat).with_children(|b| {
         // Kartenplotter: Gehaeuse + Bildschirm
         b.spawn((
-            Mesh3d(meshes.add(Cuboid::new(screen_w + 0.04, screen_h + 0.05, 0.04))),
+            Mesh3d(meshes.add(Cuboid::new(screen_w + 0.04, housing_h, 0.04))),
             MeshMaterial3d(black.clone()),
-            Transform::from_translation(PLOTTER_POS).with_rotation(tilt),
+            Transform::from_translation(PLOTTER_POS + housing_shift).with_rotation(tilt),
         ));
         b.spawn((
             Mesh3d(meshes.add(Rectangle::new(screen_w, screen_h))),
             MeshMaterial3d(screen.clone()),
-            Transform::from_translation(PLOTTER_POS + normal * 0.0205).with_rotation(tilt),
+            Transform::from_translation(PLOTTER_POS + normal * SCREEN_OFFSET).with_rotation(tilt),
             PlotterScreen(screen),
         ));
         // Halterung

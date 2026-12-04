@@ -112,6 +112,17 @@ fn land_tint(h: f32) -> Vec3 {
     }
 }
 
+/// Europa-Hoehenraster fuer die Zielwahl (destinations.rs): Wasser oder Land an einer Stelle?
+#[derive(Resource)]
+pub struct EuropeGrid(Grid);
+
+impl EuropeGrid {
+    /// Wassertiefe in Metern (positiv) oder None an Land / ausserhalb.
+    pub fn water_depth(&self, lat: f64, lon: f64) -> Option<f32> {
+        self.0.sample(lat, lon).filter(|h| *h < 0.0).map(|h| -h)
+    }
+}
+
 pub fn spawn_europe(commands: &mut Commands, a: &mut Assets2d) {
     let started = std::time::Instant::now();
     let Some(grid) = Grid::load() else {
@@ -120,10 +131,10 @@ pub fn spawn_europe(commands: &mut Commands, a: &mut Assets2d) {
     };
     let (west, south, east, north) = grid.bounds();
     // Kartenkoordinaten der Ecken (lokale Projektion um den Ursprung bei Kiel)
-    let (x0, _) = geo::latlon_to_local(geo::ORIGIN_LAT, west);
-    let (x1, _) = geo::latlon_to_local(geo::ORIGIN_LAT, east);
-    let (_, z_n) = geo::latlon_to_local(north, geo::ORIGIN_LON);
-    let (_, z_s) = geo::latlon_to_local(south, geo::ORIGIN_LON);
+    let (x0, _) = geo::latlon_to_local(geo::origin().0, west);
+    let (x1, _) = geo::latlon_to_local(geo::origin().0, east);
+    let (_, z_n) = geo::latlon_to_local(north, geo::origin().1);
+    let (_, z_s) = geo::latlon_to_local(south, geo::origin().1);
     let (min, max) = (to_chart(x0, z_s), to_chart(x1, z_n));
     let size = max - min;
     let w = IMAGE_W;
@@ -187,6 +198,7 @@ pub fn spawn_europe(commands: &mut Commands, a: &mut Assets2d) {
         layer(),
     ));
 
+    commands.insert_resource(EuropeGrid(grid));
     spawn_sea_names(commands);
     let cities = spawn_cities(commands, a);
     println!(

@@ -1,0 +1,14 @@
+# Region Kieler Förde (Prototyp-Gebiet). Format: schluessel = wert
+name = Kieler Förde
+# Ursprung der Spielkoordinaten = Startpunkt (muss im Wasser liegen): Breite Länge
+ursprung = 54.370 10.165
+# Datenausschnitt: Süd West Nord Ost
+ausschnitt = 54.30 10.02 54.56 10.42
+# Wasserspiegel über NN (Meer = 0); Landhöhen in den Dateien sind relativ dazu
+wasserspiegel = 0
+# Dateien: <praefix>.coast/.depth/.land/.chart/.seamarks/.sectors/.world, <praefix>_sat.png
+praefix = assets/coast/kiel
+# amtliche Luftbilder (nur Kiel)
+luftbilder = assets/dop/kacheln.txt
+# eigene Inhalte (Aufträge, feste Schiffsrouten) für dieses Gebiet
+inhalt = kiel

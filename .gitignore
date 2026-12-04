@@ -10,3 +10,14 @@ __pycache__/
 /fotos/
 /*.log
 /assets/dop/*.png
+/assets/regions/*/bauen.log
+/assets/regions/*/*_sat.jpg
+/region_aktiv.txt
+/assets/regions/*/*_fern.jpg
+# Erzeugte Regionen (tools/region_bauen.py) und Fern-Daten: lokal, jederzeit neu erzeugbar
+/assets/regions/*/*
+!/assets/regions/kiel/region.txt
+!/assets/regions/zuerichsee/zuerichsee.depth
+/assets/coast/kiel.fern
+/assets/coast/kiel_fern.png
+/release.log

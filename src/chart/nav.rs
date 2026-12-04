@@ -147,12 +147,15 @@ fn nav_input(
     view: Res<ChartView>,
     mut route: ResMut<Route>,
     mut nav: ResMut<NavSettings>,
+    plotter: Res<crate::plotter_menu::PlotterPointer>,
 ) {
     // I: Peillinie/Messring (E ist das Bugstrahlruder)
     if keys.just_pressed(KeyCode::KeyI) {
         nav.ebl = !nav.ebl;
     }
-    if view.mode == ChartMode::Full && mouse.just_pressed(MouseButton::Right) {
+    // Rechtsklick in die Vollbild-Karte oder auf den Plotter im Steuerstand
+    let on_plotter = plotter.uv.is_some();
+    if (view.mode == ChartMode::Full || on_plotter) && mouse.just_pressed(MouseButton::Right) {
         if let Some(c) = view.cursor {
             route.points.push(c);
             route.dirty = true;

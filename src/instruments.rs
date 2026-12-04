@@ -56,9 +56,9 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                // oben in den Himmel: verdeckt weder Plotter noch Steuerrad
-                // (getestet; 78 px waere besser - morgen bei mehr freiem Speicher pruefen)
-                top: Val::Px(140.0),
+                // oben in den Himmel, unter der Geldanzeige: verdeckt weder Plotter,
+                // Steuerrad noch Horizont (getestet 26.11. auf 1280 x 720)
+                top: Val::Px(78.0),
                 left: Val::Percent(50.0),
                 margin: UiRect::left(Val::Px(-(W as f32) / 2.0)),
                 width: Val::Px(W as f32),
@@ -112,6 +112,8 @@ fn update(
     boat: Query<&Transform, With<Boat>>,
     mut panel: Query<&mut Node, With<Panel>>,
     mut text: Query<&mut Text, With<PanelText>>,
+    cam: Query<&crate::camera::ChaseCam>,
+    binocular: Option<Res<crate::camera::Binocular>>,
 ) {
     let Ok(tf) = boat.single() else {
         return;
@@ -126,7 +128,10 @@ fn update(
         }
         inst.depths.push_back(depth);
     }
-    let show = *mode == CameraMode::Helm;
+    // Blick nach unten (Plotter, Taste P): Tafel ausblenden, sie haengt sonst vor der Konsole
+    let looking_down = cam.single().is_ok_and(|c| c.helm_pitch < -0.35);
+    let bino = binocular.is_some_and(|b| b.on);
+    let show = *mode == CameraMode::Helm && !looking_down && !bino;
     if let Ok(mut n) = panel.single_mut() {
         let d = if show { Display::Flex } else { Display::None };
         if n.display != d {

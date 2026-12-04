@@ -10,8 +10,6 @@
 //! Koerper-Koordinaten (Bevy-Konvention): x = Steuerbord, y = oben, -z = Bug.
 
 use bevy::prelude::*;
-use bevy::render::mesh::{Indices, PrimitiveTopology};
-use bevy::render::render_asset::RenderAssetUsages;
 
 use crate::coast::{water_height, water_vertical_velocity, Coast};
 use crate::daynight::NavLight;
@@ -65,6 +63,8 @@ pub struct Boat {
     pub bow_thrust: f32,
     pub bow: f32,
     bow_point: Vec3,
+    /// Laenge und Breite an der Wasserlinie (fuer die Bootsmaske im Wasser-Shader)
+    pub size: Vec2,
 }
 
 /// Rumpfumriss an der Wasserlinie: 9 Stationen je Seite, Bug zugespitzt, plus Bug- und Heckmitte.
@@ -132,6 +132,7 @@ impl Boat {
             ground_f: GROUND_FRICTION,
             yaw_damp: 1.0,
             outline: outline_points(length, beam),
+            size: Vec2::new(length, beam),
             bow_thrust: 0.0, // Aussenborder-Boot: kein Bugstrahlruder
             bow: 0.0,
             bow_point: Vec3::new(0.0, -0.3, -2.8),
@@ -197,6 +198,7 @@ impl Boat {
             ground_f: GROUND_FRICTION * mass_ratio,
             yaw_damp: (6.5 / l).min(1.0),
             outline: outline_points(l, b),
+            size: Vec2::new(l, b),
             // Bugstrahlruder ~20 % des Hauptschubs (Segelyacht: keins)
             bow_thrust: if t.role == Role::Segelboot {
                 0.0
@@ -209,6 +211,16 @@ impl Boat {
     }
 
     fn step(&mut self, tf: &mut Transform, ocean: &Ocean, coast: &Coast, dt: f32) {
+        // Tief im Gelaende (z. B. versetzt): ruhig auf den Boden heben statt riesiger Federkraefte,
+        // die das Boot aufstellen (FEHLER.md Nr. 40)
+        let centre_ground = coast.hard_height(tf.translation.x, tf.translation.z);
+        if tf.translation.y < centre_ground - 1.0 {
+            tf.translation.y = centre_ground + 0.3;
+            self.velocity = Vec3::ZERO;
+            self.ang_vel = Vec3::ZERO;
+            let f = tf.forward();
+            tf.rotation = Quat::from_rotation_y(-f.x.atan2(-f.z));
+        }
         let rot = tf.rotation;
         let pos = tf.translation;
         let ang_world = rot * self.ang_vel;
@@ -226,7 +238,8 @@ impl Boat {
             // Meeresgrund oder Stein/Wrack, je nachdem was hoeher ist
             let ground = coast.hard_height(wp.x, wp.z);
             if wp.y < ground {
-                let pen = ground - wp.y;
+                // Eindringtiefe begrenzen: an Steilufern sonst Kraefte, die das Boot aufstellen
+                let pen = (ground - wp.y).min(0.6);
                 let up = (self.ground_k * pen - self.ground_c * point_vel.y).max(0.0);
                 let friction = -Vec3::new(point_vel.x, 0.0, point_vel.z) * self.ground_f;
                 let f = Vec3::Y * up + friction;
@@ -266,7 +279,9 @@ impl Boat {
         }
 
         // Hydrodynamischer Widerstand (im Koerpersystem)
-        let v_body = rot.inverse() * self.velocity;
+        // Widerstand gegen das Wasser: im Fluss bewegt sich das Wasser selbst (coast.current)
+        let cur = coast.current(pos.x, pos.z);
+        let v_body = rot.inverse() * (self.velocity - Vec3::new(cur.x, 0.0, cur.y));
         let drag_body = Vec3::new(
             -self.drag_lat * v_body.x * v_body.x.abs(),
             0.0,
@@ -370,18 +385,27 @@ mod tests {
 }
 
 pub fn spawn_boat(
+    coast: Res<Coast>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let white = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.92, 0.93, 0.95),
-        perceptual_roughness: 0.35,
+        // Farbe kommt aus den Vertex-Farben (Rumpf, Ausstattung)
+        base_color: Color::WHITE,
+        // GFK-Gelcoat glaenzt (spiegelt den Himmel ueber die Umgebungskarte)
+        perceptual_roughness: 0.22,
+        reflectance: 0.55,
         double_sided: true,
         cull_mode: None,
         ..default()
     });
-    let stripe = materials.add(Color::srgb(0.05, 0.2, 0.45));
+    let chrome = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        metallic: 0.8,
+        perceptual_roughness: 0.25,
+        ..default()
+    });
     let glass = materials.add(StandardMaterial {
         // fast klar, damit man aus dem Steuerstand gut hindurchsieht
         base_color: Color::srgba(0.75, 0.85, 0.9, 0.12),
@@ -389,11 +413,11 @@ pub fn spawn_boat(
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
-    let dark = materials.add(Color::srgb(0.12, 0.12, 0.13));
 
     commands
         .spawn((
-            Transform::from_xyz(0.0, 0.3, 0.0),
+            // auf den oertlichen Wasserspiegel (Fluss mit Gefaelle: weicht vom Bezug ab)
+            Transform::from_xyz(0.0, coast.water_level(0.0, 0.0) + 0.3, 0.0),
             Visibility::default(),
             Boat::motorboat(),
         ))
@@ -401,36 +425,11 @@ pub fn spawn_boat(
             root.spawn((Transform::default(), Visibility::default(), MotorboatModel))
                 .with_children(|b| {
             b.spawn((Mesh3d(meshes.add(hull_mesh())), MeshMaterial3d(white.clone())));
-            // Zierstreifen
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.42, 0.08, 4.0))),
-                MeshMaterial3d(stripe),
-                Transform::from_xyz(0.0, 0.3, 0.9),
-            ));
-            // Steuerstand / Kajuete
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.7, 0.7, 1.6))),
-                MeshMaterial3d(white),
-                Transform::from_xyz(0.0, 0.8, 0.4),
-            ));
-            // Windschutzscheibe
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.8, 0.55, 0.04))),
-                MeshMaterial3d(glass),
-                Transform::from_xyz(0.0, 1.35, -0.25).with_rotation(Quat::from_rotation_x(-0.5)),
-            ));
-            // Aussenborder
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.45, 1.1, 0.5))),
-                MeshMaterial3d(dark.clone()),
-                Transform::from_xyz(0.0, 0.15, 3.45),
-            ));
-            // Lichtmast am Heck (nicht im Blickfeld des Steuermanns)
-            b.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.06, 1.6, 0.06))),
-                MeshMaterial3d(dark),
-                Transform::from_xyz(0.0, 1.25, 2.95),
-            ));
+            // Ausstattung (shipmodels.rs): Scheuerleiste, Konsole, Scheibe, Sitze, Reling, Aussenborder
+            let (paint, metal, glass_parts) = crate::shipmodels::motorboat_details();
+            b.spawn((Mesh3d(meshes.add(paint.mesh())), MeshMaterial3d(white.clone())));
+            b.spawn((Mesh3d(meshes.add(metal.mesh())), MeshMaterial3d(chrome.clone())));
+            b.spawn((Mesh3d(meshes.add(glass_parts.mesh())), MeshMaterial3d(glass.clone())));
 
             // Lichterfuehrung Maschinenfahrzeug < 12 m (KVR Regel 23 d):
             // Seitenlichter rot (Backbord) / gruen (Steuerbord) + weisses Rundumlicht
@@ -472,55 +471,24 @@ pub fn spawn_boat(
 
 /// Einfacher V-Rumpf aus Spanten (Querschnitten) vom Heck zum Bug.
 fn hull_mesh() -> Mesh {
-    const STATIONS: usize = 10;
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    for s in 0..=STATIONS {
-        let t = s as f32 / STATIONS as f32; // 0 = Heck, 1 = Bug
-        let z = 3.25 - t * 6.5;
-        let bow = ((t - 0.5) / 0.5).max(0.0);
-        let hw = 1.2 * (1.0 - bow * bow).max(0.0); // halbe Breite
-        let deck = 0.45 + 0.25 * t * t;
-        let keel = -0.45 + 0.45 * bow * bow;
-        let chine = -0.15 + 0.2 * bow;
-        positions.push([-hw, deck, z]);
-        positions.push([-hw * 0.92, chine, z]);
-        positions.push([0.0, keel, z]);
-        positions.push([hw * 0.92, chine, z]);
-        positions.push([hw, deck, z]);
-    }
-    let ring = 5u32;
-    let mut idx: Vec<u32> = Vec::new();
-    for s in 0..STATIONS as u32 {
-        let a0 = s * ring;
-        let b0 = (s + 1) * ring;
-        // Rumpfseiten und Boden
-        for j in 0..ring - 1 {
-            idx.extend_from_slice(&[a0 + j, b0 + j, a0 + j + 1, a0 + j + 1, b0 + j, b0 + j + 1]);
-        }
-        // Deck
-        idx.extend_from_slice(&[a0, a0 + 4, b0, b0, a0 + 4, b0 + 4]);
-    }
-    // Spiegel (Heckwand)
-    for j in 1..ring - 1 {
-        idx.extend_from_slice(&[0, j, j + 1]);
-    }
-
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_indices(Indices::U32(idx))
-        .with_duplicated_vertices()
-        .with_computed_flat_normals()
+    // glatter Gleitrumpf mit Kimmkante (shipmodels.rs)
+    crate::shipmodels::motorboat_hull()
 }
 
 /// W/S Gas, A/D Ruder, Leertaste Leerlauf, R Reset.
 pub fn boat_input(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
+    walk: Option<Res<crate::walk::Walk>>,
     mut q: Query<(&mut Boat, &mut Transform)>,
 ) {
     let Ok((mut boat, mut tf)) = q.single_mut() else {
         return;
     };
+    // zu Fuss unterwegs (walk.rs): W/A/S/D gehoeren dem Laufen
+    if walk.is_some_and(|w| w.active) {
+        return;
+    }
     let dt = time.delta_secs();
 
     if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
@@ -557,6 +525,7 @@ pub fn boat_physics(
     coast: Res<Coast>,
     mut q: Query<(&mut Boat, &mut Transform)>,
 ) {
+    let _t = crate::profil::span("bootsphysik");
     let dt = time.delta_secs().min(0.1);
     let steps = (dt / SUBSTEP).ceil().max(1.0) as u32;
     let sub = dt / steps as f32;

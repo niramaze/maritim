@@ -110,8 +110,8 @@ impl DayTime {
 
     /// Sonnenhoehe und Azimut (Grad, Azimut von Norden ueber Osten) fuer eine Uhrzeit.
     pub fn sun_at(&self, hour: f32) -> (f32, f32) {
-        let lat = (geo::ORIGIN_LAT as f32).to_radians();
-        let lon = geo::ORIGIN_LON as f32;
+        let (lat, lon) = geo::origin();
+        let (lat, lon) = ((lat as f32).to_radians(), lon as f32);
         let utc = hour - self.utc_offset();
         let g = std::f32::consts::TAU / 365.0 * (self.day_of_year as f32 - 1.0 + (utc - 12.0) / 24.0);
         let eqtime = 229.18
@@ -236,12 +236,23 @@ pub struct Sun;
 pub struct NavLight;
 
 pub fn spawn_sun(mut commands: Commands) {
+    // Schatten scharf und bis 2,5 km (Gebaeude/Baeume am Ufer). Laptop: Standard 2048 px / 1 km reichte
+    // nicht fuer die Ferne, kostet hier ~4 x 4096^2 x 4 Byte = 256 MB Grafikspeicher (RTX 5060: genug).
+    commands.insert_resource(bevy::pbr::DirectionalLightShadowMap { size: 4096 });
     commands.spawn((
         DirectionalLight {
             illuminance: 6_000.0,
             shadows_enabled: true,
             ..default()
         },
+        bevy::pbr::CascadeShadowConfigBuilder {
+            num_cascades: 4,
+            minimum_distance: 0.1,
+            first_cascade_far_bound: 25.0,
+            maximum_distance: 2_500.0,
+            overlap_proportion: 0.2,
+        }
+        .build(),
         Transform::from_xyz(-40.0, 60.0, 30.0).looking_at(Vec3::ZERO, Vec3::Y),
         Sun,
     ));
@@ -300,7 +311,15 @@ pub fn update_lighting(
             let c = Vec3::new(1.0, 0.62, 0.38).lerp(Vec3::new(1.0, 0.97, 0.92), warm);
             (el.max(2.0), az, 6_000.0 * smoothstep(-3.0, 15.0, el) + 60.0, c)
         } else {
-            (25.0, az + std::f32::consts::PI, 140.0, Vec3::new(0.62, 0.72, 1.0))
+            // Mondlicht aus der echten Mondrichtung, Staerke nach Phase (sky.rs); Mond unter dem
+            // Horizont: schwaches Himmelslicht von oben
+            let (mel, maz) = crate::sky::moon_position(&dt);
+            let lit = crate::sky::moon_illumination(&dt);
+            if mel > 2.0 {
+                (mel.max(8.0), maz.to_radians(), 40.0 + 160.0 * lit, Vec3::new(0.62, 0.72, 1.0))
+            } else {
+                (60.0, az + std::f32::consts::PI, 40.0, Vec3::new(0.55, 0.62, 0.9))
+            }
         };
         let e = dir_el.to_radians();
         let to_light = Vec3::new(e.cos() * dir_az.sin(), e.sin(), -e.cos() * dir_az.cos());
@@ -311,7 +330,8 @@ pub fn update_lighting(
 
     let sky = sky_colour(el);
     let sky_c = Color::srgb(sky.x, sky.y, sky.z);
-    clear.0 = sky_c;
+    // Mit Atmosphaere zeichnet die Streuung den Himmel ueber den (schwarzen) Hintergrund
+    clear.0 = if crate::camera::atmosphere_enabled() { Color::BLACK } else { sky_c };
     for mut fog in &mut fog_q {
         fog.color = sky_c;
     }

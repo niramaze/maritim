@@ -4,8 +4,11 @@
 //! P schaut auf den Kartenplotter und wieder nach vorn.
 
 use bevy::core_pipeline::bloom::Bloom;
+use bevy::core_pipeline::smaa::{Smaa, SmaaPreset};
+use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel};
 use bevy::input::mouse::{MouseMotion, MouseScrollUnit, MouseWheel};
-use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::pbr::{Atmosphere, AtmosphereSettings, DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use bevy::render::view::ColorGrading;
 
@@ -30,14 +33,19 @@ pub struct ChaseCam {
     pub pitch: f32,
     pub distance: f32,
     back: Vec3,
-    helm_yaw: f32,
-    helm_pitch: f32,
+    pub helm_yaw: f32,
+    pub helm_pitch: f32,
 }
 
 const HELM_PITCH: f32 = -0.08;
 
+/// Physikalische Atmosphaere (Bevy 0.16, Hillaire 2020) an/aus: MARITIM_ATMOSPHAERE=0 schaltet ab.
+pub fn atmosphere_enabled() -> bool {
+    std::env::var("MARITIM_ATMOSPHAERE").map(|v| v != "0").unwrap_or(true)
+}
+
 pub fn spawn_camera(mut commands: Commands) {
-    commands.spawn((
+    let mut cam = commands.spawn((
         Camera3d::default(),
         // HDR + Bloom: Leuchtfeuer bekommen einen Lichthof
         Camera {
@@ -45,20 +53,28 @@ pub fn spawn_camera(mut commands: Commands) {
             ..default()
         },
         Bloom::NATURAL,
+        // Fotolook: filmische Kennlinie, Kantenglaettung ohne Bewegungsvektoren (Wasser-Mesh wird
+        // auf der CPU bewegt), Umgebungsverdeckung in Ecken/Fugen/unter Rumpf und Stegen
+        Tonemapping::TonyMcMapface,
+        Msaa::Off,
+        Smaa { preset: SmaaPreset::High },
+        ScreenSpaceAmbientOcclusion { quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High, constant_object_thickness: 0.5 },
         // Gamma kommt aus den Einstellungen (settings.rs)
         ColorGrading::default(),
         IsDefaultUiCamera,
         Projection::Perspective(PerspectiveProjection {
-            far: 20_000.0,
+            // Ferne reicht 20 km ueber die Region hinaus (coast::spawn_far_terrain)
+            far: 60_000.0,
             near: 0.05,
             ..default()
         }),
         Transform::from_xyz(0.0, 5.0, 15.0).looking_at(Vec3::ZERO, Vec3::Y),
         DistanceFog {
             color: SKY,
+            // Dunst statt Wand: weit sichtbar, die Atmosphaere faerbt die Ferne zusaetzlich
             falloff: FogFalloff::Linear {
-                start: 800.0,
-                end: 7_500.0,
+                start: 3_000.0,
+                end: 40_000.0,
             },
             ..default()
         },
@@ -71,6 +87,11 @@ pub fn spawn_camera(mut commands: Commands) {
             helm_pitch: HELM_PITCH,
         },
     ));
+    if atmosphere_enabled() {
+        // Himmel aus Streuung (Rayleigh/Mie/Ozon), Farbe haengt vom Sonnenstand ab; skaliert mit der
+        // Sonnenhelligkeit, passt daher zur vorhandenen Lichtabstimmung (daynight.rs)
+        cam.insert((Atmosphere::EARTH, AtmosphereSettings::default()));
+    }
 }
 
 /// Blickwinkel (Gieren, Nicken) vom Auge zum Plotter, im Bootskoordinatensystem.
@@ -87,6 +108,7 @@ pub fn camera_input(
     keys: Res<ButtonInput<KeyCode>>,
     settings_open: Res<SettingsOpen>,
     chart: Option<Res<ChartView>>,
+    plotter: Option<Res<crate::plotter_menu::PlotterPointer>>,
     mut mode: ResMut<CameraMode>,
     mut motion: EventReader<MouseMotion>,
     mut wheel: EventReader<MouseWheel>,
@@ -106,7 +128,9 @@ pub fn camera_input(
 
     let delta: Vec2 = motion.read().map(|e| e.delta).sum();
     // Linke Maustaste gehoert dem Regler bzw. der Karte, wenn diese offen sind
-    let left_free = !settings_open.0 && !chart_full;
+    // ... und dem Plotter, wenn dort gedrueckt wurde (plotter_menu.rs)
+    let on_plotter = plotter.is_some_and(|p| p.captured);
+    let left_free = !settings_open.0 && !chart_full && !on_plotter;
     let drag = buttons.pressed(MouseButton::Right) || (left_free && buttons.pressed(MouseButton::Left));
 
     match *mode {
@@ -191,4 +215,85 @@ pub fn camera_follow(
     pos.y = pos.y.max(min_y);
 
     *tf = Transform::from_translation(pos).looking_at(target, Vec3::Y);
+}
+
+/// Fernglas (Taste Z): 7-fache Vergroesserung am Steuerstand oder zu Fuss, runde Abdunklung am Rand.
+#[derive(Resource, Default)]
+pub struct Binocular {
+    pub on: bool,
+}
+
+#[derive(Component)]
+pub struct BinocularMask;
+
+pub fn spawn_binocular(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    use bevy::render::render_asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    // zwei ueberlappende Kreise (Doppelokular), aussen schwarz
+    const W: u32 = 512;
+    const H: u32 = 288;
+    let mut data = Vec::with_capacity((W * H * 4) as usize);
+    for y in 0..H {
+        for x in 0..W {
+            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+            let r = H as f32 * 0.47;
+            let d = p.distance(Vec2::new(W as f32 * 0.38, H as f32 * 0.5)).min(p.distance(Vec2::new(W as f32 * 0.62, H as f32 * 0.5)));
+            let a = ((d - r) / 6.0).clamp(0.0, 1.0);
+            data.extend_from_slice(&[0, 0, 0, (a * 255.0) as u8]);
+        }
+    }
+    let img = Image::new(
+        Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    commands.spawn((
+        ImageNode::new(images.add(img)),
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            display: Display::None,
+            ..default()
+        },
+        GlobalZIndex(2),
+        BinocularMask,
+    ));
+}
+
+pub fn binocular_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mode: Res<CameraMode>,
+    walk: Option<Res<crate::walk::Walk>>,
+    mut bino: ResMut<Binocular>,
+    mut cams: Query<(&mut Projection, &mut ChaseCam)>,
+    mut mask: Query<&mut Node, With<BinocularMask>>,
+) {
+    let usable = *mode == CameraMode::Helm || walk.as_ref().is_some_and(|w| w.active);
+    if keys.just_pressed(KeyCode::KeyZ) && usable {
+        bino.on = !bino.on;
+        // Blick auf den Horizont (bei 6 Grad Bildwinkel faellt er sonst aus dem Bild) bzw. zurueck
+        for (_, mut c) in &mut cams {
+            c.helm_pitch = if bino.on { 0.05 } else { HELM_PITCH }; // +0,05: Trimmlage des Boots ausgleichen (gemessen)
+        }
+    }
+    if !usable {
+        bino.on = false;
+    }
+    let fov = if bino.on { std::f32::consts::FRAC_PI_4 / 7.0 } else { std::f32::consts::FRAC_PI_4 };
+    for (mut p, _) in &mut cams {
+        if let Projection::Perspective(pp) = &mut *p {
+            if (pp.fov - fov).abs() > 1e-4 {
+                pp.fov = fov;
+            }
+        }
+    }
+    if let Ok(mut n) = mask.single_mut() {
+        let d = if bino.on { Display::Flex } else { Display::None };
+        if n.display != d {
+            n.display = d;
+        }
+    }
 }

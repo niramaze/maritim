@@ -11,7 +11,7 @@ use bevy::sprite::Anchor;
 use crate::boat::Boat;
 use crate::chart::nav::ChartGizmos;
 use crate::chart::{layer, to_chart, ChartView};
-use crate::coast::{water_height, Coast};
+use crate::coast::{water_height_base, Coast};
 use crate::geo;
 use crate::missions::snap_to_water;
 use crate::ocean::Ocean;
@@ -36,6 +36,18 @@ pub struct AiShip {
     pos: Vec2,
     wait: f32,
     dwell: f32,
+}
+
+impl AiShip {
+    pub fn pos(&self) -> Vec2 {
+        self.pos
+    }
+    pub fn heading(&self) -> f32 {
+        self.heading
+    }
+    pub fn speed(&self) -> f32 {
+        self.speed
+    }
 }
 
 #[derive(Component)]
@@ -78,28 +90,60 @@ fn routes() -> Vec<(&'static str, Role, Vec<(f64, f64)>, f32)> {
     out
 }
 
-/// Echte Linien aus OSM (route=ferry) in assets/coast/kiel.world: nur die Foerdelinien.
-/// Kanalfaehre und Schwentine-Fahrt liegen auf Kanal/Fluss, die das Kuestenmodell nicht kennt
-/// (dort waere „Wasser“ an Land) - darum ausgelassen.
-fn osm_ferry_lines() -> Vec<Vec<(f64, f64)>> {
-    const FILE: &str = "assets/coast/kiel.world";
-    let path = [std::path::PathBuf::from(FILE), std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE)]
-        .into_iter()
-        .find(|p| p.exists());
+/// Echte Linien aus OSM (route=ferry) der Region. Kiel: nur die Foerdelinien (Kanalfaehre und
+/// Schwentine liegen auf Kanal/Fluss, die das Kuestenmodell nicht kennt). Andere Regionen: alle Linien,
+/// aber nur das laengste zusammenhaengende Stueck im Wasser (Linien laufen oft ueber Land weiter).
+fn osm_ferry_lines(coast: &Coast) -> Vec<(String, Vec<(f64, f64)>)> {
+    let path = crate::region::region().find("world");
     let Some(text) = path.and_then(|p| std::fs::read_to_string(p).ok()) else {
         return Vec::new();
     };
-    text.lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.splitn(3, '|').collect();
-            if f.len() < 3 || f[0] != "F" || !f[1].contains("rdelinie") {
-                return None;
+    let kiel = crate::region::region().is_kiel();
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let f: Vec<&str> = l.splitn(3, '|').collect();
+        if f.len() < 3 || f[0] != "F" || (kiel && !f[1].contains("rdelinie")) {
+            continue;
+        }
+        let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
+        let pts: Vec<(f64, f64)> = v.chunks_exact(2).map(|c| (c[0], c[1])).collect();
+        if kiel {
+            if pts.len() >= 8 {
+                out.push((f[1].to_string(), pts));
             }
-            let v: Vec<f64> = f[2].split_whitespace().filter_map(|s| s.parse().ok()).collect();
-            let pts: Vec<(f64, f64)> = v.chunks_exact(2).map(|c| (c[0], c[1])).collect();
-            (pts.len() >= 8).then_some(pts)
-        })
-        .collect()
+            continue;
+        }
+        // laengstes Stueck im Wasser
+        let mut best: Vec<(f64, f64)> = Vec::new();
+        let mut cur: Vec<(f64, f64)> = Vec::new();
+        for &(lat, lon) in &pts {
+            let (x, z) = geo::latlon_to_local(lat, lon);
+            if coast.signed_distance(x, z) < -3.0 {
+                cur.push((lat, lon));
+            } else {
+                if cur.len() > best.len() {
+                    best = std::mem::take(&mut cur);
+                }
+                cur.clear();
+            }
+        }
+        if cur.len() > best.len() {
+            best = cur;
+        }
+        let len: f32 = best
+            .windows(2)
+            .map(|w| {
+                let a = geo::latlon_to_local(w[0].0, w[0].1);
+                let b = geo::latlon_to_local(w[1].0, w[1].1);
+                Vec2::new(a.0 - b.0, a.1 - b.1).length()
+            })
+            .sum();
+        if best.len() >= 3 && len > 300.0 {
+            out.push((f[1].to_string(), best));
+        }
+    }
+    out.truncate(14);
+    out
 }
 
 pub fn spawn_traffic(
@@ -107,19 +151,59 @@ pub fn spawn_traffic(
     coast: Res<Coast>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let types = ships::ship_types();
     let mut n = 0u32;
-    // feste Routen + echte Foerdelinien (Typ Foerdefaehre)
+    let kiel = crate::region::region().is_kiel();
     let mut all: Vec<(String, ships::ShipType, Vec<(f64, f64)>, f32)> = Vec::new();
-    for (name, role, pts, dwell) in routes() {
-        if let Some(t) = types.iter().find(|t| t.role == role) {
-            all.push((name.to_string(), t.clone(), pts, dwell));
+    // feste Routen (nur Kiel)
+    if kiel {
+        for (name, role, pts, dwell) in routes() {
+            if let Some(t) = types.iter().find(|t| t.role == role) {
+                all.push((name.to_string(), t.clone(), pts, dwell));
+            }
         }
     }
-    if let Some(ff) = types.iter().find(|t| t.type_name == "Fördefähre") {
-        for (k, pts) in osm_ferry_lines().into_iter().enumerate() {
-            all.push((format!("Fördefähre {}", k + 1), ff.clone(), pts, 90.0));
+    // echte Faehrlinien aus OSM (jede Region); Schiffstyp passend zum Gewaesser:
+    // Kiel Foerdefaehre, Seen abwechselnd Kursschiff/Raddampfer, Fluesse Binnenschiff/Kursschiff
+    let kind = crate::region::region().kind.clone();
+    let pick = |k: usize| -> Option<ships::ShipType> {
+        let name = match (kiel, kind.as_str(), k % 3) {
+            (true, _, _) => "Fördefähre",
+            (false, "fluss", 0) => "Binnenschiff (Europaschiff)",
+            (false, "fluss", _) => "Kursschiff (Motorschiff)",
+            (false, "see", 1) => "Raddampfer",
+            (false, "see", _) => "Kursschiff (Motorschiff)",
+            _ => "Fördefähre",
+        };
+        types.iter().find(|t| t.type_name == name).cloned()
+    };
+    for (k, (name, pts)) in osm_ferry_lines(&coast).into_iter().enumerate() {
+        if let Some(t) = pick(k) {
+            let label = if kiel || name.is_empty() { format!("Fähre {}", k + 1) } else { name };
+            all.push((label, t, pts, 90.0));
+        }
+    }
+    // ueberall: ein paar Segelyachten auf Rundkursen im freien Wasser
+    if !kiel {
+        let leisure: Vec<ships::ShipType> = [Role::Segelboot, Role::Motoryacht, Role::Segelboot, Role::Fischkutter]
+            .iter()
+            .filter_map(|r| types.iter().find(|t| t.role == *r).cloned())
+            .collect();
+        if !leisure.is_empty() {
+            for k in 0..4u32 {
+                let sail = &leisure[k as usize % leisure.len()];
+                let mut loop_pts = Vec::new();
+                for j in 0..5u32 {
+                    let a = (k as f32 * 1.7 + j as f32 * 1.256) % std::f32::consts::TAU;
+                    let r = 300.0 + 250.0 * ((k * 5 + j) % 4) as f32;
+                    let p = snap_to_water(&coast, Vec2::new(a.cos() * r, a.sin() * r));
+                    loop_pts.push(geo::local_to_latlon(p.x, p.y));
+                }
+                loop_pts.push(loop_pts[0]);
+                all.push((format!("{} {}", sail.type_name, k + 1), sail.clone(), loop_pts, 20.0));
+            }
         }
     }
     for (name, t, pts, dwell) in all {
@@ -160,7 +244,7 @@ pub fn spawn_traffic(
                 },
             ))
             .id();
-        ships::attach_model(&mut commands, &mut meshes, &mut materials, ship, t, n * 7 + 3);
+        ships::attach_model(&mut commands, &mut meshes, &mut materials, &mut images, ship, t, n * 7 + 3);
         // AIS-Name in der Seekarte
         commands.spawn((
             Text2d::new(name),
@@ -191,6 +275,7 @@ pub fn move_traffic(
     player: Query<&Transform, (With<Boat>, Without<AiShip>)>,
     mut ships: Query<(&mut AiShip, &mut Transform), Without<Boat>>,
 ) {
+    let _t = crate::profil::span("verkehr");
     let dt = time.delta_secs().min(0.1);
     let me = player.single().ok().map(|t| Vec2::new(t.translation.x, t.translation.z));
     for (mut s, mut tf) in &mut ships {
@@ -242,7 +327,8 @@ pub fn move_traffic(
         let step = fwd * s.speed * dt;
         s.pos += step;
         // auf der Welle liegen (kleine Schiffe bewegen sich mehr)
-        let h = water_height(&ocean, &coast, s.pos.x, s.pos.y);
+        // ohne Wellen der Simulation: dort liegt die eigene Rumpfabsenkung (Schiff saenke sonst ein)
+        let h = water_height_base(&ocean, &coast, s.pos.x, s.pos.y);
         let bob = (6.0 / s.length.max(6.0)).min(1.0);
         tf.translation = Vec3::new(s.pos.x, h * bob, s.pos.y);
         tf.rotation = Quat::from_rotation_y(-s.heading);

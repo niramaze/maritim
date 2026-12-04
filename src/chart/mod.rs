@@ -12,6 +12,7 @@
 
 pub mod base;
 pub mod declutter;
+mod destinations;
 mod europe;
 mod features;
 pub mod lines;
@@ -129,6 +130,7 @@ impl Plugin for ChartPlugin {
         app.init_resource::<overlay::TrackHistory>()
             .add_plugins(nav::NavPlugin)
             .add_plugins(night::NightPlugin)
+            .add_plugins(destinations::DestinationsPlugin)
             .insert_resource(sectors::load())
             .add_systems(Update, sectors::draw_sectors.after(display))
             .add_systems(Startup, setup_chart)
@@ -136,6 +138,7 @@ impl Plugin for ChartPlugin {
                 Update,
                 (
                     fit_to_window,
+                    crate::plotter_menu::plotter_pointer,
                     chart_input,
                     update_view,
                     scale_dependent,
@@ -264,8 +267,19 @@ fn setup_chart(
 
 impl ChartView {
     /// Relative Bildposition (0..1, oben links) -> Kartenkoordinaten
-    fn uv_to_chart(&self, uv: Vec2) -> Vec2 {
+    pub fn uv_to_chart(&self, uv: Vec2) -> Vec2 {
         self.center + self.screen_to_world(Vec2::new((uv.x - 0.5) * self.size.x, (0.5 - uv.y) * self.size.y) * self.scale)
+    }
+
+    /// Zoomen um Stufen (positiv = hinein), bei freier Karte zum Mauszeiger hin.
+    pub fn zoom(&mut self, steps: f32) {
+        let old = self.scale;
+        let new = (old * ZOOM_STEP.powf(steps)).clamp(MIN_SCALE, MAX_SCALE);
+        // ohne Folgen: Zoom zum Mauszeiger hin (wie in Kartenprogrammen)
+        if let (Some(c), false) = (self.cursor, self.follow) {
+            self.center = c + (self.center - c) * (new / old);
+        }
+        self.scale = new;
     }
 
     /// Bildschirm-Richtung (Meter, y oben) -> Karten-Richtung (bei gedrehter Karte)
@@ -310,6 +324,7 @@ fn chart_input(
     settings_open: Res<SettingsOpen>,
     mut view: ResMut<ChartView>,
     full: Query<(&Interaction, &RelativeCursorPosition), With<FullImage>>,
+    plotter: Res<crate::plotter_menu::PlotterPointer>,
 ) {
     if keys.just_pressed(KeyCode::KeyM) {
         view.mode = match view.mode {
@@ -376,18 +391,28 @@ fn chart_input(
                 }
             }
         }
+    } else if let Some(uv) = plotter.uv.filter(|_| *cam_mode == CameraMode::Helm) {
+        // Maus auf dem Plotter im Steuerstand (plotter_menu.rs): Zeiger und Verschieben
+        view.cursor = Some(view.uv_to_chart(uv));
+        if plotter.captured && plotter.hover.is_none() {
+            if let Some(last) = view.drag_last {
+                let d = uv - last;
+                if d.length_squared() > 0.0 {
+                    let delta = view.screen_to_world(Vec2::new(d.x * view.size.x, -d.y * view.size.y) * view.scale);
+                    view.center -= delta;
+                    view.follow = false;
+                }
+            }
+            view.drag_last = Some(uv);
+        } else {
+            view.drag_last = None;
+        }
     } else {
         view.drag_last = None;
     }
 
     if steps != 0.0 {
-        let old = view.scale;
-        let new = (old * ZOOM_STEP.powf(steps)).clamp(MIN_SCALE, MAX_SCALE);
-        // ohne Folgen: Zoom zum Mauszeiger hin (wie in Kartenprogrammen)
-        if let (Some(c), false) = (view.cursor, view.follow) {
-            view.center = c + (view.center - c) * (new / old);
-        }
-        view.scale = new;
+        view.zoom(steps);
     }
 }
 
