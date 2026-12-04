@@ -12,7 +12,7 @@
 //! Squat (Barrass) senkt die Schwimmlage im Flachwasser ab; Grundberührung über Federmodell mit Reibung.
 
 use crate::{antrieb, flachwasser, geometrie::Rumpf, hydrostatik, kollision, konst::*, manoever::ClarkeRumpf, propeller::Propeller,
-    ruder::Ruder, seegang, segel, wasser::Umgebung, widerstand, wind};
+    ruder::Ruder, seegang, segel, wasser::{Stroemungsfeld, Umgebung}, widerstand, wind};
 use std::collections::HashMap;
 
 const A33: f64 = 0.8;
@@ -98,6 +98,8 @@ pub struct Schiff {
     pub aufkimmung: f64,
     /// Anteil des eingetauchten Volumens (0 = in der Luft), und Zahl der abgefangenen ungueltigen Schritte
     pub nass: f64, pub stoerungen: u32,
+    /// Eingedrungenes Wasser (m3), Rauminhalt des Rumpfs bis Deck (m3), wirksame Oeffnungsflaeche (m2, Schaetzung)
+    pub wasser_innen: f64, pub raum: f64, pub oeffnung: f64,
     pub schub: Vec<Schub>,
     pub ruder: Vec<(Ruder, f64)>,
     pub bugstrahl_w: f64,
@@ -129,6 +131,10 @@ impl Schiff {
         let kw = hydrostatik::kennwerte(&rumpf, t0, rho);
         let gm = kw.km - kg;
         let ee = hydrostatik::ruhig(&rumpf, t0, l / 2.0, 0.0, 0.0);
+        // Vollaufen: Rauminhalt bis Deck; Oeffnungen (Cockpit, Luken, Lueftung) als Flaeche geschaetzt:
+        // offene Boote (L < 12 m) 0,05*L*B, gedeckte Schiffe 0,002*L*B (Schaetzung, keine Quelle)
+        let raum = hydrostatik::ruhig(&rumpf, d, l / 2.0, 0.0, 0.0).volumen;
+        let oeffnung = if l < 12.0 { 0.05 } else { 0.002 } * l * b;
         let gml = ee.il / ee.volumen + ee.zb - kg;
         let (ixx, iyy) = (masse * (0.40 * b).powi(2), masse * (0.25 * l).powi(2));
         // Querströmung: Tiefgang je Streifen aus den Spanten
@@ -273,11 +279,11 @@ impl Schiff {
                   segel::Flügel { flaeche: c * dd, ar: 2.0 * dd * dd / (c * dd), cl_max: 1.0, cd0: 0.008, e: 0.9 }))
         } else { None };
         let n_ruder = ruder.len();
-        Ok(Self { name, l, b, d, t0, th0, cb, masse, lcg, kg, ixx, iyy, izz: iyy, rho, clarke, mx, my, jz, widerstand, gleit, flosse, aufkimmung, nass: 1.0, stoerungen: 0, schub, ruder, bugstrahl_w, isher, wind_z, segel,
+        Ok(Self { name, l, b, d, t0, th0, cb, masse, lcg, kg, ixx, iyy, izz: iyy, rho, clarke, mx, my, jz, widerstand, gleit, flosse, aufkimmung, nass: 1.0, stoerungen: 0, wasser_innen: 0.0, raum, oeffnung, schub, ruder, bugstrahl_w, isher, wind_z, segel,
             v_entwurf, awl: ee.awl, gm, gml, rumpf, zustand: Zustand { delta: vec![0.0; n_ruder], ..Default::default() }, anzeige: Anzeige::default(), extern_kraft: (0.0, 0.0, 0.0) })
     }
 
-    fn widerstand_bei(&self, v: f64) -> f64 {
+    pub fn widerstand_bei(&self, v: f64) -> f64 {
         let va = v.abs();
         let w = &self.widerstand;
         let vmax = w.last().unwrap().0;
@@ -289,6 +295,28 @@ impl Schiff {
     }
 
     pub fn x_g(&self) -> f64 { self.lcg - self.l / 2.0 }
+    /// Eintauchung am Schwerpunkt gegenueber dem ungestoerten Wasserspiegel (m): t0 + Trimm + zeta
+    pub fn tiefgang_bei_g(&self) -> f64 { self.t0 + (self.lcg - self.l / 2.0) * self.th0.tan() + self.zustand.zeta }
+    /// Lage fuer die Grafik: Schwerpunkt G im Erdrahmen (n Nord, o Ost, h Hoehe ueber ungestoertem Wasser, m) und
+    /// Winkel nach Fossen/Luftfahrt-Norm (rad): Rollen + = Steuerbord tiefer, Nicken + = BUG HOCH, Gieren + = im Uhrzeigersinn von Nord.
+    /// Achtung: `zustand.theta` zaehlt Bug tief positiv und ohne Ruhetrimm; hier ist der Ruhetrimm th0 enthalten.
+    /// Drehreihenfolge: Gieren, dann Nicken, dann Rollen (z-y-x), Drehpunkt G.
+    pub fn lage_g(&self) -> ([f64; 3], [f64; 3]) {
+        let z = &self.zustand; let xg = self.x_g();
+        ([z.n + xg * z.psi.cos(), z.o + xg * z.psi.sin(), self.kg - self.tiefgang_bei_g()], [z.phi, -(self.th0 + z.theta), z.psi])
+    }
+    /// Punkt im Planrahmen (x ab Heck nach vorn, y Backbord +, z ueber Basis, m) -> Erdrahmen (n Nord, o Ost, h nach oben, m).
+    /// Gleiche Rechnung wie die Hydrostatik; damit muss das Spiel nicht selbst um G drehen.
+    pub fn punkt_erde(&self, x: f64, y: f64, z: f64) -> [f64; 3] {
+        let ([gn, go, gh], [phi, th, psi]) = self.lage_g();
+        // relativ zu G im Koerperrahmen vorn, Steuerbord, unten
+        let (dx, dy, dz) = (x - self.lcg, -y, -(z - self.kg));
+        let (cf, sf, ct, st, cp, sp) = (phi.cos(), phi.sin(), th.cos(), th.sin(), psi.cos(), psi.sin());
+        let n = cp * ct * dx + (cp * st * sf - sp * cf) * dy + (cp * st * cf + sp * sf) * dz;
+        let o = sp * ct * dx + (sp * st * sf + cp * cf) * dy + (sp * st * cf - cp * sf) * dz;
+        let d = -st * dx + ct * sf * dy + ct * cf * dz;
+        [gn + n, go + o, gh - d]
+    }
 
     /// Ein Zeitschritt (dt wird intern in Teilschritte ≤ 0,02 s zerlegt)
     pub fn schritt(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt) {
@@ -298,19 +326,34 @@ impl Schiff {
 
     /// Wie `schritt`, aber mit fremder Wasseroberflaeche (Spiel-Ozean); `welt.wellen` wird dann nicht benutzt.
     pub fn schritt_mit(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, feld: Option<&dyn seegang::Wasserflaeche>) {
+        self.schritt_voll(dt, steuer, welt, feld, None)
+    }
+    /// Wie `schritt_mit`, zusaetzlich mit oertlich veraenderlicher Stroemung (ersetzt die gleichfoermige aus `Umgebung`).
+    /// Mittel aus Bug und Heck = Versatz; Unterschied quer zwischen Bug und Heck = Drehung (wirkt wie Gieren gegen das Wasser).
+    pub fn schritt_voll(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, feld: Option<&dyn seegang::Wasserflaeche>, stroemung: Option<&dyn Stroemungsfeld>) {
         let n = (dt / 0.02).ceil().max(1.0) as usize;
         let h = dt / n as f64;
-        for _ in 0..n { self.teilschritt(h, steuer, welt, feld); }
+        for _ in 0..n { self.teilschritt(h, steuer, welt, feld, stroemung); }
         self.extern_kraft = (0.0, 0.0, 0.0);
     }
 
-    fn teilschritt(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, wellen: Option<&dyn seegang::Wasserflaeche>) {
+    fn teilschritt(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, wellen: Option<&dyn seegang::Wasserflaeche>, stroemfeld: Option<&dyn Stroemungsfeld>) {
         let rho = self.rho; let (l, b) = (self.l, self.b);
         let z = self.zustand.clone();
         let (c, s) = (z.psi.cos(), z.psi.sin());
         let um = &welt.umgebung;
         // Strömung im Körperrahmen und Relativgeschwindigkeit
-        let (uc, vc) = (um.stroemung_n * c + um.stroemung_o * s, -um.stroemung_n * s + um.stroemung_o * c);
+        let koerper = |sn: f64, so: f64| (sn * c + so * s, -sn * s + so * c);
+        // Stroemung an Bug und Heck (je 0,4 L von der Mitte); Mittel = Versatz, Quergefaelle g = dv_c/dx (1/s)
+        let (uc, vc, g_quer) = match stroemfeld {
+            None => { let (a, b) = koerper(um.stroemung_n, um.stroemung_o); (a, b, 0.0) }
+            Some(f) => { let xb = 0.4 * self.l;
+                let (bn, bo) = f.stroemung(z.n + xb * c, z.o + xb * s); let (hn, ho) = f.stroemung(z.n - xb * c, z.o - xb * s);
+                let ((ub, vb), (uh, vh)) = (koerper(bn, bo), koerper(hn, ho));
+                let g = (vb - vh) / (2.0 * xb);
+                (0.5 * (ub + uh), 0.5 * (vb + vh), if g.is_finite() { g } else { 0.0 }) } };
+        // Drehung gegen das Wasser: die Querstroemung aendert sich laengs um g, wirkt auf Rumpf, Flosse und Ruder wie Gieren r - g
+        let r_w = z.r - g_quer;
         let (ur, vr) = (z.u - uc, z.v - vc);
         let flach = flachwasser::querkraft_faktor(self.t0, um.tiefe);
         // ---------- Rumpf ----------
@@ -321,11 +364,11 @@ impl Schiff {
         if self.gleit && ur < 0.0 { xx += 0.5 * rho * ur * ur * b * self.t0; }
         let nass = self.nass.clamp(0.0, 1.0);
         xx *= nass;
-        let (yh, nh) = self.clarke.kraefte(rho, ur, vr, z.r, flach);
+        let (yh, nh) = self.clarke.kraefte(rho, ur, vr, r_w, flach);
         let (yh, mut nh) = (yh * nass, nh * nass);
         let mut y_flosse = 0.0;
         if self.flosse.0 > 0.0 {
-            let (af, xf) = self.flosse; let vl = vr + xf * z.r; let uq = ur * ur + vl * vl;
+            let (af, xf) = self.flosse; let vl = vr + xf * r_w; let uq = ur * ur + vl * vl;
             let fl = segel::Flügel { flaeche: af, ar: (2.0 * self.t0 * self.t0 / af).max(0.3), cl_max: 0.9, cd0: 0.0, e: 0.9 };
             let cl = fl.beiwerte((vl / ur.abs().max(1e-3)).atan()).0;
             let y = -0.5 * rho * uq * af * cl * nass; y_flosse = y; nh += xf * y;
@@ -384,7 +427,7 @@ impl Schiff {
             let soll = steuer.ruder;
             self.zustand.delta[i] = rd.nachfuehren(self.zustand.delta[i], soll, dt);
             let strahl = prop_strahl.get(i).or(prop_strahl.first()).copied().filter(|p| p.4 > 0.0);
-            let (xr, yr, nr) = rd.kraefte(rho, l, ur, vr, z.r, self.zustand.delta[i], strahl);
+            let (xr, yr, nr) = rd.kraefte(rho, l, ur, vr, r_w, self.zustand.delta[i], strahl);
             xx += xr; yy += yr; nn += nr; ruderkraft += yr;
             k_ext += yr * (0.4 * self.t0 - self.kg);  // Ruderdruckpunkt etwa auf halber Ruderhöhe unter WL
         }
@@ -435,6 +478,17 @@ impl Schiff {
         let (fb, roll_auf, stampf, ein) = hydrostatik::kraefte(&self.rumpf, rho, self.t0 + (self.lcg - l2) * self.th0.tan() + z.zeta - squat, self.lcg, self.th0 + z.theta, z.phi, self.lcg, self.kg, hoehe);
         self.nass = ein.volumen / (self.masse / rho);
         let mg = self.masse * G;
+        // ---------- Vollaufen ----------
+        // Massgebend ist der tiefste der drei Deckspunkte beim Schwerpunkt (Bb-Kante, Mitte, Stb-Kante; Mitte zaehlt gekentert).
+        // Liegt er um e unter dem oertlichen Wasser, stroemt Q = 0,6*A*sqrt(2 g e) ein. Kein Auslaufen; Wasser wirkt als Gewicht in G
+        // (freie Oberflaeche nicht gerechnet).
+        { let tg = self.t0 + (self.lcg - l2) * self.th0.tan() + z.zeta - squat; let (ph, th) = (z.phi, self.th0 + z.theta);
+          let mut e = 0.0f64;
+          for &y in &[0.5 * b, 0.0, -0.5 * b] {
+              let h = self.kg - tg + ((self.d - self.kg) * ph.cos() + y * ph.sin()) * th.cos();
+              e = e.max(hoehe(self.lcg, y) - h); }
+          if e > 0.0 && self.oeffnung > 0.0 { self.wasser_innen = (self.wasser_innen + 0.6 * self.oeffnung * (2.0 * G * e).sqrt() * dt).min(0.95 * self.raum); } }
+        let m_wasser = rho * self.wasser_innen;
         // Hangabtrieb auf der Wellenflaeche (horizontale Froude-Krylov-Kraft)
         if wellen.is_some() {
             let mg = mg * self.nass.clamp(0.0, 1.0);
@@ -476,7 +530,7 @@ impl Schiff {
         let (b33, b44, b55) = (2.0 * ZETA33 * (c33 * m33).sqrt(), 2.0 * (if l < 30.0 { ZETA44_KLEIN } else { ZETA44 }) * (c44 * i44).sqrt() * self.nass.clamp(0.0, 1.0), 2.0 * ZETA55 * (c55 * i55).sqrt());
         // Daempfung relativ zur Wellenbewegung
         let w_welle = wellen.map(|wf| wf.vertikal(pn, po, t)).unwrap_or(0.0);
-        let dw = (mg - fb - f_grund - b33 * (z.w + w_welle)) / m33;
+        let dw = (mg + m_wasser * G - fb - f_grund - b33 * (z.w + w_welle)) / (m33 + m_wasser);
         // Gleitfahrt: Rollen aendert den Anstellwinkel der Bodenflaeche um p*y/U -> Auftriebsdaempfung
         // B44 = 1/2 rho U CL_alpha L_w B^3/12, CL_alpha = 1/rad (kleines Seitenverhaeltnis), L_w = 0,6 L (Schaetzungen)
         let b44 = b44 + f_gleit * 0.5 * rho * ur.abs() * 1.0 * 0.6 * l * b.powi(3) / 12.0;
@@ -819,6 +873,7 @@ mod tests {
         // Aus jeder Startlage ohne Antrieb: bleibt endlich, beruhigt sich, kein Wegfliegen
         for id in ["motorboot_65", "lotsenboot_17", "kuemo_90", "weidling_motor", "seenotretter_20"] { for grad in [60.0f64, 100.0, 150.0, 179.0] {
             let mut s = Schiff::aus_plan(&plan(id).unwrap(), &see()).unwrap(); s.zustand.phi = grad.to_radians();
+            s.oeffnung = 0.0;   // Energiepruefung am dichten Rumpf; Vollaufen hat einen eigenen Test
             let w = Umwelt { umgebung: see(), ..Default::default() };
             let mut zm = 0.0f64; for _ in 0..6000 { s.schritt(0.02, &Steuer::default(), &w); zm = zm.max(s.zustand.zeta.abs()); }
             println!("{id} Start {grad}: Ende phi {:.1} zeta {:.2}, groesstes zeta {zm:.2}", s.zustand.phi.to_degrees(), s.zustand.zeta);
@@ -867,5 +922,64 @@ mod tests {
             println!("Ruder {ruder}: Kraengung {:.1} Grad, max {:.1}, {:.1} kn", z.phi.to_degrees(), pm.to_degrees(), z.u / KNOTEN);
             assert!(innen > 0.0 && (5.0..25.0).contains(&z.phi.to_degrees().abs()) && pm.to_degrees() < 30.0 && z.u / KNOTEN > 15.0);
         }
+    }
+    #[test]
+    fn punkt_erde_stimmt_mit_hydrostatik() {
+        let mut s = Schiff::aus_plan(&plan("motorboot_65").unwrap(), &Umgebung::default()).unwrap();
+        // G liegt auf G; Kiel bei lcg in Ruhe eine Eintauchung unter Wasser (bis auf den Ruhetrimm)
+        let g = s.punkt_erde(s.lcg, 0.0, s.kg); let (pos, _) = s.lage_g();
+        assert!((g[0] - pos[0]).abs() < 1e-12 && (g[2] - pos[2]).abs() < 1e-12);
+        assert!((s.punkt_erde(s.lcg, 0.0, 0.0)[2] - (s.kg - s.tiefgang_bei_g() - s.kg * s.th0.cos())).abs() < 1e-9 && s.th0.abs() < 0.1);
+        // Kurs Ost (psi 90 Grad): Bug liegt oestlich; Rollen 10 Grad Stb tief: Backbord-Deck hoeher als Steuerbord-Deck
+        s.zustand.psi = PI / 2.0; s.zustand.phi = 10f64.to_radians(); s.zustand.theta = 0.05;
+        let (bug, heck) = (s.punkt_erde(s.l, 0.0, s.kg), s.punkt_erde(0.0, 0.0, s.kg));
+        assert!(bug[1] > heck[1] && bug[2] < heck[2], "Bug ostwaerts und (theta > 0) tiefer");
+        let (bb, sb) = (s.punkt_erde(s.lcg, 1.0, 1.0), s.punkt_erde(s.lcg, -1.0, 1.0));
+        assert!(bb[2] > sb[2]);
+        // Hoehe identisch mit der Formel der Hydrostatik (Abschnitt "Lage des Schiffs")
+        for &(x, y, zz) in &[(0.5, 0.8, 1.2), (5.0, -1.0, 0.1), (3.0, 0.0, 2.0)] {
+            let (ph, th) = (s.zustand.phi, s.th0 + s.zustand.theta);
+            let h = s.kg - s.tiefgang_bei_g() + ((zz - s.kg) * ph.cos() + y * ph.sin()) * th.cos() - (x - s.lcg) * th.sin();
+            assert!((s.punkt_erde(x, y, zz)[2] - h).abs() < 1e-9);
+        }
+        // Abstaende bleiben erhalten (reine Drehung)
+        let (a, b) = (s.punkt_erde(1.0, 0.5, 0.3), s.punkt_erde(4.0, -0.7, 1.1));
+        let d = ((a[0]-b[0]).powi(2) + (a[1]-b[1]).powi(2) + (a[2]-b[2]).powi(2)).sqrt();
+        assert!((d - (9.0f64 + 1.44 + 0.64).sqrt()).abs() < 1e-9);
+    }
+    struct Feld(Box<dyn Fn(f64, f64) -> (f64, f64)>);
+    impl Stroemungsfeld for Feld { fn stroemung(&self, n: f64, o: f64) -> (f64, f64) { (self.0)(n, o) } }
+    #[test]
+    fn stroemungsfeld_gleichfoermig_wie_umgebung_und_scherung_dreht() {
+        let id = "kuemo_90";
+        // 1) gleichfoermiges Feld = bisherige Umgebungsstroemung
+        let mut a = Schiff::aus_plan(&plan(id).unwrap(), &see()).unwrap(); let mut b = a.clone();
+        let mut um = see(); um.stroemung_n = 0.6; um.stroemung_o = -0.8;
+        let w_a = Umwelt { umgebung: um, ..Default::default() }; let w_b = Umwelt { umgebung: see(), ..Default::default() };
+        let f = Feld(Box::new(|_, _| (0.6, -0.8)));
+        for _ in 0..1200 { let st = Steuer { hebel: 0.5, ruder: 0.1, ..Default::default() };
+            a.schritt(0.05, &st, &w_a); b.schritt_voll(0.05, &st, &w_b, None, Some(&f)); }
+        let (za, zb) = (&a.zustand, &b.zustand);
+        assert!((za.n - zb.n).abs() < 1e-9 && (za.o - zb.o).abs() < 1e-9 && (za.psi - zb.psi).abs() < 1e-12);
+        // 2) Scherstroemung (Erwartung vorher festgelegt): Kurs Nord, ohne Fahrt, Strom nach Osten nur vorn (Bug-Hälfte 1 m/s, Heck 0):
+        //    der Bug wird nach Osten gedrückt -> Kurs dreht im Uhrzeigersinn (psi > 0), und das Schiff versetzt nach Osten.
+        let mut c = Schiff::aus_plan(&plan(id).unwrap(), &see()).unwrap();
+        let f = Feld(Box::new(|n, _| (0.0, if n > 0.0 { 1.0 } else { 0.0 })));
+        for _ in 0..1200 { c.schritt_voll(0.05, &Steuer::default(), &w_b, None, Some(&f)); }
+        println!("Scherung: Kurs {:.1} Grad, Versatz Ost {:.1} m", c.zustand.psi.to_degrees(), c.zustand.o);
+        assert!(c.zustand.psi > 5f64.to_radians() && c.zustand.o > 1.0 && c.stoerungen == 0);
+    }
+    #[test]
+    fn vollaufen_nur_wenn_deck_unter_wasser() {
+        // Erwartung vorher festgelegt: aufrecht in ruhigem Wasser dringt bei keinem Schiff Wasser ein;
+        // das gekenterte Motorboot laeuft voll und sinkt (zeta > Seitenhoehe), ohne ungueltige Werte.
+        let w = Umwelt { umgebung: see(), ..Default::default() };
+        for id in alle_ids() { let mut s = Schiff::aus_plan(&plan(&id).unwrap(), &see()).unwrap();
+            for _ in 0..600 { s.schritt(0.05, &Steuer { hebel: 0.5, ..Default::default() }, &w); }
+            assert!(s.wasser_innen == 0.0, "{id}: {} m3 Wasser aufrecht", s.wasser_innen); }
+        let mut s = Schiff::aus_plan(&plan("motorboot_65").unwrap(), &see()).unwrap(); s.zustand.phi = 179f64.to_radians();
+        for _ in 0..6000 { s.schritt(0.02, &Steuer::default(), &w); }
+        println!("gekentert: {:.2} m3 Wasser von {:.2}, zeta {:.1} m", s.wasser_innen, s.raum, s.zustand.zeta);
+        assert!(s.wasser_innen > 0.5 * s.raum && s.zustand.zeta > s.d && s.stoerungen == 0);
     }
 }

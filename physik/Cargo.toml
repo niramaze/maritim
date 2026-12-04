@@ -1,6 +1,6 @@
 [package]
 name = "maritim_physik"
-version = "0.3.1"
+version = "0.3.3"
 edition = "2021"
 description = "Schiffsphysik für Maritim: Hydrostatik, Seegang, Widerstand, Wind, Strömung, Flachwasser, Manövrieren, Antrieb, Kollision"
 license = "MIT"

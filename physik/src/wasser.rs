@@ -74,3 +74,9 @@ mod tests {
         assert!((m.zaehigkeit() - 1.1892e-6).abs() < 0.01e-6, "ν see {}", m.zaehigkeit());
     }
 }
+
+/// Stroemung, die sich ueber den Ort aendert (z. B. Fluss mit Gefaelle, Kurve, Buhnen). Erdrahmen: (Nord, Ost) in m/s.
+/// Das Schiff fragt je Teilschritt drei Orte ab (Bug, Mitte, Heck bei +-0,4 L). Ersetzt `Umgebung::stroemung_n/_o`.
+pub trait Stroemungsfeld {
+    fn stroemung(&self, n: f64, o: f64) -> (f64, f64);
+}

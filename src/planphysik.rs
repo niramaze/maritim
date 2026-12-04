@@ -121,6 +121,27 @@ fn wind_u10(sea_state: u8) -> f64 {
     [0.5, 2.0, 4.5, 7.5, 11.0, 15.0, 19.0][sea_state.min(6) as usize]
 }
 
+/// Lage des Modells aus der Physik (`lage_g`: Schwerpunkt G, Rollen, Nicken + = Bug hoch inkl.
+/// Ruhetrimm, Gieren). Modellachsen: x Stb, y oben, z achtern; Ursprung mittschiffs auf der
+/// Konstruktionswasserlinie (+ `offset` beim Motorboot-Modell).
+pub fn pose(s: &schiff::Schiff, offset: f32, level: f32) -> Transform {
+    let ([gn, go, gh], [roll, nick, gier]) = s.lage_g();
+    let rot = Quat::from_rotation_y(-gier as f32) * Quat::from_rotation_x(nick as f32) * Quat::from_rotation_z(-roll as f32);
+    let g_lokal = Vec3::new(0.0, (s.kg - s.t0) as f32 - offset, -(s.x_g() as f32));
+    let g_welt = Vec3::new(go as f32, level + gh as f32, -gn as f32);
+    Transform { translation: g_welt - rot * g_lokal, rotation: rot, ..default() }
+}
+
+/// Stroemung der Flussdaten (Pegelgefaelle) fuer die Physik: Bug und Heck einzeln abgefragt.
+struct Strom<'a>(&'a Coast);
+
+impl wasser::Stroemungsfeld for Strom<'_> {
+    fn stroemung(&self, n: f64, o: f64) -> (f64, f64) {
+        let c = self.0.current(o as f32, -n as f32);
+        (-c.y as f64, c.x as f64)
+    }
+}
+
 pub struct PlanBoot {
     pub schiff: schiff::Schiff,
     /// Abstand Modellursprung - Wasserlinie (Motorboot-Modell: Ursprung liegt etwas hoeher)
@@ -189,11 +210,8 @@ impl PlanBoot {
                 .filter(|d| *d > 0.0)
                 .fold(f32::MAX, f32::min)
                 .min(level - coast.hard_height(x, zz));
-            let cur = coast.current(x, zz);
             let mut um = umgebung();
             um.tiefe = tiefe.max(0.05) as f64;
-            um.stroemung_n = -cur.y as f64;
-            um.stroemung_o = cur.x as f64;
             let welt = schiff::Umwelt {
                 umgebung: um,
                 wind_u10: wind_u10(ocean.sea_state),
@@ -230,19 +248,11 @@ impl PlanBoot {
                 bugstrahl: bug as f64,
             };
             let feld = Feld { ocean, coast, faktor: coast.wave_factor(x, zz) };
-            s.schritt_mit(h as f64, &steuer, &welt, Some(&feld));
+            s.schritt_voll(h as f64, &steuer, &welt, Some(&feld), Some(&Strom(coast)));
         }
         let z = &s.zustand;
-        let (x, zz) = (z.o as f32, -z.n as f32);
-        // Physik 0.3.0: zeta/phi/theta gelten um den Schwerpunkt G; n/o ist mittschiffs auf der
-        // Wasserlinie. G im Modell: (0, kg - t0 - offset, -(lcg - L/2)); Modell dreht um G.
-        let rot = drehung(z.psi, z.theta, z.phi);
-        let g_lokal = Vec3::new(0.0, (s.kg - s.t0) as f32 - self.offset, -(s.x_g() as f32));
-        let g_horiz = drehung(z.psi, 0.0, 0.0) * Vec3::new(0.0, 0.0, g_lokal.z);
-        let level = coast.water_level(x, zz);
-        let g_welt = Vec3::new(x + g_horiz.x, level + (s.kg - s.t0 - z.zeta) as f32, zz + g_horiz.z);
-        tf.translation = g_welt - rot * g_lokal;
-        tf.rotation = rot;
+        let level = coast.water_level(z.o as f32, -z.n as f32);
+        *tf = pose(s, self.offset, level);
         self.letzte = Some(*tf);
         // MARITIM_FAHRT=1: jede Sekunde Fahrtwerte ausgeben (Probefahrten)
         if z.t.floor() != (z.t - dt as f64).floor() && std::env::var("MARITIM_FAHRT").is_ok() {
@@ -281,6 +291,22 @@ mod tests {
             assert!((drehung(psi, d, 0.0) * Vec3::NEG_Z).y < -0.1);
             // phi + = Steuerbord tiefer
             assert!((drehung(psi, 0.0, d) * Vec3::X).y < -0.1);
+        }
+    }
+
+    /// Modellpunkt ueber `pose` muss genau dort landen, wo die Physik (`punkt_erde`) ihn sieht.
+    #[test]
+    fn lage_wie_physik() {
+        let mut s = schiff_aus_plan("zollkreuzer_28").unwrap();
+        let z = &mut s.zustand;
+        (z.n, z.o, z.psi, z.zeta, z.phi, z.theta) = (120.0, -40.0, 0.7, 0.3, 0.25, -0.08);
+        let tf = pose(&s, 0.0, 0.0);
+        for (x, y, zb) in [(0.0, 0.0, 0.0), (28.0, 0.0, 3.4), (14.0, 3.1, 3.4), (5.0, -2.0, 1.0)] {
+            let lokal = Vec3::new(-y as f32, (zb - s.t0) as f32, (s.l * 0.5 - x) as f32);
+            let welt = tf.transform_point(lokal);
+            let [n, o, h] = s.punkt_erde(x, y, zb);
+            let soll = Vec3::new(o as f32, h as f32, -n as f32);
+            assert!(welt.distance(soll) < 0.01, "Punkt ({x},{y},{zb}): Spiel {welt} Physik {soll}");
         }
     }
 

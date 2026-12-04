@@ -1,4 +1,4 @@
-# Maritim – Physik (0.3.1, Stand 4.12.2026, 45 Tests)
+# Maritim – Physik (0.3.3, Stand 4.12.2026, 49 Tests)
 
 Rust-Bibliothek `maritim_physik`, ohne Abhängigkeiten. `cargo test`; `cargo run --release --example messfahrt` fährt alle Schiffe ab.
 Einbau ins Spiel läuft auf dem Zweig `physik`.
@@ -27,16 +27,26 @@ Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Querkraft-Hebel 2a/sin 2β mit 
 - Flossenfläche ist so gewählt, dass das Schiff kursstabil ist (20 % Reserve): der Kurstest prüft daher keine Wirklichkeit.
   weidling_motor 25° liegt nahe an der Grenze 30°; hafenservice_18 an der Flossenobergrenze 0,30·L·T.
 - polizei_see_11, sportboot_mahagoni_68/75: Vollgas + Hartruder → bei kleiner Fahrt Schleudern (50–80°/s) und Kentern (schon in 0.3.0).
-- Gekenterte Boote bleiben liegen, Rumpf gilt als wasserdicht (kein Vollaufen).
-- Schlepper 16,5 statt 13 kn: L/B 2,6 liegt ausserhalb von Holtrop. Feeder 15,9 statt 18 kn.
+- Vollaufen: Öffnungsfläche geschätzt (offene Boote 0,05·L·B, gedeckt 0,002·L·B), kein Auslaufen, keine freie Oberfläche, Wasser nur im Tauchen gerechnet (nicht in Längs-/Querträgheit).
+- Schlepper 16,5 statt 13 kn: L/B 2,6 liegt ausserhalb von Holtrop; Widerstand bei Fn 0,38 etwa halb so gross wie für
+  5300 kW / 13 kn nötig. Passende Methode (van Oortmerssen 1971, Schlepper/Trawler) nicht verlässlich verfügbar: Original
+  nicht abgerufen, bekannte Umsetzungen widersprechen sich. Offen.
+- Feeder 15,9 statt 18 kn: Kein Fehler der Physik. Motor gibt 7130 von 8000 kW ab, η0 = 0,54, η_D ≈ 0,56; nach Holtrop
+  braucht der Plan-Rumpf (Cb 0,686) für 18 kn P_E ≈ 7000 kW, das geht mit 8000 kW nicht. Die Plan-Angabe 18 kn (Schätzung) passt nicht zum Plan.
 - Segelyacht: 10,6 kn bei 20 kn halbem Wind ist für 15 m hoch.
-- Cp > 0,85 für Holtrop begrenzt. Seegang ohne Diffraktion. Strömung nur gleichförmig über die Schiffslänge.
+- Cp > 0,85 für Holtrop begrenzt. Seegang ohne Diffraktion. Veränderliche Strömung nur über Bug/Heck gemittelt (kein Wirbelfeld).
 - Stoss: Reibungs- und Normalanteil entkoppelt gerechnet; Umriss muss konvex sein.
 - Plan-Geschwindigkeiten sind selbst Annahmen: der Vergleich prüft Stimmigkeit, nicht Wirklichkeit.
 - Testgrenze Fahrt ±30 % zum Plan ist grob; Segelyacht unter Motor und zwei Weidlinge ohne Motor sind dort ausgenommen.
 ## Lage des Schiffs (seit 0.3.0)
 zeta, phi, theta gelten um den Schwerpunkt G (lcg, kg), nicht um den Kiel. Höhe von G über ruhigem Wasser = kg − t0 − zeta.
 Punkt (x, y, z) im Plan über G: [(z−kg)cosφ + y sinφ]cosθ − (x−lcg)sinθ. `nass`: Rumpf im Wasser. `stoerungen`: Zahl der abgefangenen ungültigen Schritte.
+
+## Für das Spiel (seit 0.3.2)
+- `punkt_erde(x, y, z)`: Planpunkt -> Erde (Nord, Ost, Höhe über ungestörtem Wasser). `lage_g()`: G und Winkel (Rollen Stb tief +, Nicken BUG HOCH +, Gieren), Reihenfolge z-y-x um G.
+- `schritt_voll(dt, steuer, welt, wellen, Some(&feld))` mit Trait `wasser::Stroemungsfeld` (Nord, Ost in m/s): Strömung an Bug und Heck, Mittel versetzt, Unterschied dreht.
+- `rumpf.netz(m)`: Dreiecksnetz aus den Spanten (Aussenhaut, Deck, Spiegel, Bug; nach aussen gerichtet), Volumen auf 0,3 % wie die Hydrostatik. Beispiel `netz_obj` schreibt OBJ.
+- Vollaufen: `wasser_innen` (m³) von `raum`; Schiff sinkt, wenn das Deck unter Wasser liegt (gekentert, extreme Krängung).
 
 ## Fremde Wasserfläche (Spiel-Ozean)
 `Schiff::schritt_mit(dt, steuer, welt, Some(&feld))` mit Trait `seegang::Wasserflaeche`. Ohne eigenes `hoehe_tief` fehlt die Druckabnahme mit der Tiefe: kurze Wellen wirken dann zu stark. Eigene Bug-/Heckwelle nicht mitliefern.
