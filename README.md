@@ -23,6 +23,19 @@ Optionen über Umgebungsvariablen:
 $env:MARITIM_UHRZEIT = "22"; $env:MARITIM_DATUM = "21.06."; .\starten.ps1
 ```
 
+### Neue Schiffsphysik ausprobieren (Zweig `physik`, Alpha)
+
+```
+git checkout physik
+./starten.sh --physik-neu
+```
+
+Motorboot und 10 Schiffstypen fahren dann mit der Schiffsphysik aus `physik/` (Hydrostatik, Widerstand,
+Seegang, Strömung, Grund) und haben Rumpf und Aufbauten aus den Bauplänen in `assets/plaene/`.
+Ohne `--physik-neu` gilt das alte Fahrmodell. Bekannter Mangel: Bei Vollgas und hart Ruder dreht sich
+das Motorboot auf der Stelle (siehe `PLAN_HEUTE.md`). Fahrtwerte stehen in jedem Testlauf in
+`fotos/<szenario>/log.txt` (Zeilen `FAHRT`), Fahrtests: `crashstopp`, `drehkreis`, `auflaufen`.
+
 ## Steuerung
 
 | Taste | Funktion |
