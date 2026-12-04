@@ -222,3 +222,12 @@ Erledigt (je mit Testfotos, alle 25 Szenarien grün, 60 fps im Release-Build):
 Ehrliche Einschätzung: deutlich näher am Foto, aber noch nicht „kein Unterschied erkennbar“.
 Nächste Hebel: Schiffsrümpfe/Aufbauten im Detail (Fensterrahmen, Türen, Lüfter, Rettungsinseln),
 Kräne als Fachwerk, Uferkanten mit Steinschüttung, Gras/Büsche am Boden, Wolken, Wasser-Schaum an Ufern.
+
+## Stand 04.12.2026 (Zweig `physik`)
+- Schiffsphysik vom Schullaptop (Crate `physik/`, Version 0.3.9, Lieferung per `tools/physik_holen.sh`) und Rümpfe/Aufbauten aus den Plänen (`assets/plaene/`) für Motorboot und 10 Schiffstypen; nur mit `./starten.sh --physik-neu`.
+- Geprüft: Lage Spiel = Physik (Test `lage_wie_physik`), Gesamttest 29 Szenarien ohne Absturz, Fahrtests `crashstopp`, `drehkreis`.
+- Offen:
+  - **Pirouette:** Motorboot bei Vollgas + Hartruder dreht auf der Stelle (Ursache laut Physik-Sitzung: Clarke-Rumpfmodell für Gleiter; erster Punkt der nächsten Physik-Runde). Nicht im Spiel kaschieren.
+  - **Auflauf-Test:** braucht festen flachen Startpunkt.
+  - **Planmaße:** Lotse, Seenotretter, Feuerlöschboot, Segler, Motoryacht weichen stark ab – Entscheidung Nico.
+  - **Hauptzweig:** erst nach Nicos Probefahrt umstellen.
