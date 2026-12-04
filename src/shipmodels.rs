@@ -897,6 +897,205 @@ fn lashing_bridge(metal: &mut Builder, paint: &mut Builder, z: f32, y: f32, widt
     }
 }
 
+/// Ein Aufbau aus dem Plan: Name, Laenge x0..x1 ab Heck, Hoehe z0..z1 ueber Basis, Querlage y0..y1.
+struct PlanAufbau {
+    name: String,
+    x0: f32,
+    x1: f32,
+    z0: f32,
+    z1: f32,
+    y0: f32,
+    y1: f32,
+    beidseitig: bool,
+}
+
+fn plan_aufbauten_lesen(id: &str) -> Vec<PlanAufbau> {
+    let Some(text) = crate::planphysik::plan_text(id) else { return Vec::new() };
+    let mut drin = false;
+    let mut out = Vec::new();
+    for z in text.lines().map(str::trim) {
+        if z.starts_with('[') {
+            drin = z.starts_with("[aufbauten]");
+            continue;
+        }
+        if !drin || z.is_empty() || z.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = z.split(';').map(str::trim).collect();
+        if f.len() < 3 {
+            continue;
+        }
+        let n: Vec<f32> = f[1].split_whitespace().filter_map(|v| v.parse().ok()).collect();
+        if n.len() < 4 {
+            continue;
+        }
+        let quer = f[2];
+        let beidseitig = quer.contains("beidseitig");
+        let zahl = quer.split_whitespace().next().unwrap_or("0");
+        let (y0, y1) = match zahl.split_once("..") {
+            Some((a, b)) => (a.parse().unwrap_or(0.0), b.parse().unwrap_or(0.0)),
+            None => {
+                let h: f32 = zahl.parse().unwrap_or(0.0);
+                (-h, h)
+            }
+        };
+        out.push(PlanAufbau { name: f[0].to_lowercase(), x0: n[0], x1: n[1], z0: n[2], z1: n[3], y0, y1, beidseitig });
+    }
+    out
+}
+
+/// Aufbauten nach dem Plan (Lage und Masse aus [aufbauten]); Ausruestung nach Art des Aufbaus.
+#[allow(clippy::too_many_arguments)]
+fn plan_aufbauten(t: &ShipType, id: &str, seed: u32, windows: &mut Builder, paint: &mut Builder, metal: &mut Builder, cargo: &mut Builder) {
+    let (l, b, f) = (t.length, t.beam, t.freeboard);
+    let white = Color::srgb(0.95, 0.95, 0.94);
+    let black = Color::srgb(0.08, 0.08, 0.09);
+    let wall = if matches!(t.role, Role::Schlepper | Role::Seenotretter) { t.upper } else { white };
+    let aufbauten = plan_aufbauten_lesen(id);
+    // Planrahmen -> Modell: z = L/2 - x, y = Hoehe ueber Basis - Tiefgang
+    let mz = |x: f32| l * 0.5 - x;
+    let my = |zb: f32| zb - t.draft;
+    // hoechster bewohnter Aufbau (Bruecke) fuer Mast und Rettungsinseln
+    let mut bruecke: Option<(Vec3, Vec3)> = None;
+    for a in &aufbauten {
+        let n = a.name.as_str();
+        let (zc, len) = (mz((a.x0 + a.x1) * 0.5), (a.x1 - a.x0).abs());
+        let (yb, h) = (my(a.z0), a.z1 - a.z0);
+        let breite = (a.y1 - a.y0).abs();
+        let xc = (a.y0 + a.y1) * 0.5;
+        if n.contains("fender") || h < 0.1 || len < 0.1 {
+            continue;
+        }
+        if n.contains("container") {
+            // Containerstapel 40 Fuss (12,2 x 2,44 x 2,59 m) in Bays, Laschbruecken dazwischen
+            let colours = [
+                Color::srgb(0.72, 0.18, 0.12),
+                Color::srgb(0.12, 0.32, 0.58),
+                Color::srgb(0.18, 0.48, 0.24),
+                Color::srgb(0.85, 0.6, 0.12),
+                Color::srgb(0.55, 0.55, 0.55),
+                Color::srgb(0.58, 0.28, 0.48),
+                Color::srgb(0.9, 0.9, 0.88),
+            ];
+            let rows = (breite / 2.5) as i32;
+            let bays = (len / 12.8) as i32;
+            let lagen_max = ((h / 2.6) as i32).max(1);
+            for bay in 0..bays {
+                let z = mz(a.x0) - 12.8 * bay as f32 - 6.4;
+                lashing_bridge(metal, paint, z + 6.4, yb, breite * 0.98, 5.4);
+                let lagen = 1 + ((seed as i32 + bay * 7) % lagen_max);
+                for r in 0..rows {
+                    let x = (r as f32 - (rows - 1) as f32 * 0.5) * 2.5;
+                    for lage in 0..lagen {
+                        let k = (seed as i32 * 31 + bay * 17 + r * 7 + lage * 3).unsigned_abs() as usize;
+                        cargo.cuboid(Vec3::new(x, yb + 1.3 + lage as f32 * 2.62, z), Vec3::new(2.42, 2.58, 12.1), colours[k % colours.len()]);
+                    }
+                }
+            }
+            continue;
+        }
+        if n.contains("schornstein") || n.contains("kamin") {
+            let r = (breite * 0.5).max(0.3).min(len * 0.5);
+            funnel(paint, Vec3::new(xc, yb, zc), r, h, t.hull, black);
+            funnel_details(metal, Vec3::new(xc, yb, zc), r, h);
+            continue;
+        }
+        if n.contains("laderaum") || n.contains("luke") {
+            let k = ((len / 7.0) as i32).max(1);
+            for i in 0..k {
+                let z = mz(a.x0) - (i as f32 + 0.5) * len / k as f32;
+                paint.cuboid(Vec3::new(xc, yb + h * 0.5, z), Vec3::new(breite, h, len / k as f32 - 0.25), Color::srgb(0.3, 0.32, 0.3));
+            }
+            continue;
+        }
+        if n.contains("laufsteg") {
+            let cw = Color::srgb(0.7, 0.7, 0.66);
+            let pipe = Color::srgb(0.55, 0.57, 0.5);
+            paint.cuboid(Vec3::new(xc + breite * 1.5, my(a.z1), zc), Vec3::new(1.2, 0.1, len), cw);
+            for dx in [-2.5f32, -1.2, 0.0, 1.2] {
+                metal.rod(Vec3::new(dx, yb + 0.6, mz(a.x0)), Vec3::new(dx, yb + 0.6, mz(a.x1)), 0.25, pipe);
+            }
+            let mut z = mz(a.x0);
+            while z > mz(a.x1) {
+                metal.rod(Vec3::new(xc + breite * 1.5, yb, z), Vec3::new(xc + breite * 1.5, my(a.z1), z), 0.09, cw);
+                z -= 6.0;
+            }
+            continue;
+        }
+        // bewohnte Raeume zuerst erkennen ("Steuerhaus (Bruecke ueber Radkaesten)" ist kein Radkasten)
+        let bewohnt = n.contains("steuer") || n.contains("brück") || n.contains("salon") || n.contains("haus") || n.contains("wohnung") || n.contains("deck");
+        let radkasten = n.contains("radk") && !bewohnt;
+        let massiv = !bewohnt && (n.contains("winde") || n.contains("back") || n.contains("schnellboot")) || n.contains("fahrzeug");
+        let farbe = if n.contains("schnellboot") {
+            Color::srgb(0.95, 0.45, 0.05)
+        } else if n.contains("fahrzeug") {
+            t.hull
+        } else if n.contains("back") {
+            Color::srgb(0.45, 0.47, 0.46)
+        } else {
+            wall
+        };
+        let seiten: Vec<f32> = if a.beidseitig { vec![-1.0, 1.0] } else { vec![0.0] };
+        for sd in seiten {
+            let (x, w) = if sd == 0.0 { (xc, breite) } else { (sd * (a.y0 + a.y1) * 0.5, breite) };
+            if radkasten {
+                // Radkasten: halbrundes Gehaeuse ueber dem Schaufelrad (Achse quer), Zierband aussen
+                let r = (len * 0.5).min(h);
+                let c = Vec3::new(x, my(a.z1) - r, zc);
+                let half = Vec3::X * w * 0.5;
+                paint.cylinder(c - half, c + half, r, 24, wall);
+                paint.cylinder(c + half * sd.signum(), c + half * sd.signum() * 1.04, r * 0.55, 24, Color::srgb(0.75, 0.6, 0.15));
+                continue;
+            }
+            if massiv {
+                paint.rounded(Vec3::new(x, yb + h * 0.5, zc), Vec3::new(w * 0.5, h * 0.5, len * 0.5), 0.08, Quat::IDENTITY, farbe);
+                continue;
+            }
+            // bewohnt: Fensterbaender je Deck, Dach, Tueren
+            house(windows, paint, Vec3::new(x, yb, zc), Vec3::new(w, h, len), wall, wall);
+            if h > 1.8 && len > 3.0 {
+                house_doors(paint, metal, Vec3::new(x, yb, zc), Vec3::new(w, h, len), wall);
+            }
+            if n.contains("brück") || n.contains("steuer") {
+                // Sonnenblende ueber der Front (Bug = -z)
+                paint.rounded(Vec3::new(x, yb + h + 0.02, zc - len * 0.5 - 0.35), Vec3::new(w * 0.5 + 0.1, 0.07, 0.5), 0.15, Quat::from_rotation_x(-0.12), wall);
+                let oben = yb + h;
+                if bruecke.is_none_or(|(p, _)| oben > p.y) {
+                    bruecke = Some((Vec3::new(x, oben, zc), Vec3::new(w, h, len)));
+                }
+            }
+        }
+    }
+    if let Some((top, size)) = bruecke {
+        let s = (l / 60.0).clamp(0.4, 1.2);
+        let mh = (l * 0.05).clamp(2.5, 8.0);
+        mast(metal, paint, top + Vec3::Z * size.z * 0.2, mh, true);
+        mast_details(metal, paint, top + Vec3::new(0.0, mh, size.z * 0.2), s);
+        if l > 25.0 {
+            for sd in [-1.0f32, 1.0] {
+                liferafts(paint, metal, sd * (size.x * 0.5 + 0.6), top.y - 2.0, top.z + size.z * 0.2, if l > 100.0 { 3 } else { 1 });
+            }
+        }
+    }
+    // Schlepper: durchgehender Gummifender knapp unter Deck
+    if t.role == Role::Schlepper {
+        let rubber = Color::srgb(0.07, 0.07, 0.075);
+        let n = 24;
+        for i in 0..n {
+            let (a0, a1) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+            let p = |a: f32| {
+                let z = l * 0.5 - a * l;
+                let bow = ((a - 0.6) / 0.4).max(0.0);
+                Vec3::new(b * 0.5 * (1.0 - bow * bow).max(0.0).sqrt() + 0.2, f - 0.45, z)
+            };
+            for sd in [-1.0f32, 1.0] {
+                let (q0, q1) = (p(a0), p(a1));
+                paint.cylinder(Vec3::new(sd * q0.x, q0.y, q0.z), Vec3::new(sd * q1.x, q1.y, q1.z), 0.42, 10, rubber);
+            }
+        }
+    }
+}
+
 /// Komplettes Modell.
 pub fn build(t: &ShipType, seed: u32) -> ShipParts {
     let mut hull = Builder::default();
@@ -919,6 +1118,9 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
     let wall = t.upper;
     let white = Color::srgb(0.95, 0.95, 0.94);
     let black = Color::srgb(0.08, 0.08, 0.09);
+    if let Some(id) = t.plan {
+        plan_aufbauten(t, id, seed, &mut windows, &mut paint, &mut metal, &mut cargo);
+    } else {
     match t.role {
         Role::Containerschiff => {
             let hz = l * 0.36;
@@ -1234,6 +1436,7 @@ pub fn build(t: &ShipType, seed: u32) -> ShipParts {
                 _ => {}
             }
         }
+    }
     }
     let top = f * 1.3;
     ShipParts { hull, paint, windows, metal, cargo, hull_bands: hull_bands(t, top, -t.draft) }
