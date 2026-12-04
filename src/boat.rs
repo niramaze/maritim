@@ -363,6 +363,11 @@ impl Boat {
         -depth - mean_y
     }
 
+    /// Hoehe des Modellursprungs ueber der Wasserlinie beim alten Motorboot-Modell
+    pub fn new_motorboat_alt_offset() -> f32 {
+        Self::motorboat().rest_height()
+    }
+
     pub fn new_motorboat() -> Self {
         let mut b = Self::motorboat();
         // motorboot_65: in 0.2.0 gekentert (FEHLER.md Nr. 54), in 0.3.0 behoben (nachgeprueft);

@@ -124,6 +124,17 @@ pub fn rumpf_netz(id: &str, offset: f32) -> Option<Mesh> {
     )
 }
 
+/// Deckskante (z Modell, halbe Breite, Hoehe) je Spant vom Heck zum Bug, wenn die neue Physik an ist
+/// und der Plan vorliegt (gleiche Achsen wie `rumpf_netz`).
+pub fn deckskante(id: &str, offset: f32) -> Option<Vec<(f32, f32, f32)>> {
+    if !plan_on() || std::env::var("MARITIM_MOTORBOOT_ALT").is_ok() {
+        return None;
+    }
+    let s = schiff_aus_plan(id)?;
+    let (l, t0) = (s.l as f32, s.t0 as f32);
+    Some(spanten(id, 24)?.iter().map(|(x, p)| (l * 0.5 - x, p[p.len() - 1].x, p[p.len() - 1].y - t0 - offset)).collect())
+}
+
 /// Wasseroberflaeche des Spiels fuer die Physik (fester Zeitstand innerhalb eines Bildes).
 struct Feld<'a> {
     ocean: &'a Ocean,

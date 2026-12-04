@@ -1512,8 +1512,16 @@ pub fn motorboat_details() -> (Builder, Builder, Builder) {
     let navy = Color::srgb(0.05, 0.16, 0.38);
     let grey = Color::srgb(0.32, 0.34, 0.37);
     let steel = Color::srgb(0.85, 0.86, 0.88);
-    // Bordkante wie im Rumpf (motorboat_hull)
+    // Bordkante wie im Rumpf: neue Physik -> Deckskante aus dem Plan, sonst motorboat_hull
+    let plan_kante = crate::planphysik::deckskante("motorboot_65", crate::boat::Boat::new_motorboat_alt_offset());
     let edge = |t: f32| {
+        if let Some(k) = &plan_kante {
+            // lineare Interpolation zwischen den Spanten (t: 0 = Heck, 1 = Bug)
+            let f = t.clamp(0.0, 1.0) * (k.len() - 1) as f32;
+            let (i, w) = ((f as usize).min(k.len() - 2), f.fract());
+            let (a, b) = (k[i], k[i + 1]);
+            return (a.0 + (b.0 - a.0) * w, (a.1 + (b.1 - a.1) * w).max(0.02), a.2 + (b.2 - a.2) * w);
+        }
         let z = 3.25 - t * 6.5;
         let bow = ((t - 0.45) / 0.55).max(0.0);
         let hw = 1.2 * (1.0 - bow.powf(1.8)).max(0.0).sqrt().max(0.02);
