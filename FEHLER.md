@@ -48,6 +48,7 @@ Ziel: **Kein Fehler darf zweimal aus demselben Grund passieren.**
 
 | # | Datum | Symptom | Ursache | Behebung | Regel |
 |---|-------|---------|---------|----------|-------|
+| 56 | 04.12. | Neue Physik: per Teleport aufs Land gesetztes Boot (Szenario bruecke, Grund 2,7 m über Wasser) fliegt 9 m hoch und steht mit 69° | beim Versetzen zeta = 0 → Rumpf startet 3 m im Boden; Rückstellkraft der Physik reicht dann zum Hochschleudern | beim Versetzen Kiel auf den Grund stellen (wie Nr. 40 beim alten Modell); Befund an Physik-Sitzung | 40 |
 | 55 | 04.12. | Neue Physik: Boot am Kai (Laboe) springt 5 m hoch und steht auf dem Kai | eigener Einbau: kleinste Tiefe aus Bug/Mitte/Heck – liegt der Bug über der Kaimauer, ergibt das 5 cm Wasser für das ganze Schiff → riesige Grundkraft | nur Wasserpunkte zählen, Mitte immer; Mauern/Ufer bleiben Kollision | 33 |
 | 54 | 02.12. | Neue Physik: Motorboot kentert bei Vollgas, „fliegt“ 400 m hoch, NaN | Fehler in der Physik 0.2.0 (ohne Spiel nachgestellt, schon bei 0,5 m/s Wind); deren Tests fahren störungsfrei | an Laptop-Sitzung gemeldet, Motorboot bleibt beim alten Modell; ungültige Werte schalten sichtbar zurück. Regel: Fahrmodelle immer mit kleiner Störung testen | 37 |
 | 53 | 02.12. | Testfotos mit offenem Einstellungsfenster und verstellter Uhrzeit | vermutlich Tastendrücke des Nutzers im Testfenster (`focused: false` verhindert das nicht) | Testlauf verwirft echte Eingaben (`drop_real_input`), Skript versetzt den echten Mauszeiger nicht mehr | 36 |

@@ -244,6 +244,13 @@ impl PlanBoot {
                 t,
                 ..Default::default()
             };
+            // Auf Land/ins Flache versetzt: Kiel auf den Grund stellen statt hinein (sonst startet der
+            // Rumpf metertief im Boden; wie beim alten Modell, FEHLER.md Nr. 40/56)
+            let (x, zz) = (tf.translation.x, tf.translation.z);
+            let d = coast.water_level(x, zz) - coast.hard_height(x, zz);
+            if (d as f64) < s.t0 {
+                z.zeta = d as f64 - s.t0;
+            }
         }
         let mut rest = dt.clamp(0.0, 0.1);
         while rest > 1e-6 {
