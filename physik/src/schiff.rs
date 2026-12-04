@@ -479,14 +479,17 @@ impl Schiff {
         self.nass = ein.volumen / (self.masse / rho);
         let mg = self.masse * G;
         // ---------- Vollaufen ----------
-        // Massgebend ist der tiefste der drei Deckspunkte beim Schwerpunkt (Bb-Kante, Mitte, Stb-Kante; Mitte zaehlt gekentert).
+        // Massgebend ist der tiefste Deckspunkt beim Schwerpunkt. Offene Boote (L < 12 m, Cockpit): Bb-Kante, Mitte, Stb-Kante.
+        // Gedeckte Schiffe haben wetterdichte Luken: ueberspuelte Deckskante fuellt den Rumpf nicht, nur die Deckmitte zaehlt
+        // (Schiff liegt auf der Seite, gekentert oder sinkt), und erst 1 m unter Wasser (Suellhoehe von Tueren/Lueftern, Schaetzung).
         // Liegt er um e unter dem oertlichen Wasser, stroemt Q = 0,6*A*sqrt(2 g e) ein. Kein Auslaufen; Wasser wirkt als Gewicht in G
         // (freie Oberflaeche nicht gerechnet).
         { let tg = self.t0 + (self.lcg - l2) * self.th0.tan() + z.zeta - squat; let (ph, th) = (z.phi, self.th0 + z.theta);
           let mut e = 0.0f64;
-          for &y in &[0.5 * b, 0.0, -0.5 * b] {
+          let punkte: &[f64] = if l < 12.0 { &[0.5, 0.0, -0.5] } else { &[0.0] };
+          for &y in punkte.iter().map(|f| f * b).collect::<Vec<_>>().iter() {
               let h = self.kg - tg + ((self.d - self.kg) * ph.cos() + y * ph.sin()) * th.cos();
-              e = e.max(hoehe(self.lcg, y) - h); }
+              e = e.max(hoehe(self.lcg, y) - h - if l < 12.0 { 0.0 } else { 1.0 }); }
           if e > 0.0 && self.oeffnung > 0.0 { self.wasser_innen = (self.wasser_innen + 0.6 * self.oeffnung * (2.0 * G * e).sqrt() * dt).min(0.95 * self.raum); } }
         let m_wasser = rho * self.wasser_innen;
         // Hangabtrieb auf der Wellenflaeche (horizontale Froude-Krylov-Kraft)

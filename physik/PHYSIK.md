@@ -1,4 +1,4 @@
-# Maritim – Physik (0.3.3, Stand 4.12.2026, 49 Tests)
+# Maritim – Physik (0.3.4, Stand 4.12.2026, 49 Tests)
 
 Rust-Bibliothek `maritim_physik`, ohne Abhängigkeiten. `cargo test`; `cargo run --release --example messfahrt` fährt alle Schiffe ab.
 Einbau ins Spiel läuft auf dem Zweig `physik`.
@@ -27,7 +27,7 @@ Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Querkraft-Hebel 2a/sin 2β mit 
 - Flossenfläche ist so gewählt, dass das Schiff kursstabil ist (20 % Reserve): der Kurstest prüft daher keine Wirklichkeit.
   weidling_motor 25° liegt nahe an der Grenze 30°; hafenservice_18 an der Flossenobergrenze 0,30·L·T.
 - polizei_see_11, sportboot_mahagoni_68/75: Vollgas + Hartruder → bei kleiner Fahrt Schleudern (50–80°/s) und Kentern (schon in 0.3.0).
-- Vollaufen: Öffnungsfläche geschätzt (offene Boote 0,05·L·B, gedeckt 0,002·L·B), kein Auslaufen, keine freie Oberfläche, Wasser nur im Tauchen gerechnet (nicht in Längs-/Querträgheit).
+- Vollaufen: Öffnungsfläche geschätzt (offene Boote 0,05·L·B über Deckskante; gedeckte Schiffe 0,002·L·B, erst wenn die Deckmitte 1 m unter Wasser liegt), kein Auslaufen, keine freie Oberfläche, Wasser nur im Tauchen gerechnet (nicht in Längs-/Querträgheit).
 - Schlepper 16,5 statt 13 kn: L/B 2,6 liegt ausserhalb von Holtrop; Widerstand bei Fn 0,38 etwa halb so gross wie für
   5300 kW / 13 kn nötig. Passende Methode (van Oortmerssen 1971, Schlepper/Trawler) nicht verlässlich verfügbar: Original
   nicht abgerufen, bekannte Umsetzungen widersprechen sich. Offen.
@@ -35,6 +35,10 @@ Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Querkraft-Hebel 2a/sin 2β mit 
   braucht der Plan-Rumpf (Cb 0,686) für 18 kn P_E ≈ 7000 kW, das geht mit 8000 kW nicht. Die Plan-Angabe 18 kn (Schätzung) passt nicht zum Plan.
 - Segelyacht: 10,6 kn bei 20 kn halbem Wind ist für 15 m hoch.
 - Cp > 0,85 für Holtrop begrenzt. Seegang ohne Diffraktion. Veränderliche Strömung nur über Bug/Heck gemittelt (kein Wirbelfeld).
+- Belastungsprobe (Beispiel `belastung`, alle Pläne): kentern nur polizei_see_11, sportboot_mahagoni_68/75 (Hartruder, siehe oben)
+  und raddampfer_59 in 3,5 m Querseen (Resonanz, GM 0,67; ausserhalb des Einsatzgebiets). gms_110 mit 0,47 m Freibord nimmt
+  in 4 m Querseen ~40 m³ Wasser über (Binnenschiff, ausserhalb des Einsatzgebiets).
+- Kabinenyacht 13 und Motoryacht 24 neigen sich bei Hartruder in voller Fahrt 40° bzw. 30° in die Kurve: Drehrate vermutlich zu hoch (Rumpfmodell für Verdränger).
 - Stoss: Reibungs- und Normalanteil entkoppelt gerechnet; Umriss muss konvex sein.
 - Plan-Geschwindigkeiten sind selbst Annahmen: der Vergleich prüft Stimmigkeit, nicht Wirklichkeit.
 - Testgrenze Fahrt ±30 % zum Plan ist grob; Segelyacht unter Motor und zwei Weidlinge ohne Motor sind dort ausgenommen.

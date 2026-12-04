@@ -126,4 +126,5 @@ Seenkatalog: `tools/europa_katalog.py` (HydroLAKES). Alle `fetch_*`-Werkzeuge ar
 - **Schrift Noto Sans:** © The Noto Project Authors, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
 - **Seenkatalog:** HydroLAKES v1.0 (Messager et al. 2016), CC BY 4.0.
 - **Seetiefen Zürichsee:** swissBATHY3D © swisstopo.
+- **Schiffsphysik und Baupläne** (`physik/`, `assets/plaene/`): eigene Arbeit, PolyForm Noncommercial 1.0.0, Namensnennung „Nico Mazenauer (niramze)“, https://github.com/niramze/maritim-physik – siehe `physik/LICENSE.md` und `physik/NOTICE` (bei Weitergabe mitgeben).
 - **Echte Schiffe:** Typen und Abmessungen sind frei; Logos und Farben von Reedereien sind Marken – dafür eigene Fantasie-Reedereien.
