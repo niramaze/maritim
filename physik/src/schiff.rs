@@ -379,10 +379,13 @@ impl Schiff {
         // Fuer eine Bodenflaeche mit Mitte im Abstand a von der Mittellinie schneidet ihre Wirkungslinie die Mittelebene in
         // der Hoehe a*(tan beta + 1/tan beta) = 2a/sin(2 beta) ueber dem Kiel; das liegt ueber G -> Krängung in die Kurve.
         // a = 0,2 B (Mitte einer Bodenhaelfte bis zur Kimm). Uebergang Fn_L 0,4 -> 1,0 (Schaetzung, Beginn des Gleitens).
+        // Gleitwirkung braucht einen Boden, der zum Wasser zeigt: voll bis Kraengung = Aufkimmung, auslaufend bis Aufkimmung + 20 Grad
+        // (dann taucht die Kimm ein bzw. der innere Boden hebt aus; Schaetzung)
+        let k_lage = ((self.aufkimmung + 20f64.to_radians() - z.phi.abs()) / 20f64.to_radians()).clamp(0.0, 1.0);
         let z_quer = { let z0 = 0.5 * self.t0;
-            if self.gleit && self.aufkimmung > 0.05 { let fnl = ur.abs() / (G * l).sqrt(); let f = ((fnl - 0.4) / 0.6).clamp(0.0, 1.0);
+            if self.gleit && self.aufkimmung > 0.05 { let fnl = ur.abs() / (G * l).sqrt(); let f = ((fnl - 0.4) / 0.6).clamp(0.0, 1.0) * k_lage;
                 let zg = (0.4 * b / (2.0 * self.aufkimmung).sin()).min(1.5 * b); z0 * (1.0 - f) + zg * f } else { z0 } };
-        let f_gleit = if self.gleit { ((ur.abs() / (G * l).sqrt() - 0.4) / 0.6).clamp(0.0, 1.0) } else { 0.0 };
+        let f_gleit = if self.gleit { ((ur.abs() / (G * l).sqrt() - 0.4) / 0.6).clamp(0.0, 1.0) * k_lage } else { 0.0 };
         // Flosse/Skeg bzw. Antriebsschaft: Angriff etwa auf Kielhoehe (Schaetzung)
         let mut k_ext = yh * (z_quer - self.kg) + y_flosse * (0.0 - self.kg);
         // ---------- Antrieb ----------
