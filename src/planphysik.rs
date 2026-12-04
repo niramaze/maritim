@@ -300,11 +300,12 @@ impl PlanBoot {
         let level = coast.water_level(z.o as f32, -z.n as f32);
         *tf = pose(s, self.offset, level);
         self.letzte = Some(*tf);
-        // MARITIM_FAHRT=1: jede Sekunde Fahrtwerte ausgeben (Probefahrten)
-        if z.t.floor() != (z.t - dt as f64).floor() && std::env::var("MARITIM_FAHRT").is_ok() {
+        // MARITIM_FAHRT=1 und jeder Testlauf: jede Sekunde Fahrtwerte ausgeben (Probefahrten)
+        if z.t.floor() != (z.t - dt as f64).floor() && (std::env::var("MARITIM_FAHRT").is_ok() || std::env::var("MARITIM_SCRIPT").is_ok()) {
             println!(
-                "FAHRT {} welle {:.2} kiel_unter_welle {:.2} t {:.0} kn {:.1} kurs {:.0} zeta {:.2} roll {:.1} stampf {:.1} grund {:.0} nass {:.2} stoer {}",
+                "FAHRT {} tiefe {:.1} welle {:.2} kiel_unter_welle {:.2} t {:.0} kn {:.1} kurs {:.0} zeta {:.2} roll {:.1} stampf {:.1} grund {:.0} nass {:.2} stoer {}",
                 s.name,
+                coast.depth(tf.translation.x, tf.translation.z),
                 ocean.height(tf.translation.x, tf.translation.z) * coast.wave_factor(tf.translation.x, tf.translation.z),
                 // Kiel mittschiffs (Modell: Wasserlinie bei -offset, Kiel t0 darunter) gegen die Welle dort
                 ocean.height(tf.translation.x, tf.translation.z) - (tf.translation.y - self.offset - s.t0 as f32 - coast.water_level(tf.translation.x, tf.translation.z)),
