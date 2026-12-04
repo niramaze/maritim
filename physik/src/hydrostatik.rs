@@ -33,10 +33,14 @@ pub struct Eintauchung {
 
 /// Eintauchung für eine Wasseroberfläche je Spant: f(x) → (a, b) mit z_w = a + b·y
 pub fn eintauchung(r: &Rumpf, wl: impl Fn(f64) -> (f64, f64)) -> Eintauchung {
-    let sp = &r.spanten;
-    let n = sp.len();
+    eintauchung_ebene(r, |x| { let (a, b) = wl(x); (-b, 1.0, a) })
+}
+
+/// Wie oben, Wasseroberfläche je Spant als Halbebene ny·y + nz·z ≤ c (jede Lage)
+pub fn eintauchung_ebene(r: &Rumpf, wl: impl Fn(f64) -> (f64, f64, f64)) -> Eintauchung {
+    let n = r.spanten.len();
     let mut schnitte: Vec<(f64, Schnitt)> = Vec::with_capacity(n);
-    for s in sp { let (a, b) = wl(s.x); schnitte.push((s.x, s.eingetaucht(a, b))); }
+    for s in &r.spanten { let (ny, nz, c) = wl(s.x); schnitte.push((s.x, s.eingetaucht_ebene(ny, nz, c))); }
     let (mut v, mut mx, mut my, mut mz, mut aw, mut mwx, mut it) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     for i in 0..n - 1 {
         let (x0, s0) = schnitte[i];
@@ -141,13 +145,19 @@ pub fn gz_kurve(r: &Rumpf, rho: f64, m: f64, lcg: f64, kg: f64, winkel_grad: &[f
 /// gegen φ>0), Stampfmoment um G Nm (+ = hebt den Bug), Eintauchung)
 pub fn kraefte(r: &Rumpf, rho: f64, t_ref: f64, x_ref: f64, trimm: f64, kraengung: f64, lcg: f64, kg: f64,
                welle: impl Fn(f64, f64) -> f64) -> (f64, f64, f64, Eintauchung) {
-    let (c, tf, tt) = (kraengung.cos(), kraengung.tan(), trimm.tan());
+    // t_ref bezieht sich auf den Schwerpunkt: das Schiff dreht um G (Hoehe kg), nicht um den Kiel. Nur so ist die
+    // Hydrostatik energieerhaltend; sonst gewinnt ein rollendes Schiff Energie.
+    let (c, sf, ct, st) = (kraengung.cos(), kraengung.sin(), trimm.cos(), trimm.sin());
     let hy = 0.25 * r.breite();
-    let e = eintauchung(r, |x| {
+    let e = eintauchung_ebene(r, |x| {
         // Wellenhoehe und Querneigung je Spant aus drei Punkten (Mitte, +-Viertelbreite): unempfindlich gegen kurze Krabbelwellen
         let (hp, h0, hm) = (welle(x, hy), welle(x, 0.0), welle(x, -hy));
         let hq = (hp - hm) / (2.0 * hy);
-        ((t_ref + (x - x_ref) * tt + (hp + h0 + hm) / 3.0) / c, -tf + hq / c)
+        // Hoehe eines Punktes ueber G: [(z-kg)*cos(phi) + y*sin(phi)]*cos(th) - (x-lcg)*sin(th). t_ref = Wasserstand ueber Basis bei x_ref
+        // (hier muss x_ref = lcg uebergeben werden). Unter Wasser, wenn <= t_ref - kg + Welle + Querneigung*y_w.
+        let h = t_ref - kg + (x - x_ref) * st + (hp + h0 + hm) / 3.0;
+        let (ny, nz) = (sf * ct - hq * c, c * ct + hq * sf);
+        (ny, nz, h + nz * kg)
     });
     let f = rho * G * e.volumen;
     // In der Welle wirkt der Auftrieb senkrecht zur Wasseroberflaeche (scheinbares Lot): Hebel gegen die Wellenneigung messen.
@@ -158,9 +168,9 @@ pub fn kraefte(r: &Rumpf, rho: f64, t_ref: f64, x_ref: f64, trimm: f64, kraengun
     let yw_b = e.yb * ph.cos() - e.zb * ph.sin();
     let yw_g = -kg * ph.sin();
     let roll = f * (yw_g - yw_b);
-    let xw_b = e.xb * trimm.cos() - e.zb * trimm.sin();
-    let xw_g = lcg * trimm.cos() - kg * trimm.sin();
-    let stampf = f * (xw_b - xw_g);
+    // Laengshebel des Auftriebs um G (Ableitung derselben Hoehenfunktion nach theta -> energieerhaltend)
+    let hoch = (e.zb - kg) * c + e.yb * sf;
+    let stampf = f * ((e.xb - lcg) * ct + hoch * st);
     (f, roll, stampf, e)
 }
 

@@ -85,6 +85,11 @@ impl ClarkeRumpf {
         let nrd = -k * (1.0 / 12.0 + 0.017 * cb * b / t - 0.33 * b / l);
         (0.05 * masse, -yvd * 0.5 * rho * l.powi(3), -nrd * 0.5 * rho * l.powi(5))     // m_x ≈ 5 % m (Schätzung)
     }
+    /// Lineare Beiwerte je m/s Laengsfahrt: (Y_v, Y_r, N_v, N_r)
+    pub fn linear(&self, rho: f64) -> (f64, f64, f64, f64) {
+        let k = self.tl2(); let (l, b, t, cb) = (self.l, self.b, self.t, self.cb); let q = 0.5 * rho * l * l;
+        (-q * k * (1.0 + 0.40 * cb * b / t), -q * l * k * (-0.5 + 2.2 * b / l - 0.080 * b / t), -q * l * k * (0.5 + 2.4 * t / l), -q * l * l * k * (0.25 + 0.039 * b / t - 0.56 * b / l))
+    }
     /// (Y, N) linear nach Clarke + Querströmung. u, v, r relativ zum Wasser, Ursprung mittschiffs.
     pub fn kraefte(&self, rho: f64, u: f64, v: f64, r: f64, flach: f64) -> (f64, f64) {
         let k = self.tl2(); let (l, b, t, cb) = (self.l, self.b, self.t, self.cb);

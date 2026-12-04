@@ -24,35 +24,32 @@ impl Spant {
         Self { x, poly }
     }
 
-    /// Eingetauchter Teil unter der Linie z = a + b·y: (Fläche, y_s, z_s, Breite an der Wasserlinie)
-    pub fn eingetaucht(&self, a: f64, b: f64) -> Schnitt {
-        let unter = |p: (f64, f64)| p.1 <= a + b * p.0;
+    /// Eingetauchter Teil unter der Linie z = a + b*y
+    pub fn eingetaucht(&self, a: f64, b: f64) -> Schnitt { self.eingetaucht_ebene(-b, 1.0, a) }
+
+    /// Eingetauchter Teil ny*y + nz*z <= c. Gilt fuer jede Lage, auch gekentert.
+    pub fn eingetaucht_ebene(&self, ny: f64, nz: f64, c: f64) -> Schnitt {
+        let le = (ny * ny + nz * nz).sqrt();
+        let (ny, nz, c) = (ny / le, nz / le, c / le);
+        let d = |p: (f64, f64)| ny * p.0 + nz * p.1 - c;
         let n = self.poly.len();
         let mut out: Vec<(f64, f64)> = Vec::with_capacity(n + 4);
-        let mut wl: Vec<f64> = Vec::new();
+        let (mut smin, mut smax, mut anz, mut ysum) = (f64::MAX, f64::MIN, 0usize, 0.0);
         for i in 0..n {
-            let p = self.poly[i];
-            let q = self.poly[(i + 1) % n];
-            let (pu, qu) = (unter(p), unter(q));
-            if pu { out.push(p); }
-            if pu != qu {
-                // Schnittpunkt der Kante mit der Wasserlinie
-                let fp = p.1 - (a + b * p.0);
-                let fq = q.1 - (a + b * q.0);
+            let (p, q) = (self.poly[i], self.poly[(i + 1) % n]);
+            let (fp, fq) = (d(p), d(q));
+            if fp <= 0.0 { out.push(p); }
+            if (fp <= 0.0) != (fq <= 0.0) {
                 let t = fp / (fp - fq);
                 let s = (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
                 out.push(s);
-                wl.push(s.0);
+                let w = nz * s.0 - ny * s.1;   // Koordinate entlang der Wasserlinie
+                smin = smin.min(w); smax = smax.max(w); anz += 1; ysum += s.0;
             }
         }
         if out.len() < 3 { return Schnitt::default(); }
         let (ar, ys, zs) = schwerpunkt(&out);
-        let breite = if wl.len() >= 2 {
-            let (mi, ma) = wl.iter().fold((f64::MAX, f64::MIN), |(mi, ma), &y| (mi.min(y), ma.max(y)));
-            (ma - mi) * (1.0 + b * b).sqrt()
-        } else { 0.0 };
-        let wl_mitte = if wl.len() >= 2 { wl.iter().sum::<f64>() / wl.len() as f64 } else { 0.0 };
-        Schnitt { flaeche: ar, ys, zs, breite_wl: breite, y_wl_mitte: wl_mitte }
+        Schnitt { flaeche: ar, ys, zs, breite_wl: if anz >= 2 { smax - smin } else { 0.0 }, y_wl_mitte: if anz > 0 { ysum / anz as f64 } else { 0.0 } }
     }
 
     /// Breite und Tiefgang des eingetauchten Querschnitts (für Querströmung)

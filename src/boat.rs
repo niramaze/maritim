@@ -365,9 +365,9 @@ impl Boat {
 
     pub fn new_motorboat() -> Self {
         let mut b = Self::motorboat();
-        // motorboot_65 (Physik 0.2.0) kentert bei Vollgas mit Wind: gesperrt bis zur Korrektur.
-        // MARITIM_MOTORBOOT_NEU=1 schaltet es zum Nachstellen ein (FEHLER.md Nr. 54)
-        if crate::planphysik::plan_on() && std::env::var("MARITIM_MOTORBOOT_NEU").is_ok() {
+        // motorboot_65: in 0.2.0 gekentert (FEHLER.md Nr. 54), in 0.3.0 behoben (nachgeprueft);
+        // MARITIM_MOTORBOOT_ALT=1 nimmt das alte Modell
+        if crate::planphysik::plan_on() && !std::env::var("MARITIM_MOTORBOOT_ALT").is_ok() {
             b.plan = crate::planphysik::PlanBoot::neu("motorboot_65", b.rest_height());
         }
         b

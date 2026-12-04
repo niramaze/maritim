@@ -20,6 +20,8 @@ const A44: f64 = 0.2;
 const A55: f64 = 0.8;
 const ZETA33: f64 = 0.2;
 const ZETA44: f64 = 0.05;
+/// kleine, kantige Ruempfe daempfen staerker (Schaetzung)
+const ZETA44_KLEIN: f64 = 0.12;
 const ZETA55: f64 = 0.2;
 
 /// Plandatei in Abschnitte zerlegen: Abschnitt → Liste von Zeilen
@@ -45,7 +47,7 @@ fn zahl(s: &str) -> Option<f64> {
 #[derive(Clone, Debug)]
 pub enum Schub { Welle { prop: Propeller, y: f64, w: f64, t: f64, motor: antrieb::Diesel },
                  /// Aussenborder, Azimut, Voith-Schneider, Schaufelrad: Schubgerät mit Pfahlzug und Lenkbarkeit
-                 Geraet { art: String, x: f64, y: f64, pfahlzug: f64, leistung: f64, lenkbar: bool } }
+                 Geraet { art: String, x: f64, y: f64, pfahlzug: f64, leistung: f64, lenkbar: bool, stellung: f64 } }
 
 #[derive(Clone, Debug, Default)]
 pub struct Zustand {
@@ -90,6 +92,10 @@ pub struct Schiff {
     pub mx: f64, pub my: f64, pub jz: f64,
     pub widerstand: Vec<(f64, f64)>,
     pub gleit: bool,
+    /// Totholz/Skeg/Schaft des Aussenborders: (Flaeche m2, x im Koerperrahmen)
+    pub flosse: (f64, f64),
+    /// Anteil des eingetauchten Volumens (0 = in der Luft), und Zahl der abgefangenen ungueltigen Schritte
+    pub nass: f64, pub stoerungen: u32,
     pub schub: Vec<Schub>,
     pub ruder: Vec<(Ruder, f64)>,
     pub bugstrahl_w: f64,
@@ -131,6 +137,19 @@ impl Schiff {
         }).collect();
         let clarke = ClarkeRumpf::neu(l, b, t0, cb.clamp(0.3, 0.9), Some(st));
         let (mx, my, jz) = clarke.zusatzmassen(rho, masse);
+        // Kursstabilitaet: Clarke gilt fuer grosse Schiffe ohne ausgepraegtes Totholz. Kleinfahrzeuge (L < 40 m) haben Skeg, Kiel
+        // oder Aussenborderschaft; Flaeche = 0,04..0,30*L*T, kleinste mit positivem Stabilitaetskriterium
+        // Y_v(N_r - m x_G u) - N_v(Y_r - (m+m_x) u) > 0 samt 20 % Reserve (Schaetzung). Grosse Schiffe bleiben unveraendert.
+        let x_fl = -0.42 * l; let mut a_fl = 0.0;
+        if l < 40.0 { for i in 0..=26 {
+            a_fl = (0.04 + 0.01 * i as f64) * l * t0;
+            let (yv, yr, nv, nr) = clarke.linear(rho);
+            let f = 0.5 * rho * a_fl * segel::helmbold((2.0 * t0 * t0 / a_fl).max(0.3));
+            let (yv, yr, nv, nr) = (yv - f, yr - f * x_fl, nv - f * x_fl, nr - f * x_fl * x_fl);
+            let links = yv * (nr - masse * (lcg - l / 2.0)); let rechts = nv * (yr - masse - mx);
+            if links > 1.2 * rechts { break; }
+        } }
+        let flosse = (a_fl, x_fl);
         // Entwurfsgeschwindigkeit
         let v_entwurf = a.get("haupt").and_then(|z| z.iter().find(|s| s.starts_with("daten.Geschwindigkeit") || s.starts_with("daten.Höchstgeschwindigkeit")).cloned())
             .and_then(|s| { let v = s.split_once('=')?.1.to_string(); let n = zahl(&v)?; let p_kn = v.find("kn").unwrap_or(usize::MAX); let p_km = v.find("km/h").unwrap_or(usize::MAX);
@@ -209,7 +228,7 @@ impl Schiff {
                     let pfahl = (2.0 * rho * area * (if g.0 == "paddle" { 0.5 } else { 0.75 } * p).powi(2)).cbrt();
                     let x = g.1 - l / 2.0;
                     let y = if liste.len() == 2 && (liste[0].1 - liste[1].1).abs() < 0.1 { if i == 0 { -0.25 * b } else { 0.25 * b } } else { 0.0 };
-                    schub.push(Schub::Geraet { art: g.0.clone(), x, y, pfahlzug: pfahl, leistung: p, lenkbar: g.0 != "paddle" });
+                    schub.push(Schub::Geraet { art: g.0.clone(), x, y, pfahlzug: pfahl, leistung: p, lenkbar: g.0 != "paddle", stellung: 0.0 });
                 }
             }
         }
@@ -247,7 +266,7 @@ impl Schiff {
                   segel::Flügel { flaeche: c * dd, ar: 2.0 * dd * dd / (c * dd), cl_max: 1.0, cd0: 0.008, e: 0.9 }))
         } else { None };
         let n_ruder = ruder.len();
-        Ok(Self { name, l, b, d, t0, th0, cb, masse, lcg, kg, ixx, iyy, izz: iyy, rho, clarke, mx, my, jz, widerstand, gleit, schub, ruder, bugstrahl_w, isher, wind_z, segel,
+        Ok(Self { name, l, b, d, t0, th0, cb, masse, lcg, kg, ixx, iyy, izz: iyy, rho, clarke, mx, my, jz, widerstand, gleit, flosse, nass: 1.0, stoerungen: 0, schub, ruder, bugstrahl_w, isher, wind_z, segel,
             v_entwurf, awl: ee.awl, gm, gml, rumpf, zustand: Zustand { delta: vec![0.0; n_ruder], ..Default::default() }, anzeige: Anzeige::default(), extern_kraft: (0.0, 0.0, 0.0) })
     }
 
@@ -288,11 +307,21 @@ impl Schiff {
         let (ur, vr) = (z.u - uc, z.v - vc);
         let flach = flachwasser::querkraft_faktor(self.t0, um.tiefe);
         // ---------- Rumpf ----------
-        let v_tief = flachwasser::tiefwasser_aequivalent(b * self.t0 * 0.95, um.tiefe, ur.abs());
+        // Lackenby gilt fuer Verdraenger unterhalb der kritischen Geschwindigkeit. Gleiter fahren ueberkritisch: kein Zuschlag.
+        let v_tief = if self.gleit { ur.abs() } else { flachwasser::tiefwasser_aequivalent(b * self.t0 * 0.95, um.tiefe, ur.abs()) };
         let mut xx = -self.widerstand_bei(ur.signum() * v_tief);
         // Rueckwaerts stemmt sich das Spiegelheck der Gleiter flach gegen das Wasser: C_D = 1,0 auf B*T (Schaetzung, stumpfer Koerper)
         if self.gleit && ur < 0.0 { xx += 0.5 * rho * ur * ur * b * self.t0; }
+        let nass = self.nass.clamp(0.0, 1.0);
+        xx *= nass;
         let (yh, nh) = self.clarke.kraefte(rho, ur, vr, z.r, flach);
+        let (mut yh, mut nh) = (yh * nass, nh * nass);
+        if self.flosse.0 > 0.0 {
+            let (af, xf) = self.flosse; let vl = vr + xf * z.r; let uq = ur * ur + vl * vl;
+            let fl = segel::Flügel { flaeche: af, ar: (2.0 * self.t0 * self.t0 / af).max(0.3), cl_max: 0.9, cd0: 0.0, e: 0.9 };
+            let cl = fl.beiwerte((vl / ur.abs().max(1e-3)).atan()).0;
+            let y = -0.5 * rho * uq * af * cl * nass; yh += y; nh += xf * y;
+        }
         let mut yy = yh; let mut nn = nh;
         let mut k_ext = yh * (0.5 * self.t0 - self.kg);   // Rumpfquerkraft greift etwa auf halbem Tiefgang an
         // ---------- Antrieb ----------
@@ -311,9 +340,13 @@ impl Schiff {
                     let j = if nn_.abs() > 1e-3 { va / (nn_.abs() * prop.d) } else { 0.0 };
                     prop_strahl.push((prop.kt(j.max(0.0)) * nn_.signum(), j, *w, prop.d, nn_));
                 }
-                Schub::Geraet { art: _, x, y, pfahlzug, leistung, lenkbar } => {
+                Schub::Geraet { art: _, x, y, pfahlzug, leistung, lenkbar, stellung } => {
                     // Schub = Pfahlzug, bei Fahrt begrenzt durch Leistung: T <= 0,55*P/u (Guetegrad, Schaetzung); zurueck 60 %
-                    let h = steuer.hebel.clamp(-1.0, 1.0);
+                    // Stellzeit: voll voraus bis neutral 3 s, neutral bis voll zurueck 4 s (Schalten, Gasannahme; Schaetzung)
+                    let soll = steuer.hebel.clamp(-1.0, 1.0);
+                    let rate = if soll * *stellung < 0.0 || soll.abs() < stellung.abs() { 1.0 / 3.0 } else { 1.0 / 4.0 };
+                    *stellung += (soll - *stellung).clamp(-rate * dt, rate * dt);
+                    let h = *stellung;
                     let vorwaerts = (ur * h.signum()).max(0.0);
                     let t_ = h * h.abs() * pfahlzug.min(0.55 * *leistung / vorwaerts.max(0.1)) * if h < 0.0 { 0.6 } else { 1.0 };
                     // Schubrichtung dreht mit; vor Mitte gegensinnig
@@ -371,7 +404,7 @@ impl Schiff {
         xx += self.extern_kraft.0; yy += self.extern_kraft.1; nn += self.extern_kraft.2;
         // ---------- Squat ----------
         let s2 = flachwasser::blockage(b, self.t0, 0.95, um.kanalbreite, um.tiefe);
-        let squat = if um.tiefe.is_finite() && um.tiefe < 4.0 * self.t0 { flachwasser::squat_barrass(self.cb, ur.abs(), s2).min(0.5 * (um.tiefe - self.t0).max(0.0) + 0.2) } else { 0.0 };
+        let squat = if um.tiefe.is_finite() && um.tiefe < 4.0 * self.t0 { (flachwasser::squat_barrass(self.cb, ur.abs(), s2) * flachwasser::squat_gueltigkeit(um.tiefe, self.t0)).min(0.5 * (um.tiefe - self.t0).max(0.0) + 0.2) } else { 0.0 };
         // ---------- Vertikal: Hydrostatik im Seegang ----------
         let (pn, po, psi, t) = (z.n, z.o, z.psi, z.t);
         let l2 = l / 2.0;
@@ -379,10 +412,12 @@ impl Schiff {
         let hoehe = |x: f64, y: f64| -> f64 {
             match wellen { None => 0.0, Some(wf) => { let (xb, yb) = (x - l2, -y); wf.hoehe_tief(pn + xb * psi.cos() - yb * psi.sin(), po + xb * psi.sin() + yb * psi.cos(), t, t_smith) } }
         };
-        let (fb, roll_auf, stampf, _e) = hydrostatik::kraefte(&self.rumpf, rho, self.t0 + z.zeta - squat, l2, self.th0 + z.theta, z.phi, self.lcg, self.kg, hoehe);
+        let (fb, roll_auf, stampf, ein) = hydrostatik::kraefte(&self.rumpf, rho, self.t0 + (self.lcg - l2) * self.th0.tan() + z.zeta - squat, self.lcg, self.th0 + z.theta, z.phi, self.lcg, self.kg, hoehe);
+        self.nass = ein.volumen / (self.masse / rho);
         let mg = self.masse * G;
         // Hangabtrieb auf der Wellenflaeche (horizontale Froude-Krylov-Kraft)
         if wellen.is_some() {
+            let mg = mg * self.nass.clamp(0.0, 1.0);
             xx -= mg * (hoehe(l2 + 0.25 * l, 0.0) - hoehe(l2 - 0.25 * l, 0.0)) / (0.5 * l);
             yy += mg * (hoehe(l2, 0.25 * b) - hoehe(l2, -0.25 * b)) / (0.5 * b);
         }
@@ -391,7 +426,7 @@ impl Schiff {
         if um.tiefe.is_finite() {
             let gr = welt.grund.unwrap_or(kollision::Grund::Sand);
             for &(xp, anteil) in &[(0.08 * l, 0.3), (0.5 * l, 0.4), (0.92 * l, 0.3)] {
-                let tief = self.t0 + z.zeta + (xp - l2) * (self.th0 + z.theta).tan();
+                let tief = self.t0 + (self.lcg - l2) * self.th0.tan() + z.zeta + (xp - self.lcg) * (self.th0 + z.theta).tan();
                 let e = tief - um.tiefe;
                 if e > 0.0 {
                     let vz = z.w + (xp - self.lcg) * z.q;
@@ -413,13 +448,14 @@ impl Schiff {
         // ---------- Vertikal ----------
         let (m33, i44, i55) = (m * (1.0 + A33), self.ixx * (1.0 + A44), self.iyy * (1.0 + A55));
         let c33 = rho * G * self.awl; let c44 = (mg * self.gm).max(mg * 0.05); let c55 = (mg * self.gml).max(mg);
-        let (b33, b44, b55) = (2.0 * ZETA33 * (c33 * m33).sqrt(), 2.0 * ZETA44 * (c44 * i44).sqrt(), 2.0 * ZETA55 * (c55 * i55).sqrt());
+        let (b33, b44, b55) = (2.0 * ZETA33 * (c33 * m33).sqrt(), 2.0 * (if l < 30.0 { ZETA44_KLEIN } else { ZETA44 }) * (c44 * i44).sqrt() * self.nass.clamp(0.0, 1.0), 2.0 * ZETA55 * (c55 * i55).sqrt());
         // Daempfung relativ zur Wellenbewegung
         let w_welle = wellen.map(|wf| wf.vertikal(pn, po, t)).unwrap_or(0.0);
         let dw = (mg - fb - f_grund - b33 * (z.w + w_welle)) / m33;
         let dp = (-roll_auf + k_ext - b44 * z.p - 0.1 * i44 * z.p * z.p.abs()) / i44;
         let dq = (-stampf - m_grund_pitch - b55 * z.q) / i55;
         // ---------- Integration (semi-implizit) ----------
+        let sicher = self.zustand.clone();
         let zs = &mut self.zustand;
         zs.u += (du + r * vc) * dt; zs.v += (dv - r * uc) * dt; zs.r += dr * dt;
         zs.w += dw * dt; zs.p += dp * dt; zs.q += dq * dt;
@@ -428,6 +464,17 @@ impl Schiff {
         zs.psi += zs.r * dt;
         zs.zeta += zs.w * dt; zs.phi += zs.p * dt; zs.theta += zs.q * dt;
         zs.t += dt;
+        // Garantie: endlicher, beschraenkter Zustand. Grenzen weit ausserhalb jedes Normalbetriebs.
+        let endlich = [zs.u, zs.v, zs.r, zs.w, zs.p, zs.q, zs.n, zs.o, zs.psi, zs.zeta, zs.phi, zs.theta].iter().all(|x| x.is_finite());
+        if !endlich {
+            let t = zs.t; *zs = sicher; zs.t = t; zs.u = 0.0; zs.v = 0.0; zs.r = 0.0; zs.w = 0.0; zs.p = 0.0; zs.q = 0.0;
+            self.stoerungen += 1;
+        }
+        zs.u = zs.u.clamp(-60.0, 60.0); zs.v = zs.v.clamp(-40.0, 40.0); zs.r = zs.r.clamp(-3.0, 3.0);
+        zs.w = zs.w.clamp(-25.0, 25.0); zs.p = zs.p.clamp(-6.0, 6.0); zs.q = zs.q.clamp(-4.0, 4.0);
+        if zs.phi.abs() > PI { zs.phi -= 2.0 * PI * zs.phi.signum(); }
+        if zs.theta.abs() > 1.2 { zs.theta = 1.2 * zs.theta.signum(); zs.q = 0.0; }
+        zs.zeta = zs.zeta.clamp(-60.0, 200.0);
         self.anzeige = Anzeige { fahrt_wasser: ur, fahrt_grund: (zs.u * zs.u + zs.v * zs.v).sqrt(), drehzahl, squat, grundkraft: f_grund,
             windkraft_y: wy, tiefgang_mitte: self.t0 + zs.zeta, ruderkraft };
     }
@@ -716,5 +763,65 @@ mod tests {
         for _ in 0..1200 { a.schritt(0.05, &Steuer::default(), &wa); b.schritt_mit(0.05, &Steuer::default(), &wb, Some(&f)); 
             assert!((a.zustand.zeta - b.zustand.zeta).abs() < 0.08 && (a.zustand.phi - b.zustand.phi).abs() < 0.005, "{} {}", a.zustand.zeta, b.zustand.zeta); }
         assert!(b.zustand.zeta.is_finite());
+    }
+    fn alle_ids() -> Vec<String> { let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../Bootsplaene/daten");
+        let mut v: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path().file_stem().unwrap().to_string_lossy().to_string())
+            .filter(|f| !f.ends_with("_teile") && !f.ends_with("_material") && f != "materialbibliothek").collect(); v.sort(); v }
+
+    #[test]
+    fn alle_schiffe_mit_stoerung_kursstabil() {
+        // Wunsch der Spiel-Sitzung: 120 s voll voraus, 0,5 m/s Wind, kleine Gierstoerung, tief und 13,6 m
+        let mut fehler = Vec::new();
+        for id in alle_ids() { for tiefe in [f64::INFINITY, 13.6] {
+            let mut s = Schiff::aus_plan(&plan(&id).unwrap(), &see()).unwrap();
+            if s.schub.is_empty() || s.t0 > 0.85 * tiefe { continue; }
+            s.zustand.r = 0.001; let mut um = see(); um.tiefe = tiefe;
+            let w = Umwelt { umgebung: um, wind_u10: 0.5, wind_aus: 240f64.to_radians(), ..Default::default() };
+            let (mut pm, mut km, mut sq) = (0.0f64, 0.0f64, 0.0f64);
+            for i in 0..6000 { let h = ((i as f64 * 0.02 - 2.0) * 0.25).clamp(0.0, 1.0); s.schritt(0.02, &Steuer { hebel: h, ..Default::default() }, &w);
+                pm = pm.max(s.zustand.phi.abs()); km = km.max(s.zustand.psi.abs()); sq = sq.max(s.anzeige.squat); }
+            println!("{id:24} Tiefe {tiefe:5.1}: {:5.1} kn Rollen {:5.1} Kurs {:6.1} Squat {sq:.2} Flosse {:.3} LT", s.zustand.u / KNOTEN, pm.to_degrees(), km.to_degrees(), s.flosse.0 / (s.l * s.t0));
+            if s.stoerungen > 0 || !s.zustand.u.is_finite() { fehler.push(format!("{id} {tiefe}: ungueltig")); }
+            if pm.to_degrees() > 10.0 || km.to_degrees() > 30.0 { fehler.push(format!("{id} {tiefe}: Rollen {:.1} Kurs {:.1}", pm.to_degrees(), km.to_degrees())); }
+        } }
+        assert!(fehler.is_empty(), "{fehler:#?}");
+    }
+    #[test]
+    fn gekentert_erzeugt_keine_energie() {
+        // Aus jeder Startlage ohne Antrieb: bleibt endlich, beruhigt sich, kein Wegfliegen
+        for id in ["motorboot_65", "lotsenboot_17", "kuemo_90", "weidling_motor", "seenotretter_20"] { for grad in [60.0f64, 100.0, 150.0, 179.0] {
+            let mut s = Schiff::aus_plan(&plan(id).unwrap(), &see()).unwrap(); s.zustand.phi = grad.to_radians();
+            let w = Umwelt { umgebung: see(), ..Default::default() };
+            let mut zm = 0.0f64; for _ in 0..6000 { s.schritt(0.02, &Steuer::default(), &w); zm = zm.max(s.zustand.zeta.abs()); }
+            println!("{id} Start {grad}: Ende phi {:.1} zeta {:.2}, groesstes zeta {zm:.2}", s.zustand.phi.to_degrees(), s.zustand.zeta);
+            assert!(s.stoerungen == 0 && zm < 3.0 * s.d, "{id} {grad}: zeta {zm}");
+            assert!(s.zustand.p.abs() < 0.05 && s.zustand.w.abs() < 0.1, "{id} {grad}: kommt nicht zur Ruhe p {} w {}", s.zustand.p, s.zustand.w);
+        } }
+    }
+    #[test]
+    fn wilde_eingaben_bleiben_endlich() {
+        for id in alle_ids() { let mut s = Schiff::aus_plan(&plan(&id).unwrap(), &see()).unwrap();
+            let hs = (0.06 * s.l).min(6.0);
+            let wf = seegang::Wellenfeld::jonswap(hs, 4.5 * hs.sqrt(), 3.3, 1.0, 2.0, f64::INFINITY, 8, 3, 11);
+            let mut um = see(); um.tiefe = 1.6 * s.t0 + 0.3; um.stroemung_n = 2.0;
+            let w = Umwelt { umgebung: um, wind_u10: 35.0, wind_aus: 2.0, wellen: Some(wf), ufer: 5.0, ..Default::default() };
+            for i in 0..1500 { let a = (i as f64 * 0.7).sin(); s.schritt(0.04, &Steuer { hebel: a.signum(), ruder: 2.0 * a, bugstrahl: -3.0 * a }, &w); }
+            let z = &s.zustand; assert!(s.stoerungen == 0, "{id}: {} ungueltige Schritte", s.stoerungen);
+            assert!(z.u.abs() < 60.0 && z.zeta.abs() < 60.0 && z.n.is_finite() && z.phi.is_finite(), "{id}: {z:?}"); }
+    }
+    #[test]
+    fn grosse_schiffe_volle_fahrt_kursstabil() {
+        // Erst 900 s auf Endfahrt, dann 120 s Stoerung. Gleiche Grenzen wie der Anfahrtest (Rollen 10, Kurs 30 Grad)
+        let mut fehler = Vec::new();
+        for id in alle_ids() { let mut s = Schiff::aus_plan(&plan(&id).unwrap(), &see()).unwrap();
+            if s.l < 30.0 || s.schub.is_empty() { continue; }
+            fahre(&mut s, 1.0, 0.0, 900.0, &Umwelt { umgebung: see(), ..Default::default() });
+            s.zustand.psi = 0.0; s.zustand.r = 0.001;
+            let w = Umwelt { umgebung: see(), wind_u10: 0.5, wind_aus: 240f64.to_radians(), ..Default::default() };
+            let (mut pm, mut km) = (0.0f64, 0.0f64);
+            for _ in 0..2400 { s.schritt(0.05, &Steuer { hebel: 1.0, ..Default::default() }, &w); pm = pm.max(s.zustand.phi.abs()); km = km.max(s.zustand.psi.abs()); }
+            println!("{id:24} volle Fahrt {:5.1} kn Rollen {:4.1} Kurs {:5.1}", s.zustand.u / KNOTEN, pm.to_degrees(), km.to_degrees());
+            if pm.to_degrees() > 10.0 || km.to_degrees() > 30.0 { fehler.push(format!("{id}: Rollen {:.1} Kurs {:.1}", pm.to_degrees(), km.to_degrees())); } }
+        assert!(fehler.is_empty(), "{fehler:#?}");
     }
 }

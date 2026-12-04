@@ -152,6 +152,7 @@ impl PlanBoot {
     ) -> (Vec3, Vec3) {
         let s = &mut self.schiff;
         let versetzt = self.letzte.is_none_or(|l| {
+            // (verglichen wird die zuletzt gesetzte Lage, nicht der Ursprung der Physik)
             l.translation.distance(tf.translation) > 0.02 || l.rotation.angle_between(tf.rotation) > 0.01
         });
         if versetzt {
@@ -229,15 +230,26 @@ impl PlanBoot {
         }
         let z = &s.zustand;
         let (x, zz) = (z.o as f32, -z.n as f32);
-        tf.translation = Vec3::new(x, coast.water_level(x, zz) - z.zeta as f32 + self.offset, zz);
-        tf.rotation = drehung(z.psi, z.theta, z.phi);
+        // Physik 0.3.0: zeta/phi/theta gelten um den Schwerpunkt G; n/o ist mittschiffs auf der
+        // Wasserlinie. G im Modell: (0, kg - t0 - offset, -(lcg - L/2)); Modell dreht um G.
+        let rot = drehung(z.psi, z.theta, z.phi);
+        let g_lokal = Vec3::new(0.0, (s.kg - s.t0) as f32 - self.offset, -(s.x_g() as f32));
+        let g_horiz = drehung(z.psi, 0.0, 0.0) * Vec3::new(0.0, 0.0, g_lokal.z);
+        let level = coast.water_level(x, zz);
+        let g_welt = Vec3::new(x + g_horiz.x, level + (s.kg - s.t0 - z.zeta) as f32, zz + g_horiz.z);
+        tf.translation = g_welt - rot * g_lokal;
+        tf.rotation = rot;
         self.letzte = Some(*tf);
         // MARITIM_FAHRT=1: jede Sekunde Fahrtwerte ausgeben (Probefahrten)
         if z.t.floor() != (z.t - dt as f64).floor() && std::env::var("MARITIM_FAHRT").is_ok() {
             println!(
-                "FAHRT {} t {:.0} kn {:.1} kurs {:.0} zeta {:.2} roll {:.1} stampf {:.1} grund {:.0}",
-                s.name, z.t, s.anzeige.fahrt_grund / 0.5144, z.psi.to_degrees().rem_euclid(360.0), z.zeta,
-                z.phi.to_degrees(), z.theta.to_degrees(), s.anzeige.grundkraft / 1000.0
+                "FAHRT {} welle {:.2} kiel_unter_welle {:.2} t {:.0} kn {:.1} kurs {:.0} zeta {:.2} roll {:.1} stampf {:.1} grund {:.0} nass {:.2} stoer {}",
+                s.name,
+                ocean.height(tf.translation.x, tf.translation.z) * coast.wave_factor(tf.translation.x, tf.translation.z),
+                // Kiel mittschiffs (Modell: Wasserlinie bei -offset, Kiel t0 darunter) gegen die Welle dort
+                ocean.height(tf.translation.x, tf.translation.z) - (tf.translation.y - self.offset - s.t0 as f32 - coast.water_level(tf.translation.x, tf.translation.z)),
+                z.t, s.anzeige.fahrt_grund / 0.5144, z.psi.to_degrees().rem_euclid(360.0), z.zeta,
+                z.phi.to_degrees(), z.theta.to_degrees(), s.anzeige.grundkraft / 1000.0, s.nass, s.stoerungen
             );
         }
         let (c, sn) = (z.psi.cos(), z.psi.sin());

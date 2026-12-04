@@ -35,6 +35,9 @@ pub fn squat_barrass(cb: f64, v: f64, s2: f64) -> f64 {
     if s2 <= 0.0 { cb * vk * vk / 100.0 } else { cb * s2.powf(0.81) * vk.powf(2.08) / 20.0 }
 }
 
+/// Abklingen des Squats: Barrass/ICORELS gelten fuer h/T <= 1,4; darueber auf 0 bei h/T = 4 (quadratisch, Schaetzung)
+pub fn squat_gueltigkeit(h: f64, t: f64) -> f64 { let r = h / t; if r <= 1.4 { 1.0 } else { ((4.0 - r) / 2.6).clamp(0.0, 1.0).powi(2) } }
+
 /// Blockage S₂ = A_s/(A_c − A_s) für Rechteckkanal (Breite w, Tiefe h); Schiff: B·T·C_M
 pub fn blockage(b: f64, t: f64, cm: f64, kanalbreite: f64, h: f64) -> f64 {
     if !kanalbreite.is_finite() || !h.is_finite() { return 0.0; }
