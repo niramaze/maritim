@@ -485,6 +485,12 @@ pub fn spawn_boat(
 
 /// Einfacher V-Rumpf aus Spanten (Querschnitten) vom Heck zum Bug.
 fn hull_mesh() -> Mesh {
+    // neue Physik: Rumpf genau aus dem Plan (gleiche Form wie Auftrieb und Widerstand)
+    if crate::planphysik::plan_on() && std::env::var("MARITIM_MOTORBOOT_ALT").is_err() {
+        if let Some(m) = crate::planphysik::rumpf_netz("motorboot_65", Boat::motorboat().rest_height()) {
+            return m;
+        }
+    }
     // glatter Gleitrumpf mit Kimmkante (shipmodels.rs)
     crate::shipmodels::motorboat_hull()
 }

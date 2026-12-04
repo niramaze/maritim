@@ -89,6 +89,41 @@ pub fn spanten(id: &str, n: usize) -> Option<Vec<(f32, Vec<Vec2>)>> {
     (out.len() >= 2).then_some(out)
 }
 
+/// Rumpf als Mesh aus `rumpf.netz` (Physik): Planrahmen (x ab Heck, y Bb +, z ueber Basis) in
+/// Modellachsen (x Stb, y oben, z achtern), Ursprung mittschiffs auf der Wasserlinie + `offset`.
+/// Unterwasser (bis 10 cm ueber der Konstruktionswasserlinie) dunkles Antifouling, darueber weisses Gelcoat.
+pub fn rumpf_netz(id: &str, offset: f32) -> Option<Mesh> {
+    use bevy::render::mesh::{Indices, PrimitiveTopology};
+    let s = schiff_aus_plan(id)?;
+    let netz = s.rumpf.netz(24);
+    let (l, t0) = (s.l as f32, s.t0 as f32);
+    let pos: Vec<Vec3> = netz
+        .punkte
+        .iter()
+        .map(|p| Vec3::new(-p[1] as f32, p[2] as f32 - t0 - offset, l * 0.5 - p[0] as f32))
+        .collect();
+    // glatte Normalen aus den Dreiecken
+    let mut nrm = vec![Vec3::ZERO; pos.len()];
+    for d in &netz.dreiecke {
+        let [a, b, c] = d.map(|i| i as usize);
+        let n = (pos[b] - pos[a]).cross(pos[c] - pos[a]);
+        for i in [a, b, c] {
+            nrm[i] += n;
+        }
+    }
+    let weiss = Color::srgb(0.95, 0.95, 0.95).to_linear().to_f32_array();
+    let unten = Color::srgb(0.2, 0.25, 0.4).to_linear().to_f32_array();
+    let col: Vec<[f32; 4]> = netz.punkte.iter().map(|p| if (p[2] as f32) < t0 + 0.1 { unten } else { weiss }).collect();
+    let idx: Vec<u32> = netz.dreiecke.iter().flat_map(|d| *d).collect();
+    Some(
+        Mesh::new(PrimitiveTopology::TriangleList, bevy::render::render_asset::RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos.iter().map(|p| p.to_array()).collect::<Vec<_>>())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nrm.iter().map(|n| n.normalize_or(Vec3::Y).to_array()).collect::<Vec<_>>())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+            .with_inserted_indices(Indices::U32(idx)),
+    )
+}
+
 /// Wasseroberflaeche des Spiels fuer die Physik (fester Zeitstand innerhalb eines Bildes).
 struct Feld<'a> {
     ocean: &'a Ocean,
