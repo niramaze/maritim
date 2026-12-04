@@ -1,4 +1,4 @@
-# Maritim – Physik (0.3.0, Stand 3.12.2026, 44 Tests)
+# Maritim – Physik (0.3.1, Stand 4.12.2026, 45 Tests)
 
 Rust-Bibliothek `maritim_physik`, ohne Abhängigkeiten. `cargo test`; `cargo run --release --example messfahrt` fährt alle Schiffe ab.
 Einbau ins Spiel läuft auf dem Zweig `physik`.
@@ -19,12 +19,14 @@ Holtrop 1984: aus dem Scan übernommen, ohne Zahlenvergleich.
 Hoerner-Kurve, Rückwärtsschub, Windmühlen-Grenze, Ruderabriss, Flachwasserfaktor, Ufersog, Böen, Motorzeiten, Querstrahler,
 Segelabriss, Zusatzmassen und Dämpfung, Fender, Grundsteifigkeit, Beultiefe, Buckelwiderstand 0,16·G, Spiegelwiderstand rückwärts,
 Gütegrad der Schubgeräte, A_E/A_0 = 0,65, Ruderbeiwerte, Riggewicht, Begrenzung des Leerschiffs im Plan,
-Flossen-/Skegfläche (L < 40 m), Rolldämpfung ζ44 0,12 (L < 30 m), Hebelzeiten 3 s/4 s der Schubgeräte, Squat-Abklingen bis h/T = 4.
+Flossen-/Skegfläche (L < 40 m), Rolldämpfung ζ44 0,12 (L < 30 m), Hebelzeiten 3 s/4 s der Schubgeräte, Squat-Abklingen bis h/T = 4,
+Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Querkraft-Hebel 2a/sin 2β mit a = 0,2 B, gekippter Auftrieb = Gewicht, Rolldämpfung aus Auftrieb mit CL_α = 1/rad).
 
 ## Bekannte Mängel
 - Rolldämpfung kleiner Boote geschätzt, nicht berechnet: Lotsenboot rollt jetzt 9,3° bei Hs 1 m (vorher 40°).
 - Flossenfläche ist so gewählt, dass das Schiff kursstabil ist (20 % Reserve): der Kurstest prüft daher keine Wirklichkeit.
   weidling_motor 25° liegt nahe an der Grenze 30°; hafenservice_18 an der Flossenobergrenze 0,30·L·T.
+- polizei_see_11, sportboot_mahagoni_68/75: Vollgas + Hartruder → bei kleiner Fahrt Schleudern (50–80°/s) und Kentern (schon in 0.3.0).
 - Gekenterte Boote bleiben liegen, Rumpf gilt als wasserdicht (kein Vollaufen).
 - Schlepper 16,5 statt 13 kn: L/B 2,6 liegt ausserhalb von Holtrop. Feeder 15,9 statt 18 kn.
 - Segelyacht: 10,6 kn bei 20 kn halbem Wind ist für 15 m hoch.

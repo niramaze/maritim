@@ -176,7 +176,7 @@ impl PlanBoot {
             let (x, zz) = (z.o as f32, -z.n as f32);
             let rot = drehung(z.psi, 0.0, 0.0);
             let level = coast.water_level(x, zz);
-            // flachste Stelle unter Bug, Mitte und Heck (Grund, Steine, Wracks)
+            // flachste Stelle unter Bug, Mitte und Heck (Grund, Steine, Wracks), Mitte zaehlt immer
             let fwd = rot * Vec3::NEG_Z;
             let tiefe = [-0.42f32, 0.0, 0.42]
                 .iter()
@@ -184,7 +184,11 @@ impl PlanBoot {
                     let p = Vec3::new(x, 0.0, zz) + fwd * (*k * s.l as f32);
                     level - coast.hard_height(p.x, p.z)
                 })
-                .fold(f32::MAX, f32::min);
+                // nur Punkte ueber Wasser: Land unter Bug/Heck (Kaimauer, Ufer) ist Sache der
+                // Kollision, nicht der Wassertiefe - sonst hebt die Grundkraft das Schiff aus dem Wasser
+                .filter(|d| *d > 0.0)
+                .fold(f32::MAX, f32::min)
+                .min(level - coast.hard_height(x, zz));
             let cur = coast.current(x, zz);
             let mut um = umgebung();
             um.tiefe = tiefe.max(0.05) as f64;

@@ -94,6 +94,8 @@ pub struct Schiff {
     pub gleit: bool,
     /// Totholz/Skeg/Schaft des Aussenborders: (Flaeche m2, x im Koerperrahmen)
     pub flosse: (f64, f64),
+    /// Aufkimmung des Bodens beim Schwerpunkt (rad), aus dem Spant bei lcg
+    pub aufkimmung: f64,
     /// Anteil des eingetauchten Volumens (0 = in der Luft), und Zahl der abgefangenen ungueltigen Schritte
     pub nass: f64, pub stoerungen: u32,
     pub schub: Vec<Schub>,
@@ -150,6 +152,11 @@ impl Schiff {
             if links > 1.2 * rechts { break; }
         } }
         let flosse = (a_fl, x_fl);
+        // Aufkimmung: mittlere Bodenneigung vom Kiel bis 40 % der halben Breite, Spant beim Schwerpunkt
+        let aufkimmung = { let s = rumpf.spanten.iter().min_by(|p, q| (p.x - lcg).abs().partial_cmp(&(q.x - lcg).abs()).unwrap()).unwrap();
+            let y1 = 0.4 * s.halbbreite_max(); let n = s.poly.len(); let mut zb = f64::MAX;
+            for i in 0..n { let (p, q) = (s.poly[i], s.poly[(i + 1) % n]); if (p.0 - y1) * (q.0 - y1) <= 0.0 && (q.0 - p.0).abs() > 1e-12 { zb = zb.min(p.1 + (y1 - p.0) / (q.0 - p.0) * (q.1 - p.1)); } }
+            if zb < f64::MAX && y1 > 1e-6 { ((zb - s.kiel_z()) / y1).atan().max(0.0) } else { 0.0 } };
         // Entwurfsgeschwindigkeit
         let v_entwurf = a.get("haupt").and_then(|z| z.iter().find(|s| s.starts_with("daten.Geschwindigkeit") || s.starts_with("daten.Höchstgeschwindigkeit")).cloned())
             .and_then(|s| { let v = s.split_once('=')?.1.to_string(); let n = zahl(&v)?; let p_kn = v.find("kn").unwrap_or(usize::MAX); let p_km = v.find("km/h").unwrap_or(usize::MAX);
@@ -266,7 +273,7 @@ impl Schiff {
                   segel::Flügel { flaeche: c * dd, ar: 2.0 * dd * dd / (c * dd), cl_max: 1.0, cd0: 0.008, e: 0.9 }))
         } else { None };
         let n_ruder = ruder.len();
-        Ok(Self { name, l, b, d, t0, th0, cb, masse, lcg, kg, ixx, iyy, izz: iyy, rho, clarke, mx, my, jz, widerstand, gleit, flosse, nass: 1.0, stoerungen: 0, schub, ruder, bugstrahl_w, isher, wind_z, segel,
+        Ok(Self { name, l, b, d, t0, th0, cb, masse, lcg, kg, ixx, iyy, izz: iyy, rho, clarke, mx, my, jz, widerstand, gleit, flosse, aufkimmung, nass: 1.0, stoerungen: 0, schub, ruder, bugstrahl_w, isher, wind_z, segel,
             v_entwurf, awl: ee.awl, gm, gml, rumpf, zustand: Zustand { delta: vec![0.0; n_ruder], ..Default::default() }, anzeige: Anzeige::default(), extern_kraft: (0.0, 0.0, 0.0) })
     }
 
@@ -315,15 +322,26 @@ impl Schiff {
         let nass = self.nass.clamp(0.0, 1.0);
         xx *= nass;
         let (yh, nh) = self.clarke.kraefte(rho, ur, vr, z.r, flach);
-        let (mut yh, mut nh) = (yh * nass, nh * nass);
+        let (yh, mut nh) = (yh * nass, nh * nass);
+        let mut y_flosse = 0.0;
         if self.flosse.0 > 0.0 {
             let (af, xf) = self.flosse; let vl = vr + xf * z.r; let uq = ur * ur + vl * vl;
             let fl = segel::Flügel { flaeche: af, ar: (2.0 * self.t0 * self.t0 / af).max(0.3), cl_max: 0.9, cd0: 0.0, e: 0.9 };
             let cl = fl.beiwerte((vl / ur.abs().max(1e-3)).atan()).0;
-            let y = -0.5 * rho * uq * af * cl * nass; yh += y; nh += xf * y;
+            let y = -0.5 * rho * uq * af * cl * nass; y_flosse = y; nh += xf * y;
         }
-        let mut yy = yh; let mut nn = nh;
-        let mut k_ext = yh * (0.5 * self.t0 - self.kg);   // Rumpfquerkraft greift etwa auf halbem Tiefgang an
+        let mut yy = yh + y_flosse; let mut nn = nh;
+        // Hoehe, in der die Rumpfquerkraft angreift (ueber Basis). Verdraenger: etwa halber Tiefgang.
+        // Gleitboot in Fahrt: die Querkraft entsteht als Druck senkrecht auf die geneigten Bodenflaechen (Aufkimmung beta).
+        // Fuer eine Bodenflaeche mit Mitte im Abstand a von der Mittellinie schneidet ihre Wirkungslinie die Mittelebene in
+        // der Hoehe a*(tan beta + 1/tan beta) = 2a/sin(2 beta) ueber dem Kiel; das liegt ueber G -> Krängung in die Kurve.
+        // a = 0,2 B (Mitte einer Bodenhaelfte bis zur Kimm). Uebergang Fn_L 0,4 -> 1,0 (Schaetzung, Beginn des Gleitens).
+        let z_quer = { let z0 = 0.5 * self.t0;
+            if self.gleit && self.aufkimmung > 0.05 { let fnl = ur.abs() / (G * l).sqrt(); let f = ((fnl - 0.4) / 0.6).clamp(0.0, 1.0);
+                let zg = (0.4 * b / (2.0 * self.aufkimmung).sin()).min(1.5 * b); z0 * (1.0 - f) + zg * f } else { z0 } };
+        let f_gleit = if self.gleit { ((ur.abs() / (G * l).sqrt() - 0.4) / 0.6).clamp(0.0, 1.0) } else { 0.0 };
+        // Flosse/Skeg bzw. Antriebsschaft: Angriff etwa auf Kielhoehe (Schaetzung)
+        let mut k_ext = yh * (z_quer - self.kg) + y_flosse * (0.0 - self.kg);
         // ---------- Antrieb ----------
         let mut drehzahl = 0.0;
         let mut prop_strahl: Vec<(f64, f64, f64, f64, f64)> = Vec::new();
@@ -353,6 +371,8 @@ impl Schiff {
                     let ang = if *lenkbar { steuer.ruder.clamp(-0.6, 0.6) * -x.signum() } else { 0.0 };
                     let (fx, fy) = (t_ * ang.cos(), -t_ * ang.sin());
                     xx += fx; yy += fy; nn += *x * fy - *y * fx;
+                    // Querschub greift am Propeller an, etwa auf Hoehe des Kiels (Schaetzung)
+                    k_ext += fy * (0.0 - self.kg);
                     drehzahl = steuer.hebel;
                 }
             }
@@ -437,6 +457,11 @@ impl Schiff {
                 }
             }
         }
+        // ---------- Gleitfahrt: dynamischer Auftrieb steht senkrecht auf dem Boden und kippt mit der Krängung ----------
+        // Getragener Anteil des Gewichts = f_gleit (Schaetzung: voll gleitend traegt der Auftrieb das Boot). Die waagrechte
+        // Komponente L*sin(phi) zeigt zur tiefen Seite; die Wirkungslinie geht durch die Mittelebene -> kein Rollmoment um G.
+        // Folge: das Boot legt sich in die Kurve wie ein Flugzeug; der Rumpf muss weniger quer treiben.
+        if f_gleit > 0.0 { yy += f_gleit * mg * self.nass.clamp(0.0, 1.0) * z.phi.sin(); }
         // ---------- Bewegungsgleichungen Horizontal (MMG) ----------
         let (m, xg) = (self.masse, self.x_g());
         let (mx, my, jz) = (self.mx * flach.sqrt(), self.my * flach, self.jz * flach);
@@ -452,6 +477,9 @@ impl Schiff {
         // Daempfung relativ zur Wellenbewegung
         let w_welle = wellen.map(|wf| wf.vertikal(pn, po, t)).unwrap_or(0.0);
         let dw = (mg - fb - f_grund - b33 * (z.w + w_welle)) / m33;
+        // Gleitfahrt: Rollen aendert den Anstellwinkel der Bodenflaeche um p*y/U -> Auftriebsdaempfung
+        // B44 = 1/2 rho U CL_alpha L_w B^3/12, CL_alpha = 1/rad (kleines Seitenverhaeltnis), L_w = 0,6 L (Schaetzungen)
+        let b44 = b44 + f_gleit * 0.5 * rho * ur.abs() * 1.0 * 0.6 * l * b.powi(3) / 12.0;
         let dp = (-roll_auf + k_ext - b44 * z.p - 0.1 * i44 * z.p * z.p.abs()) / i44;
         let dq = (-stampf - m_grund_pitch - b55 * z.q) / i55;
         // ---------- Integration (semi-implizit) ----------
@@ -823,5 +851,21 @@ mod tests {
             println!("{id:24} volle Fahrt {:5.1} kn Rollen {:4.1} Kurs {:5.1}", s.zustand.u / KNOTEN, pm.to_degrees(), km.to_degrees());
             if pm.to_degrees() > 10.0 || km.to_degrees() > 30.0 { fehler.push(format!("{id}: Rollen {:.1} Kurs {:.1}", pm.to_degrees(), km.to_degrees())); } }
         assert!(fehler.is_empty(), "{fehler:#?}");
+    }
+    #[test]
+    fn gleitboot_legt_sich_in_die_kurve() {
+        // Fall der Linux-Sitzung 4.12.: Vollgas, ab 20 s Ruder 35 Grad, Wind 4,5 m/s aus 240 Grad. Vorher: Kraengung nach aussen, gekentert.
+        // Erwartung (vor dem Lauf festgelegt): nach innen geneigt (Vorzeichen wie Drehung), 5-25 Grad, nicht gekentert, weiter in Fahrt.
+        for ruder in [35f64, -35.0] {
+            let mut s = Schiff::aus_plan(&plan("motorboot_65").unwrap(), &Umgebung::default()).unwrap();
+            let w = Umwelt { wind_u10: 4.5, wind_aus: 240f64.to_radians(), ..Default::default() };
+            let mut pm = 0.0f64;
+            for i in 0..6000 { let t = i as f64 * 0.01;
+                s.schritt(0.01, &Steuer { hebel: ((t - 2.0) * 0.25).clamp(0.0, 1.0), ruder: if t >= 20.0 { ruder.to_radians() } else { 0.0 }, ..Default::default() }, &w);
+                if t >= 20.0 { pm = pm.max(s.zustand.phi.abs()); } }
+            let z = &s.zustand; let innen = z.phi * z.r;
+            println!("Ruder {ruder}: Kraengung {:.1} Grad, max {:.1}, {:.1} kn", z.phi.to_degrees(), pm.to_degrees(), z.u / KNOTEN);
+            assert!(innen > 0.0 && (5.0..25.0).contains(&z.phi.to_degrees().abs()) && pm.to_degrees() < 30.0 && z.u / KNOTEN > 15.0);
+        }
     }
 }
