@@ -399,6 +399,10 @@ impl Schiff {
         let mut drehzahl = 0.0;
         let mut prop_strahl: Vec<(f64, f64, f64, f64, f64)> = Vec::new();
         let mut schub_neu = self.schub.clone();
+        // Antrieb aus: gekentert (Propeller/Ansaugung ausser Wasser, weich zwischen 80 und 90 Grad) oder Maschine abgesoffen
+        // (mehr als 30 % des Rumpfraums voll Wasser). Beides Schaetzung.
+        let k_antrieb = ((self.zustand.phi.cos() * self.zustand.theta.cos()) / 0.17).clamp(0.0, 1.0)
+            * if self.wasser_innen > 0.3 * self.raum { 0.0 } else { 1.0 };
         for sb in schub_neu.iter_mut() {
             match sb {
                 Schub::Welle { prop, y, w, t, motor } => {
@@ -406,7 +410,7 @@ impl Schiff {
                     let (th, q) = prop.kraefte(rho, motor.n, va);
                     let nn_ = motor.schritt(steuer.hebel, q, dt);
                     drehzahl = nn_;
-                    let thrust = if th > 0.0 { th * (1.0 - *t) } else { th };
+                    let thrust = k_antrieb * if th > 0.0 { th * (1.0 - *t) } else { th };
                     xx += thrust; nn += -*y * thrust;
                     let j = if nn_.abs() > 1e-3 { va / (nn_.abs() * prop.d) } else { 0.0 };
                     prop_strahl.push((prop.kt(j.max(0.0)) * nn_.signum(), j, *w, prop.d, nn_));
@@ -419,7 +423,7 @@ impl Schiff {
                     *stellung += (soll - *stellung).clamp(-rate * dt, rate * dt);
                     let h = *stellung;
                     let vorwaerts = (ur * h.signum()).max(0.0);
-                    let t_ = h * h.abs() * pfahlzug.min(0.55 * *leistung / vorwaerts.max(0.1)) * if h < 0.0 { 0.6 } else { 1.0 };
+                    let t_ = k_antrieb * h * h.abs() * pfahlzug.min(0.55 * *leistung / vorwaerts.max(0.1)) * if h < 0.0 { 0.6 } else { 1.0 };
                     // Schubrichtung dreht mit; vor Mitte gegensinnig
                     let ang = if *lenkbar { steuer.ruder.clamp(-0.6, 0.6) * -x.signum() } else { 0.0 };
                     let (fx, fy) = (t_ * ang.cos(), -t_ * ang.sin());

@@ -1,4 +1,4 @@
-# Maritim – Physik (0.3.6, Stand 4.12.2026, 50 Tests)
+# Maritim – Physik (0.3.8, Stand 4.12.2026, 50 Tests)
 
 Rust-Bibliothek `maritim_physik`, ohne Abhängigkeiten. `cargo test`; `cargo run --release --example messfahrt` fährt alle Schiffe ab.
 Einbau ins Spiel läuft auf dem Zweig `physik`.
@@ -18,7 +18,7 @@ Holtrop 1984: aus dem Scan übernommen, ohne Zahlenvergleich.
 ## Schätzungen (im Code markiert)
 Hoerner-Kurve, Rückwärtsschub, Windmühlen-Grenze, Ruderabriss, Flachwasserfaktor, Ufersog, Böen, Motorzeiten, Querstrahler,
 Segelabriss, Zusatzmassen und Dämpfung, Fender, Grundsteifigkeit, Beultiefe, Buckelwiderstand 0,16·G, Spiegelwiderstand rückwärts,
-Gütegrad der Schubgeräte, A_E/A_0 = 0,65, Ruderbeiwerte, Riggewicht, Begrenzung des Leerschiffs im Plan,
+Gütegrad der Schubgeräte, Antrieb aus bei Krängung > 80–90° oder > 30 % Wasser im Rumpf, A_E/A_0 = 0,65, Ruderbeiwerte, Riggewicht, Begrenzung des Leerschiffs im Plan,
 Flossen-/Skegfläche (L < 40 m), Rolldämpfung ζ44 0,12 (L < 30 m), Hebelzeiten 3 s/4 s der Schubgeräte, Squat-Abklingen bis h/T = 4,
 Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Auslaufen bei Krängung über Aufkimmung, Querkraft-Hebel 2a/sin 2β mit a = 0,2 B, gekippter Auftrieb = Gewicht, Rolldämpfung aus Auftrieb mit CL_α = 1/rad).
 
@@ -26,7 +26,7 @@ Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Auslaufen bei Krängung über A
 - Rolldämpfung kleiner Boote geschätzt, nicht berechnet: Lotsenboot rollt jetzt 9,3° bei Hs 1 m (vorher 40°).
 - Flossenfläche ist so gewählt, dass das Schiff kursstabil ist (20 % Reserve): der Kurstest prüft daher keine Wirklichkeit.
   weidling_motor 25° liegt nahe an der Grenze 30°; hafenservice_18 an der Flossenobergrenze 0,30·L·T.
-- polizei_see_11 (Wasserstrahl): Vollgas + Hartruder → bei kleiner Fahrt Schleudern (50–80°/s) wie ein Jetboot, Heck rutscht seitlich, Boot kentert nach aussen.
+- polizei_see_11 (Wasserstrahl): Vollgas + Hartruder → bei kleiner Fahrt Schleudern (50–80°/s) wie ein Jetboot, Heck rutscht seitlich, Boot kentert nach aussen. Ursache: Querschub des Strahls bleibt voll, Rumpfdämpfung fällt mit der Fahrt; seitliches Rutschen (2,5 m/s) kippt über die Kimmkante. Ob das Ausmass stimmt, ist ohne Messung offen.
 - Vollaufen: Öffnungsfläche geschätzt (offene Boote 0,05·L·B über Deckskante; gedeckte Schiffe 0,002·L·B, erst wenn die Deckmitte 1 m unter Wasser liegt), kein Auslaufen, keine freie Oberfläche, Wasser nur im Tauchen gerechnet (nicht in Längs-/Querträgheit).
 - Schlepper 16,5 statt 13 kn: L/B 2,6 liegt ausserhalb von Holtrop; Widerstand bei Fn 0,38 etwa halb so gross wie für
   5300 kW / 13 kn nötig. Passende Methode (van Oortmerssen 1971, Schlepper/Trawler) nicht verlässlich verfügbar: Original
@@ -40,7 +40,7 @@ Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Auslaufen bei Krängung über A
   in 4 m Querseen ~40 m³ Wasser über (Binnenschiff, ausserhalb des Einsatzgebiets).
 - Gleitboote bei Hartruder in voller Fahrt: 15–31° Neigung in die Kurve (Motorboot 15°, Sportboote 31°); Gleitwirkung läuft zwischen Krängung = Aufkimmung und Aufkimmung + 20° aus (Schätzung).
 - Stoss: Reibungs- und Normalanteil entkoppelt gerechnet; Umriss muss konvex sein.
-- GZ-Kurve ohne freie Oberflächen der Tanks und ohne Auftrieb der Aufbauten. Auffällig: feeder_140 (GZ max 0,22 m bei 20°, Kenterwinkel 35°, Rollperiode 27 s) und raddampfer_59 (Kenterwinkel 45°) – Plan-Schwerpunkt prüfen.
+- GZ-Kurve ohne Auftrieb der Aufbauten. Freie Oberflächen der Tanks nur im Bericht STABILITAET.md (Spalten *korr*, Tank als ungeteiltes Rechteck = obere Schranke), nicht in der Spielphysik. Auffällig: feeder_140 (GZ max 0,22 m bei 20°, Kenterwinkel 35°, Rollperiode 27 s) und raddampfer_59 (Kenterwinkel 45°) – Plan-Schwerpunkt prüfen. Mit freien Oberflächen hat feeder_140 bei 30° keinen aufrichtenden Hebel mehr (GZ −0,10 m): Plan braucht Tanks mit Längsschotten oder tieferen Schwerpunkt.
 - Eigenperioden: Ausschwingen stimmt auf 2 % mit der Formel (Test) – das prüft Stimmigkeit, die Zusatzmassen bleiben Schätzungen.
 - Plan-Geschwindigkeiten sind selbst Annahmen: der Vergleich prüft Stimmigkeit, nicht Wirklichkeit.
 - Testgrenze Fahrt ±30 % zum Plan ist grob; Segelyacht unter Motor und zwei Weidlinge ohne Motor sind dort ausgenommen.

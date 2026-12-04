@@ -2750,7 +2750,7 @@ dependencies = [
 
 [[package]]
 name = "maritim_physik"
-version = "0.3.6"
+version = "0.3.8"
 
 [[package]]
 name = "matchers"
