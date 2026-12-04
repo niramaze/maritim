@@ -101,7 +101,9 @@ impl ClarkeRumpf {
         let q1 = 0.5 * rho * l * l * uu;
         // lineare Anteile nur mit Längsfahrt (Auftrieb des Rumpfes als Flügel); bei u → 0 übernimmt die Querströmung
         let mut y = q1 * (yv * v + yr * l * r * u.signum());
-        let mut n = q1 * l * (nv * v + nr * l * r * u.signum());
+        // Rueckwaerts (Spiegelung x -> -x): Y_v und N_r behalten ihr Vorzeichen (Querwiderstand, Gierdaempfung),
+        // Y_r und N_v (Munk-Moment ~ u*v) wechseln es.
+        let mut n = q1 * l * (nv * v * u.signum() + nr * l * r);
         // Querströmung
         let n_s = self.streifen_t.len();
         let dx = l / n_s as f64;

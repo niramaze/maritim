@@ -370,15 +370,19 @@ impl Schiff {
         // Rueckwaerts stemmt sich das Spiegelheck der Gleiter flach gegen das Wasser: C_D = 1,0 auf B*T (Schaetzung, stumpfer Koerper)
         if self.gleit && ur < 0.0 { xx += 0.5 * rho * ur * ur * b * self.t0; }
         let nass = self.nass.clamp(0.0, 1.0);
-        xx *= nass;
+        // Laengswiderstand erst kleiner, wenn mehr als die Haelfte des Rumpfs aus dem Wasser ist (Springen, Kentern).
+        // Linear mit dem auf 1 begrenzten Anteil zaehlten im Seegang nur die Phasen geringer Eintauchung: das Gleitboot
+        // wurde in Hs 0,3 m 2 kn schneller als in ruhigem Wasser (Schaetzung der Grenze 0,5).
+        xx *= (self.nass / 0.5).clamp(0.0, 1.0);
         let (yh, nh) = self.clarke.kraefte(rho, ur, vr, r_w, flach);
         let (yh, mut nh) = (yh * nass, nh * nass);
         let mut y_flosse = 0.0;
         if self.flosse.0 > 0.0 {
             let (af, xf) = self.flosse; let vl = vr + xf * r_w; let uq = ur * ur + vl * vl;
             let fl = segel::Flügel { flaeche: af, ar: (2.0 * self.t0 * self.t0 / af).max(0.3), cl_max: 0.9, cd0: 0.0, e: 0.9 };
-            let cl = fl.beiwerte((vl / ur.abs().max(1e-3)).atan()).0;
-            let y = -0.5 * rho * uq * af * cl * nass; y_flosse = y; nh += xf * y;
+            // Normalkraft senkrecht zur Flosse: Auftrieb und Widerstand zusammen (quer angestroemt ist es reiner Widerstand)
+            let alpha = (vl / ur.abs().max(1e-3)).atan(); let (cl, cd) = fl.beiwerte(alpha);
+            let y = -0.5 * rho * uq * af * (cl * alpha.cos() + cd * alpha.sin()) * nass; y_flosse = y; nh += xf * y;
         }
         let mut yy = yh + y_flosse; let mut nn = nh;
         // Hoehe, in der die Rumpfquerkraft angreift (ueber Basis). Verdraenger: etwa halber Tiefgang.

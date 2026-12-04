@@ -1,4 +1,4 @@
-# Maritim – Physik (0.3.8, Stand 4.12.2026, 50 Tests)
+# Maritim – Physik (0.3.9, Stand 4.12.2026, 50 Tests)
 
 Rust-Bibliothek `maritim_physik`, ohne Abhängigkeiten. `cargo test`; `cargo run --release --example messfahrt` fährt alle Schiffe ab.
 Einbau ins Spiel läuft auf dem Zweig `physik`.
@@ -39,6 +39,11 @@ Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Auslaufen bei Krängung über A
   und raddampfer_59 in 3,5 m Querseen (Resonanz, GM 0,67; ausserhalb des Einsatzgebiets). gms_110 mit 0,47 m Freibord nimmt
   in 4 m Querseen ~40 m³ Wasser über (Binnenschiff, ausserhalb des Einsatzgebiets).
 - Gleitboote bei Hartruder in voller Fahrt: 15–31° Neigung in die Kurve (Motorboot 15°, Sportboote 31°); Gleitwirkung läuft zwischen Krängung = Aufkimmung und Aufkimmung + 20° aus (Schätzung).
+- Aussenborder-Gleitboot (motorboot_65) mit Vollgas und Hartruder: in ruhigem Wasser Drehkreis mit 28 kn. Ab Hs 0,3 m taucht der Bug
+  auf einer Welle ein (Trimm −6°), das Boot bricht aus und bleibt in einer Pirouette (≈ 120°/s, 0 kn); aus dem Stand dreht es ebenso
+  auf der Stelle. Echte Boote fahren dabei einen engen Kreis. Unsicher: Pfahlzug Aussenborder (Strahltheorie, η 0,75 – für
+  Gleitpropeller im Stand vermutlich zu hoch) und Gierdämpfung kleiner Gleiter bei kleiner Fahrt (Clarke für Verdränger,
+  Querströmung). Ohne Messwerte nicht nachgestellt. Beispiel `kurve_see`.
 - Stoss: Reibungs- und Normalanteil entkoppelt gerechnet; Umriss muss konvex sein.
 - GZ-Kurve ohne Auftrieb der Aufbauten. Freie Oberflächen der Tanks nur im Bericht STABILITAET.md (Spalten *korr*, Tank als ungeteiltes Rechteck = obere Schranke), nicht in der Spielphysik. Auffällig: feeder_140 (GZ max 0,22 m bei 20°, Kenterwinkel 35°, Rollperiode 27 s) und raddampfer_59 (Kenterwinkel 45°) – Plan-Schwerpunkt prüfen. Mit freien Oberflächen hat feeder_140 bei 30° keinen aufrichtenden Hebel mehr (GZ −0,10 m): Plan braucht Tanks mit Längsschotten oder tieferen Schwerpunkt.
 - Eigenperioden: Ausschwingen stimmt auf 2 % mit der Formel (Test) – das prüft Stimmigkeit, die Zusatzmassen bleiben Schätzungen.
