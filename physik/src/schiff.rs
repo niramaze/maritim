@@ -295,6 +295,13 @@ impl Schiff {
     }
 
     pub fn x_g(&self) -> f64 { self.lcg - self.l / 2.0 }
+    /// Eigenperioden ungedaempft (s): Tauchen, Rollen, Stampfen. Mit den Zusatzmassen des Modells (A33 0,8, A44 0,2, A55 0,8: Schaetzungen).
+    pub fn eigenperioden(&self) -> (f64, f64, f64) {
+        let mg = self.masse * G;
+        (2.0 * PI * (self.masse * (1.0 + A33) / (self.rho * G * self.awl)).sqrt(),
+         2.0 * PI * (self.ixx * (1.0 + A44) / (mg * self.gm.max(1e-3))).sqrt(),
+         2.0 * PI * (self.iyy * (1.0 + A55) / (mg * self.gml.max(1e-3))).sqrt())
+    }
     /// Eintauchung am Schwerpunkt gegenueber dem ungestoerten Wasserspiegel (m): t0 + Trimm + zeta
     pub fn tiefgang_bei_g(&self) -> f64 { self.t0 + (self.lcg - self.l / 2.0) * self.th0.tan() + self.zustand.zeta }
     /// Lage fuer die Grafik: Schwerpunkt G im Erdrahmen (n Nord, o Ost, h Hoehe ueber ungestoertem Wasser, m) und
@@ -987,5 +994,29 @@ mod tests {
         for _ in 0..6000 { s.schritt(0.02, &Steuer::default(), &w); }
         println!("gekentert: {:.2} m3 Wasser von {:.2}, zeta {:.1} m", s.wasser_innen, s.raum, s.zustand.zeta);
         assert!(s.wasser_innen > 0.5 * s.raum && s.zustand.zeta > s.d && s.stoerungen == 0);
+    }
+
+    #[test]
+    fn eigenperioden_wie_ausschwingen() {
+        // Erwartung vorher festgelegt: Ausschwingen aus 0,1 m Tauchen bzw. 3 Grad Rollen in ruhigem Wasser, ohne Fahrt.
+        // Gemessene Periode (Abstand der ersten zwei Nulldurchgaenge gleicher Richtung) innerhalb 15 % der Formel
+        // (Daempfung verlaengert die Periode nur wenig).
+        let w = Umwelt { umgebung: see(), ..Default::default() };
+        for id in ["motorboot_65", "fischkutter_20", "kuemo_90", "feeder_140"] {
+            let s0 = Schiff::aus_plan(&plan(&id).unwrap(), &see()).unwrap();
+            let (t3, t4, _) = s0.eigenperioden();
+            for (achse, soll) in [(0, t3), (1, t4)] {
+                let mut s = s0.clone();
+                if achse == 0 { s.zustand.zeta = 0.1; } else { s.zustand.phi = 3f64.to_radians(); }
+                let dt = soll / 400.0; let mut alt = 1.0; let mut nd = vec![]; let mut t = 0.0;
+                while nd.len() < 2 && t < 6.0 * soll { s.schritt(dt, &Steuer::default(), &w); t += dt;
+                    let v = if achse == 0 { s.zustand.zeta } else { s.zustand.phi };
+                    if alt > 0.0 && v <= 0.0 { nd.push(t); } alt = v; }
+                assert!(nd.len() == 2, "{id} Achse {achse}: kein Ausschwingen");
+                let ist = nd[1] - nd[0];
+                println!("{id} Achse {achse}: Formel {soll:.2} s, gemessen {ist:.2} s");
+                assert!((ist / soll - 1.0).abs() < 0.15, "{id} Achse {achse}: {ist:.2} statt {soll:.2} s");
+            }
+        }
     }
 }

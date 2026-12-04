@@ -1,4 +1,4 @@
-# Maritim – Physik (0.3.5, Stand 4.12.2026, 49 Tests)
+# Maritim – Physik (0.3.6, Stand 4.12.2026, 50 Tests)
 
 Rust-Bibliothek `maritim_physik`, ohne Abhängigkeiten. `cargo test`; `cargo run --release --example messfahrt` fährt alle Schiffe ab.
 Einbau ins Spiel läuft auf dem Zweig `physik`.
@@ -40,6 +40,8 @@ Gleitfahrt in der Kurve (Übergang Fn 0,4–1,0, Auslaufen bei Krängung über A
   in 4 m Querseen ~40 m³ Wasser über (Binnenschiff, ausserhalb des Einsatzgebiets).
 - Gleitboote bei Hartruder in voller Fahrt: 15–31° Neigung in die Kurve (Motorboot 15°, Sportboote 31°); Gleitwirkung läuft zwischen Krängung = Aufkimmung und Aufkimmung + 20° aus (Schätzung).
 - Stoss: Reibungs- und Normalanteil entkoppelt gerechnet; Umriss muss konvex sein.
+- GZ-Kurve ohne freie Oberflächen der Tanks und ohne Auftrieb der Aufbauten. Auffällig: feeder_140 (GZ max 0,22 m bei 20°, Kenterwinkel 35°, Rollperiode 27 s) und raddampfer_59 (Kenterwinkel 45°) – Plan-Schwerpunkt prüfen.
+- Eigenperioden: Ausschwingen stimmt auf 2 % mit der Formel (Test) – das prüft Stimmigkeit, die Zusatzmassen bleiben Schätzungen.
 - Plan-Geschwindigkeiten sind selbst Annahmen: der Vergleich prüft Stimmigkeit, nicht Wirklichkeit.
 - Testgrenze Fahrt ±30 % zum Plan ist grob; Segelyacht unter Motor und zwei Weidlinge ohne Motor sind dort ausgenommen.
 ## Lage des Schiffs (seit 0.3.0)
@@ -51,6 +53,7 @@ Punkt (x, y, z) im Plan über G: [(z−kg)cosφ + y sinφ]cosθ − (x−lcg)sin
 - `schritt_voll(dt, steuer, welt, wellen, Some(&feld))` mit Trait `wasser::Stroemungsfeld` (Nord, Ost in m/s): Strömung an Bug und Heck, Mittel versetzt, Unterschied dreht.
 - `rumpf.netz(m)`: Dreiecksnetz aus den Spanten (Aussenhaut, Deck, Spiegel, Bug; nach aussen gerichtet), Volumen auf 0,3 % wie die Hydrostatik. Beispiel `netz_obj` schreibt OBJ.
 - Vollaufen: `wasser_innen` (m³) von `raum`; Schiff sinkt, wenn das Deck unter Wasser liegt (gekentert, extreme Krängung).
+- `eigenperioden()` -> (Tauchen, Rollen, Stampfen) in s. Stabilität aller Pläne (GZ-Kurve, Kenterwinkel, Perioden): `Bootsplaene/STABILITAET.md`, erzeugt mit Beispiel `stabilitaet`.
 
 ## Fremde Wasserfläche (Spiel-Ozean)
 `Schiff::schritt_mit(dt, steuer, welt, Some(&feld))` mit Trait `seegang::Wasserflaeche`. Ohne eigenes `hoehe_tief` fehlt die Druckabnahme mit der Tiefe: kurze Wellen wirken dann zu stark. Eigene Bug-/Heckwelle nicht mitliefern.
