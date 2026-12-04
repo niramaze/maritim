@@ -100,7 +100,10 @@ impl Grund {
 pub fn grundkraft(g: Grund, eindringung: f64, flaeche: f64, w_ab: f64, v_gleit: f64) -> (f64, f64) {
     if eindringung <= 0.0 { return (0.0, 0.0); }
     let k = g.steifigkeit() * flaeche;
-    let f = (k * eindringung + 0.2 * (k * 1.0e6).sqrt() * w_ab.max(0.0)).max(0.0);
+    // Grund federt nicht zurueck (Sand/Schlick verformt sich, Rumpf beult): beim Herausbewegen (w_ab < 0) wirkt die
+    // Federkraft nur abgeschwaecht -> ein tief im Grund steckendes Schiff hebt sich langsam heraus statt geschleudert zu werden.
+    // Kennwert 0,05 m/s Schaetzung.
+    let f = if w_ab >= 0.0 { k * eindringung + 0.2 * (k * 1.0e6).sqrt() * w_ab } else { k * eindringung / (1.0 - w_ab / 0.05) }.max(0.0);
     let reib = -g.reibung() * f * (v_gleit / 0.05).tanh();
     (f, reib)
 }

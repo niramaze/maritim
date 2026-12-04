@@ -12,7 +12,7 @@
 //! Squat (Barrass) senkt die Schwimmlage im Flachwasser ab; Grundberührung über Federmodell mit Reibung.
 
 use crate::{antrieb, flachwasser, geometrie::Rumpf, hydrostatik, kollision, konst::*, manoever::ClarkeRumpf, propeller::Propeller,
-    ruder::Ruder, seegang, segel, wasser::{Stroemungsfeld, Umgebung}, widerstand, wind};
+    ruder::Ruder, seegang, segel, wasser::{Stroemungsfeld, Tiefenfeld, Umgebung}, widerstand, wind};
 use std::collections::HashMap;
 
 const A33: f64 = 0.8;
@@ -73,6 +73,14 @@ pub struct Umwelt {
     /// Abstand zum Ufer (m, + = Stb-Seite, − = Bb-Seite, INFINITY = frei)
     pub ufer: f64,
     pub grund: Option<kollision::Grund>,
+}
+
+/// Ortsabhaengige Felder des Spiels (alle optional): Wasserflaeche, Stroemung, Tiefe
+#[derive(Clone, Copy, Default)]
+pub struct Felder<'a> {
+    pub wellen: Option<&'a dyn seegang::Wasserflaeche>,
+    pub stroemung: Option<&'a dyn Stroemungsfeld>,
+    pub tiefe: Option<&'a dyn Tiefenfeld>,
 }
 
 /// Ergebnisse eines Schrittes (für Anzeige, Ton, Schadensmodell)
@@ -338,17 +346,25 @@ impl Schiff {
     /// Wie `schritt_mit`, zusaetzlich mit oertlich veraenderlicher Stroemung (ersetzt die gleichfoermige aus `Umgebung`).
     /// Mittel aus Bug und Heck = Versatz; Unterschied quer zwischen Bug und Heck = Drehung (wirkt wie Gieren gegen das Wasser).
     pub fn schritt_voll(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, feld: Option<&dyn seegang::Wasserflaeche>, stroemung: Option<&dyn Stroemungsfeld>) {
+        self.schritt_felder(dt, steuer, welt, &Felder { wellen: feld, stroemung, tiefe: None })
+    }
+
+    /// Wie `schritt_voll`, zusaetzlich mit Tiefenfeld: Flachwasser nach der Tiefe unter G, Grundberuehrung je Kielpunkt
+    /// (7 Punkte laengs, Kielhoehe aus den Spanten). `welt.umgebung.tiefe` wird dann nicht benutzt.
+    pub fn schritt_felder(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, felder: &Felder) {
         let n = (dt / 0.02).ceil().max(1.0) as usize;
         let h = dt / n as f64;
-        for _ in 0..n { self.teilschritt(h, steuer, welt, feld, stroemung); }
+        for _ in 0..n { self.teilschritt(h, steuer, welt, felder.wellen, felder.stroemung, felder.tiefe); }
         self.extern_kraft = (0.0, 0.0, 0.0);
     }
 
-    fn teilschritt(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, wellen: Option<&dyn seegang::Wasserflaeche>, stroemfeld: Option<&dyn Stroemungsfeld>) {
+    fn teilschritt(&mut self, dt: f64, steuer: &Steuer, welt: &Umwelt, wellen: Option<&dyn seegang::Wasserflaeche>, stroemfeld: Option<&dyn Stroemungsfeld>, tiefenfeld: Option<&dyn Tiefenfeld>) {
         let rho = self.rho; let (l, b) = (self.l, self.b);
         let z = self.zustand.clone();
         let (c, s) = (z.psi.cos(), z.psi.sin());
         let um = &welt.umgebung;
+        // Wassertiefe unter G (Flachwassereffekte); mit Tiefenfeld je Ort, sonst eine Zahl fuer das ganze Schiff
+        let tiefe_g = match tiefenfeld { Some(f) => { let ([gn, go, _], _) = self.lage_g(); f.tiefe(gn, go).max(0.01) } None => um.tiefe };
         // Strömung im Körperrahmen und Relativgeschwindigkeit
         let koerper = |sn: f64, so: f64| (sn * c + so * s, -sn * s + so * c);
         // Stroemung an Bug und Heck (je 0,4 L von der Mitte); Mittel = Versatz, Quergefaelle g = dv_c/dx (1/s)
@@ -362,10 +378,10 @@ impl Schiff {
         // Drehung gegen das Wasser: die Querstroemung aendert sich laengs um g, wirkt auf Rumpf, Flosse und Ruder wie Gieren r - g
         let r_w = z.r - g_quer;
         let (ur, vr) = (z.u - uc, z.v - vc);
-        let flach = flachwasser::querkraft_faktor(self.t0, um.tiefe);
+        let flach = flachwasser::querkraft_faktor(self.t0, tiefe_g);
         // ---------- Rumpf ----------
         // Lackenby gilt fuer Verdraenger unterhalb der kritischen Geschwindigkeit. Gleiter fahren ueberkritisch: kein Zuschlag.
-        let v_tief = if self.gleit { ur.abs() } else { flachwasser::tiefwasser_aequivalent(b * self.t0 * 0.95, um.tiefe, ur.abs()) };
+        let v_tief = if self.gleit { ur.abs() } else { flachwasser::tiefwasser_aequivalent(b * self.t0 * 0.95, tiefe_g, ur.abs()) };
         let mut xx = -self.widerstand_bei(ur.signum() * v_tief);
         // Rueckwaerts stemmt sich das Spiegelheck der Gleiter flach gegen das Wasser: C_D = 1,0 auf B*T (Schaetzung, stumpfer Koerper)
         if self.gleit && ur < 0.0 { xx += 0.5 * rho * ur * ur * b * self.t0; }
@@ -403,10 +419,12 @@ impl Schiff {
         let mut drehzahl = 0.0;
         let mut prop_strahl: Vec<(f64, f64, f64, f64, f64)> = Vec::new();
         let mut schub_neu = self.schub.clone();
-        // Antrieb aus: gekentert (Propeller/Ansaugung ausser Wasser, weich zwischen 80 und 90 Grad) oder Maschine abgesoffen
+        // Antrieb aus: gekentert, aufgelaufen (Propeller/Ansaugung ausser Wasser, weich zwischen 80 und 90 Grad) oder Maschine abgesoffen
         // (mehr als 30 % des Rumpfraums voll Wasser). Beides Schaetzung.
         let k_antrieb = ((self.zustand.phi.cos() * self.zustand.theta.cos()) / 0.17).clamp(0.0, 1.0)
-            * if self.wasser_innen > 0.3 * self.raum { 0.0 } else { 1.0 };
+            * if self.wasser_innen > 0.3 * self.raum { 0.0 } else { 1.0 }
+            // Propeller/Ansaugung ausser Wasser (aufgelaufen, gesprungen): Schub faellt mit dem eingetauchten Anteil unter 20 % (Schaetzung)
+            * (self.nass / 0.2).clamp(0.0, 1.0);
         for sb in schub_neu.iter_mut() {
             match sb {
                 Schub::Welle { prop, y, w, t, motor } => {
@@ -484,8 +502,8 @@ impl Schiff {
         // ---------- externe Kräfte ----------
         xx += self.extern_kraft.0; yy += self.extern_kraft.1; nn += self.extern_kraft.2;
         // ---------- Squat ----------
-        let s2 = flachwasser::blockage(b, self.t0, 0.95, um.kanalbreite, um.tiefe);
-        let squat = if um.tiefe.is_finite() && um.tiefe < 4.0 * self.t0 { (flachwasser::squat_barrass(self.cb, ur.abs(), s2) * flachwasser::squat_gueltigkeit(um.tiefe, self.t0)).min(0.5 * (um.tiefe - self.t0).max(0.0) + 0.2) } else { 0.0 };
+        let s2 = flachwasser::blockage(b, self.t0, 0.95, um.kanalbreite, tiefe_g);
+        let squat = if tiefe_g.is_finite() && tiefe_g < 4.0 * self.t0 { (flachwasser::squat_barrass(self.cb, ur.abs(), s2) * flachwasser::squat_gueltigkeit(tiefe_g, self.t0)).min(0.5 * (tiefe_g - self.t0).max(0.0) + 0.2) } else { 0.0 };
         // ---------- Vertikal: Hydrostatik im Seegang ----------
         let (pn, po, psi, t) = (z.n, z.o, z.psi, z.t);
         let l2 = l / 2.0;
@@ -518,7 +536,25 @@ impl Schiff {
         }
         // Grundberührung an Bug, Mitte, Heck (Kiel unter Wasserspiegel tiefer als Wassertiefe)
         let mut f_grund = 0.0; let mut m_grund_pitch = 0.0;
-        if um.tiefe.is_finite() {
+        if let Some(feld) = tiefenfeld {
+            // Je Kielpunkt eigene Tiefe: der Bug laeuft zuerst auf, das Heck schwimmt noch
+            let gr = welt.grund.unwrap_or(kollision::Grund::Sand);
+            let (x0, x1) = (self.rumpf.spanten.first().map(|s| s.x).unwrap_or(0.0), self.rumpf.spanten.last().map(|s| s.x).unwrap_or(l));
+            const NP: usize = 7;
+            for i in 0..NP {
+                let xp = x0 + (i as f64 + 0.5) / NP as f64 * (x1 - x0);
+                let kz = self.rumpf.spanten.iter().min_by(|a, b| (a.x - xp).abs().total_cmp(&(b.x - xp).abs())).map(|s| s.kiel_z()).unwrap_or(0.0);
+                let [pn, po, ph] = self.punkt_erde(xp, 0.0, kz);
+                let e = -ph - feld.tiefe(pn, po);
+                if e > 0.0 {
+                    let vz = z.w + (xp - self.lcg) * z.q;
+                    let (fz, reib) = kollision::grundkraft(gr, e, l * b * 0.3 / NP as f64, vz, (ur * ur + vr * vr).sqrt());
+                    f_grund += fz; m_grund_pitch += fz * (xp - self.lcg);
+                    let uu = (ur * ur + vr * vr).sqrt().max(1e-6);
+                    xx += reib * ur / uu; yy += reib * vr / uu;
+                }
+            }
+        } else if um.tiefe.is_finite() {
             let gr = welt.grund.unwrap_or(kollision::Grund::Sand);
             for &(xp, anteil) in &[(0.08 * l, 0.3), (0.5 * l, 0.4), (0.92 * l, 0.3)] {
                 let tief = self.t0 + (self.lcg - l2) * self.th0.tan() + z.zeta + (xp - self.lcg) * (self.th0 + z.theta).tan();
@@ -1026,5 +1062,39 @@ mod tests {
                 assert!((ist / soll - 1.0).abs() < 0.15, "{id} Achse {achse}: {ist:.2} statt {soll:.2} s");
             }
         }
+    }
+
+    struct Strand(f64);
+    impl Tiefenfeld for Strand { fn tiefe(&self, n: f64, _o: f64) -> f64 { (2.7 - (n - 300.0).max(0.0) / self.0).min(2.7) } }
+
+    #[test]
+    fn auflaufen_mit_tiefenfeld() {
+        // Erwartung vorher festgelegt: Motorboot mit Vollgas auf Sandstrand 1:40 und 1:10 rutscht hinauf und bleibt liegen
+        // (Antrieb aus, sobald ausser Wasser); kein Sprung: G steigt hoechstens so hoch wie der Strand am Halteort + 0,5 m,
+        // Trimm folgt dem Hang (< 15 Grad), am Ende Stillstand, keine ungueltigen Werte.
+        let w = Umwelt::default(); let st = Steuer { hebel: 1.0, ..Default::default() };
+        for k in [40.0, 10.0] {
+            let mut s = Schiff::aus_plan(&plan("motorboot_65").unwrap(), &see()).unwrap(); let feld = Strand(k);
+            let (mut hmax, mut tmax) = (f64::MIN, 0f64);
+            for _ in 0..5000 { s.schritt_felder(0.01, &st, &w, &Felder { tiefe: Some(&feld), ..Default::default() });
+                let ([_, _, gh], [_, nick, _]) = s.lage_g(); hmax = hmax.max(gh - (s.kg - s.t0)); tmax = tmax.max(nick.abs()); }
+            let ([gn, _, _], _) = s.lage_g(); let strand = -feld.tiefe(gn, 0.0);
+            println!("1:{k}: liegt bei n {gn:.0} m, Strand {strand:.2} m ueber Wasser, G max {hmax:.2} m, Nicken max {:.1} Grad, u {:.2}", tmax.to_degrees(), s.zustand.u);
+            assert!(strand > 0.0, "nicht aufgelaufen");
+            assert!(hmax < strand + 0.5 && tmax < 15f64.to_radians() && s.zustand.u.abs() < 0.1 && s.stoerungen == 0);
+        }
+    }
+
+    #[test]
+    fn schiff_im_grund_wird_nicht_geschleudert() {
+        // Erwartung vorher festgelegt: Kuemo (Tiefgang 5,8 m) beginnt in 2,7 m Wasser, steckt also 3 m im Grund. Es setzt auf
+        // (G hebt sich um etwa Tiefgang - Wassertiefe) und wird nicht geschleudert: G hoechstens 0,5 m darueber.
+        struct Flach; impl Tiefenfeld for Flach { fn tiefe(&self, _n: f64, _o: f64) -> f64 { 2.7 } }
+        let mut s = Schiff::aus_plan(&plan("kuemo_90").unwrap(), &see()).unwrap(); let w = Umwelt::default();
+        let soll = s.t0 - 2.7; let mut hmax = f64::MIN;
+        for _ in 0..3000 { s.schritt_felder(0.01, &Steuer::default(), &w, &Felder { tiefe: Some(&Flach), ..Default::default() });
+            let ([_, _, gh], _) = s.lage_g(); hmax = hmax.max(gh - (s.kg - s.t0)); }
+        println!("aufgesetzt: G max {hmax:.2} m, erwartet etwa {soll:.2} m");
+        assert!(hmax < soll + 0.5 && hmax > soll - 0.5 && s.stoerungen == 0);
     }
 }

@@ -188,6 +188,16 @@ impl wasser::Stroemungsfeld for Strom<'_> {
     }
 }
 
+/// Wassertiefe je Punkt (Grund, Steine, Wracks; Land negativ) fuer die Grundberuehrung der Physik.
+struct Tiefe<'a>(&'a Coast);
+
+impl wasser::Tiefenfeld for Tiefe<'_> {
+    fn tiefe(&self, n: f64, o: f64) -> f64 {
+        let (x, z) = (o as f32, -n as f32);
+        (self.0.water_level(x, z) - self.0.hard_height(x, z)) as f64
+    }
+}
+
 pub struct PlanBoot {
     pub schiff: schiff::Schiff,
     /// Abstand Modellursprung - Wasserlinie (Motorboot-Modell: Ursprung liegt etwas hoeher)
@@ -294,7 +304,8 @@ impl PlanBoot {
                 bugstrahl: bug as f64,
             };
             let feld = Feld { ocean, coast, faktor: coast.wave_factor(x, zz) };
-            s.schritt_voll(h as f64, &steuer, &welt, Some(&feld), Some(&Strom(coast)));
+            let felder = schiff::Felder { wellen: Some(&feld), stroemung: Some(&Strom(coast)), tiefe: Some(&Tiefe(coast)) };
+            s.schritt_felder(h as f64, &steuer, &welt, &felder);
         }
         let z = &s.zustand;
         let level = coast.water_level(z.o as f32, -z.n as f32);

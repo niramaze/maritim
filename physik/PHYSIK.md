@@ -1,4 +1,4 @@
-# Maritim – Physik (0.3.9, Stand 4.12.2026, 50 Tests)
+# Maritim – Physik (0.4.0, Stand 4.12.2026, 52 Tests)
 
 Rust-Bibliothek `maritim_physik`, ohne Abhängigkeiten. `cargo test`; `cargo run --release --example messfahrt` fährt alle Schiffe ab.
 Einbau ins Spiel läuft auf dem Zweig `physik`.
@@ -57,6 +57,10 @@ Punkt (x, y, z) im Plan über G: [(z−kg)cosφ + y sinφ]cosθ − (x−lcg)sin
 - `punkt_erde(x, y, z)`: Planpunkt -> Erde (Nord, Ost, Höhe über ungestörtem Wasser). `lage_g()`: G und Winkel (Rollen Stb tief +, Nicken BUG HOCH +, Gieren), Reihenfolge z-y-x um G.
 - `schritt_voll(dt, steuer, welt, wellen, Some(&feld))` mit Trait `wasser::Stroemungsfeld` (Nord, Ost in m/s): Strömung an Bug und Heck, Mittel versetzt, Unterschied dreht.
 - `rumpf.netz(m)`: Dreiecksnetz aus den Spanten (Aussenhaut, Deck, Spiegel, Bug; nach aussen gerichtet), Volumen auf 0,3 % wie die Hydrostatik. Beispiel `netz_obj` schreibt OBJ.
+- `schritt_felder(dt, steuer, welt, &Felder { wellen, stroemung, tiefe })` (seit 0.4.0): alle Felder optional. Trait `wasser::Tiefenfeld`
+  (Tiefe in m je Nord/Ost, Land negativ): Flachwasser nach der Tiefe unter G, Grundberührung an 7 Kielpunkten (Kielhöhe aus den Spanten),
+  `umgebung.tiefe` wird dann nicht benutzt. `schritt_voll` bleibt wie bisher. Beispiel `auflaufen`.
+- Grund federt nicht zurück (Herausbewegen gedämpft, 0,05 m/s Schätzung); Antrieb aus, wenn ausser Wasser (eingetaucht < 20 %).
 - Vollaufen: `wasser_innen` (m³) von `raum`; Schiff sinkt, wenn das Deck unter Wasser liegt (gekentert, extreme Krängung).
 - `eigenperioden()` -> (Tauchen, Rollen, Stampfen) in s. Stabilität aller Pläne (GZ-Kurve, Kenterwinkel, Perioden): `Bootsplaene/STABILITAET.md`, erzeugt mit Beispiel `stabilitaet`.
 

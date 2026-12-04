@@ -80,3 +80,8 @@ mod tests {
 pub trait Stroemungsfeld {
     fn stroemung(&self, n: f64, o: f64) -> (f64, f64);
 }
+
+/// Wassertiefe je Ort (m unter ungestoertem Wasserspiegel; Land/ueber Wasser = negativ). Nord, Ost in m wie die Schiffslage.
+pub trait Tiefenfeld {
+    fn tiefe(&self, n: f64, o: f64) -> f64;
+}
