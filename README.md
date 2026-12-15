@@ -143,7 +143,7 @@ Die Spieldaten werden aus offenen Quellen erzeugt (Skripte in `tools/`):
 Diese Daten unterliegen ihren eigenen Lizenzen; die PolyForm-Lizenz gilt fuer den eigenen Code.
 ## Lizenz
 
-Copyright (c) 2026 Nico Mazenauer ([niramaze](https://github.com/niramaze)).
+Copyright (c) 2026 [niramaze](https://github.com/niramaze).
 
 Freigegeben unter der **PolyForm Noncommercial License 1.0.0** ([LICENSE.md](LICENSE.md)):
 
