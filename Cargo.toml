@@ -3,7 +3,7 @@ name = "maritim"
 version = "0.1.0"
 edition = "2021"
 license-file = "LICENSE.md"
-repository = "https://github.com/niramze/maritim"
+repository = "https://github.com/niramaze/maritim"
 
 [dependencies]
 bevy = "0.16"
